@@ -411,7 +411,7 @@ test("Firefox for Windows receives current web-app installation instructions", a
 });
 
 
-test("touch browsers scroll inside the app shell without moving the document", async () => {
+test("touch scrolling survives pinch zoom in/out and visual viewport resizing", async () => {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     isMobile: true,
@@ -419,21 +419,58 @@ test("touch browsers scroll inside the app shell without moving the document", a
   });
   const page = await context.newPage();
   await page.goto(appUrl, { waitUntil: "networkidle" });
+  const cdp = await context.newCDPSession(page);
 
-  const before = await page.evaluate(() => ({
-    coarse: matchMedia("(pointer: coarse) and (hover: none)").matches,
-    documentOverflow: getComputedStyle(document.documentElement).overflowY,
-    bodyOverflow: getComputedStyle(document.body).overflowY,
-    shellOverflow: getComputedStyle(document.querySelector(".app-shell")).overflowY,
-    shellClientHeight: document.querySelector(".app-shell").clientHeight,
-    shellScrollHeight: document.querySelector(".app-shell").scrollHeight
-  }));
+  const before = await page.evaluate(() => {
+    const shell = document.querySelector(".app-shell");
+    return {
+      coarse: matchMedia("(pointer: coarse)").matches,
+      documentOverflow: getComputedStyle(document.documentElement).overflowY,
+      bodyOverflow: getComputedStyle(document.body).overflowY,
+      bodyPosition: getComputedStyle(document.body).position,
+      shellPosition: getComputedStyle(shell).position,
+      shellOverflow: getComputedStyle(shell).overflowY,
+      shellHeight: shell.clientHeight,
+      viewportHeight: document.documentElement.clientHeight,
+      shellScrollHeight: shell.scrollHeight
+    };
+  });
   assert.equal(before.coarse, true, "the test must exercise the touch layout");
   assert.equal(before.documentOverflow, "hidden");
   assert.equal(before.bodyOverflow, "hidden");
+  assert.equal(before.bodyPosition, "static",
+    "the body must not be pinned to the layout viewport");
+  assert.equal(before.shellPosition, "static",
+    "the app shell must flow like the Playground page, not use fixed positioning");
   assert.equal(before.shellOverflow, "auto");
-  assert.ok(before.shellScrollHeight > before.shellClientHeight,
+  assert.equal(before.shellHeight, before.viewportHeight);
+  assert.ok(before.shellScrollHeight > before.shellHeight,
     "the app shell must own the vertical overflow");
+
+  // Exercise an actual Chromium pinch gesture, not a mocked CSS state.
+  await cdp.send("Input.synthesizePinchGesture", {
+    x: 195, y: 422, scaleFactor: 2, speed: 700, gestureSourceType: "touch"
+  });
+  await page.waitForFunction(() => visualViewport.scale > 1.2, null, { timeout: 10000 });
+  const zoomedScale = await page.evaluate(() => visualViewport.scale);
+  assert.ok(zoomedScale > 1.2, "the browser must really enter a zoomed visual viewport");
+
+  await cdp.send("Input.synthesizePinchGesture", {
+    x: 195, y: 422, scaleFactor: 0.5, speed: 700, gestureSourceType: "touch"
+  });
+  await page.waitForFunction(() => Math.abs(visualViewport.scale - 1) < 0.05, null, { timeout: 10000 });
+
+  // Simulate the visual viewport growing/shrinking as browser chrome moves.
+  for (const height of [720, 844, 760, 844]) {
+    await cdp.send("Emulation.setDeviceMetricsOverride", {
+      width: 390, height, deviceScaleFactor: 1, mobile: true
+    });
+    await page.waitForFunction(
+      expected => document.querySelector(".app-shell").clientHeight === expected,
+      height,
+      { timeout: 5000 }
+    );
+  }
 
   const after = await page.evaluate(() => {
     const shell = document.querySelector(".app-shell");
@@ -443,14 +480,21 @@ test("touch browsers scroll inside the app shell without moving the document", a
       documentScrollY: window.scrollY,
       shellScrollTop: shell.scrollTop,
       footerBottom: footer.bottom,
-      viewportHeight: window.innerHeight
+      visualViewportHeight: visualViewport.height,
+      visualViewportOffsetTop: visualViewport.offsetTop,
+      scale: visualViewport.scale,
+      shellHeight: shell.clientHeight,
+      layoutViewportHeight: document.documentElement.clientHeight
     };
   });
+  assert.equal(after.scale, 1, "the browser must be back at its original zoom");
   assert.equal(after.documentScrollY, 0,
-    "the browser document must remain stationary while the app scrolls");
-  assert.ok(after.shellScrollTop > 0, "the app shell must scroll to its end");
-  assert.ok(after.footerBottom <= after.viewportHeight + 1,
-    "the footer must be reachable inside the touch viewport");
+    "the document must stay stationary after zooming back out");
+  assert.ok(after.shellScrollTop > 0, "the app shell must still own scrolling");
+  assert.equal(after.shellHeight, after.layoutViewportHeight,
+    "the shell must track the viewport after toolbar-like size changes");
+  assert.ok(after.footerBottom <= after.visualViewportOffsetTop + after.visualViewportHeight + 1,
+    "the footer must remain reachable after zoom and viewport resizing");
 
   await context.close();
 });
