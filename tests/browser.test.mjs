@@ -277,6 +277,8 @@ test("all five language grammars work offline and requests stay on this origin",
     }));
     assert.ok(layout.scrollWidth <= layout.clientWidth + 1,
       "layout must not overflow horizontally at " + width + "px");
+    assert.equal(await page.locator("#offline-status").isVisible(), true,
+      "offline readiness must remain visible at " + width + "px");
   }
   assert.equal(await page.locator("#offline-status").isVisible(), true,
     "the offline-ready indicator should remain visible on mobile");
@@ -572,7 +574,7 @@ test("document scrolling remains available during and after pinch zoom", async (
 });
 
 
-test("mobile header remains stable while offline cache status changes", async () => {
+test("mobile offline readiness stays visible without changing header height", async () => {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     isMobile: true,
@@ -581,33 +583,46 @@ test("mobile header remains stable while offline cache status changes", async ()
   const page = await context.newPage();
   await page.goto(appUrl, { waitUntil: "networkidle" });
 
-  for (const width of [360, 390, 430]) {
+  for (const width of [320, 360, 390, 430]) {
     await page.setViewportSize({ width, height: 844 });
-    const readHeaderMetrics = () => page.evaluate(() => {
+    const metrics = await page.evaluate(() => {
       const topbar = document.querySelector(".topbar");
       const actions = document.querySelector(".topbar-actions");
+      const statusRow = document.querySelector(".cache-status-row");
+      const status = document.querySelector("#offline-status");
       return {
         topbarHeight: Math.round(topbar.getBoundingClientRect().height),
         actionsHeight: Math.round(actions.getBoundingClientRect().height),
-        cacheChipDisplay: getComputedStyle(document.querySelector(".cache-chip")).display
+        statusRowHeight: Math.round(statusRow.getBoundingClientRect().height),
+        statusDisplay: getComputedStyle(status).display,
+        statusInsideTopbar: topbar.contains(status)
       };
     });
 
-    const before = await readHeaderMetrics();
-    assert.equal(before.cacheChipDisplay, "none",
-      "the offline cache chip should stay hidden on narrow mobile screens");
+    assert.notEqual(metrics.statusDisplay, "none",
+      "the offline readiness indicator must be visible at " + width + "px");
+    assert.equal(metrics.statusInsideTopbar, false,
+      "the asynchronous cache status must not participate in top-bar layout");
+    assert.ok(metrics.statusRowHeight >= 30,
+      "the separate status row must reserve enough vertical space");
 
     await page.evaluate(() => {
       const status = document.querySelector("#offline-status");
       status.dataset.cache = "ready";
       status.querySelector("span:last-child").textContent = "Offline ready";
     });
-    const after = await readHeaderMetrics();
+    const after = await page.evaluate(() => ({
+      topbarHeight: Math.round(document.querySelector(".topbar").getBoundingClientRect().height),
+      actionsHeight: Math.round(document.querySelector(".topbar-actions").getBoundingClientRect().height),
+      statusRowHeight: Math.round(document.querySelector(".cache-status-row").getBoundingClientRect().height)
+    }));
 
-    assert.equal(after.topbarHeight, before.topbarHeight,
+    assert.equal(after.topbarHeight, metrics.topbarHeight,
       "the top bar must not grow when the asynchronous cache status changes");
-    assert.equal(after.actionsHeight, before.actionsHeight,
+    assert.equal(after.actionsHeight, metrics.actionsHeight,
       "the action row must not wrap differently when the cache status changes");
+    assert.equal(after.statusRowHeight, metrics.statusRowHeight,
+      "the reserved status row must not change height when its text changes");
 
     await page.evaluate(() => {
       const status = document.querySelector("#offline-status");
