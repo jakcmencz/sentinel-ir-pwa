@@ -68,7 +68,7 @@ jobs:
             "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pages")"
 
           if [[ "$http_code" == "404" ]]; then
-            echo "::error title=GitHub Pages is not enabled::Open Settings → Pages → Build and deployment → Source, select GitHub Actions, save, then rerun this workflow."
+            echo "::error title=GitHub Pages is not enabled::Open https://github.com/$GITHUB_REPOSITORY/settings/pages and set Build and deployment → Source to GitHub Actions, save, then rerun this workflow."
             exit 1
           fi
 
@@ -80,7 +80,7 @@ jobs:
 
           build_type="$(jq -r '.build_type // empty' "$response_file")"
           if [[ "$build_type" != "workflow" ]]; then
-            echo "::error title=GitHub Pages is not configured for Actions::Open Settings → Pages → Build and deployment → Source and select GitHub Actions."
+            echo "::error title=GitHub Pages is not configured for Actions::Open https://github.com/$GITHUB_REPOSITORY/settings/pages and set Build and deployment → Source to GitHub Actions."
             exit 1
           fi
 
