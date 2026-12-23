@@ -145,7 +145,9 @@ function createWorker(): Worker {
 }
 
 function cancelPreviousAnalysis(): void {
-  if (!worker) return;
+  // Keep the initialized parser worker for the next analysis. Only replace it
+  // when there is still an in-flight request that must be cancelled.
+  if (!worker || pending.size === 0) return;
   worker.terminate();
   worker = null;
   rejectPending("Analysis was replaced by a newer request.");
