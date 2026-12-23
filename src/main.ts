@@ -705,12 +705,16 @@ function setupNetworkAndUpdates(): void {
     network.lastElementChild!.textContent = online ? "Online" : "Offline";
   };
 
-  window.addEventListener("online", refreshNetwork);
-  window.addEventListener("offline", refreshNetwork);
+  const refreshConnection = () => {
+    refreshNetwork();
+    void refreshOfflineStatus();
+  };
+
+  window.addEventListener("online", refreshConnection);
+  window.addEventListener("offline", refreshConnection);
   refreshNetwork();
 
   window.addEventListener("load", () => { void refreshOfflineStatus(); });
-  window.addEventListener("online", () => { void refreshOfflineStatus(); });
   navigator.serviceWorker?.addEventListener("controllerchange", () => { void refreshOfflineStatus(); });
 
   updateServiceWorker = registerSW({
@@ -882,6 +886,14 @@ function setupFullscreenSourceViewer(): void {
   });
 }
 
+function setupUnsavedChangesWarning(): void {
+  window.addEventListener("beforeunload", (event: BeforeUnloadEvent) => {
+    if (!hasUserSource || sourceArea.value.length === 0) return;
+    event.preventDefault();
+    event.returnValue = "";
+  });
+}
+
 function setupMcpIntegration(): void {
   const button = $("copy-mcp-command") as HTMLButtonElement;
   const status = $("mcp-copy-status");
@@ -934,6 +946,7 @@ function initialize(): void {
   setupFileLoading();
   setupInstallExperience();
   setupNetworkAndUpdates();
+  setupUnsavedChangesWarning();
   setupMcpIntegration();
 
   exampleSelect.value = examples[0].id;
