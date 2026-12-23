@@ -347,6 +347,10 @@ function loadExample(id: string): void {
 
 async function loadFile(file?: File): Promise<void> {
   if (!file) return;
+  if (!languageFromFileName(file.name)) {
+    showError("Unsupported file extension. Choose JavaScript, TypeScript, TSX, Python or Rust source.");
+    return;
+  }
   if (file.size > MAX_FILE_BYTES) {
     showError(file.name + " is larger than 2 MB. Choose one smaller source file.");
     return;
