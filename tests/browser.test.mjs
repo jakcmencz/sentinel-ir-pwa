@@ -110,6 +110,40 @@ test("all five language grammars work offline and requests stay on this origin",
     assert.equal(await page.locator("#incomplete-warning").isVisible(), false, language + " must produce a complete AST-backed analysis");
   }
 
+  // Source is parsed as text, never executed inside the page.
+  await page.locator("#source").fill(
+    'globalThis.__sentinelPwaExecuted = true; throw new Error("source must never run");'
+  );
+  await page.locator("#language-select").selectOption("javascript");
+  await page.waitForFunction(
+    () => document.querySelector("#result-panel")?.dataset.state === "done"
+      && document.querySelector("#result-meta")?.textContent?.startsWith("JAVASCRIPT"),
+    null,
+    { timeout: 45000 }
+  );
+  assert.equal(await page.evaluate(() => window.__sentinelPwaExecuted), undefined,
+    "user source must be parsed, not executed");
+
+  // Invalid syntax must never be shown as a complete clean analysis.
+  await page.locator("#source").fill("function broken( {");
+  await page.locator("#analyze-button").click();
+  await page.waitForFunction(
+    () => document.querySelector("#result-panel")?.dataset.state === "done",
+    null,
+    { timeout: 45000 }
+  );
+  assert.equal(await page.locator("#incomplete-warning").isVisible(), true,
+    "malformed code must produce an explicit incomplete-analysis warning");
+  assert.match(await page.locator("#incomplete-warning").textContent(), /INCOMPLETE ANALYSIS/i);
+
+  // The file picker accepts only source extensions supported by this engine.
+  await page.locator("#file-input").setInputFiles({
+    name: "notes.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("this is not a supported source file")
+  });
+  assert.match(await page.locator("#error-message").textContent(), /Unsupported file extension/i);
+
   // Editing source invalidates the previous result and disables stale IR copying.
   await page.locator("#source").fill("import os");
   assert.equal(await page.locator("#stale-warning").isVisible(), true,
