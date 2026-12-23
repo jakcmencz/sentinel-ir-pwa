@@ -32,6 +32,7 @@ type BeforeInstallPromptEvent = Event & {
 };
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
+const MCP_SETUP_COMMAND = "npx -y sentinel-ir-mcp@stable-0.5 setup";
 const BASE_URL = import.meta.env.BASE_URL;
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
   const element = document.getElementById(id);
@@ -881,6 +882,25 @@ function setupFullscreenSourceViewer(): void {
   });
 }
 
+function setupMcpIntegration(): void {
+  const button = $("copy-mcp-command") as HTMLButtonElement;
+  const status = $("mcp-copy-status");
+
+  button.addEventListener("click", async () => {
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error("Clipboard API is unavailable in this browser.");
+      }
+      await navigator.clipboard.writeText(MCP_SETUP_COMMAND);
+      button.textContent = "Copied";
+      status.textContent = "Copied. Open a terminal in your project folder and paste the command.";
+    } catch {
+      button.textContent = "Copy unavailable";
+      status.textContent = "Clipboard access was blocked. Select the command above and copy it manually.";
+    }
+  });
+}
+
 function initialize(): void {
   setupZoomedEditorTouchScrolling();
   setupFullscreenSourceViewer();
@@ -914,6 +934,7 @@ function initialize(): void {
   setupFileLoading();
   setupInstallExperience();
   setupNetworkAndUpdates();
+  setupMcpIntegration();
 
   exampleSelect.value = examples[0].id;
   loadExample(examples[0].id);

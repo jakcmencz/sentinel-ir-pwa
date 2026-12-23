@@ -96,6 +96,27 @@
         </section>
       </section>
 
+      <section class="mcp-integration panel" aria-labelledby="mcp-title">
+        <div class="mcp-integration-copy">
+          <span class="panel-kicker">03 / AI AGENT INTEGRATION</span>
+          <h2 id="mcp-title">Use Sentinel-IR with AI agents</h2>
+          <p>Connect the local MCP server to Claude Code, Cursor, Windsurf, VS Code or Claude Desktop. Run the command from the project folder you want the agent to inspect.</p>
+          <nav class="mcp-links" aria-label="Sentinel-IR MCP resources">
+            <a href="https://www.npmjs.com/package/sentinel-ir-mcp" target="_blank" rel="noopener noreferrer">npm package</a>
+            <a href="https://registry.modelcontextprotocol.io/?q=sentinel-ir-mcp" target="_blank" rel="noopener noreferrer">MCP Registry</a>
+            <a href="https://github.com/jakcmencz/sentinel-ir-mcp" target="_blank" rel="noopener noreferrer">Source and setup guide</a>
+          </nav>
+        </div>
+        <div class="mcp-integration-setup">
+          <span class="mcp-requirement">Requires Node.js 20 or newer</span>
+          <div class="mcp-command-row">
+            <code class="mcp-install-command" id="mcp-install-command">npx -y sentinel-ir-mcp@stable-0.5 setup</code>
+            <button class="button mcp-copy-button" id="copy-mcp-command" type="button">Copy command</button>
+          </div>
+          <p class="mcp-copy-status" id="mcp-copy-status" role="status" aria-live="polite">The setup wizard asks which client to configure and confirms the change before writing. The MCP server is a separate local install; this browser demo does not send source code to your agent.</p>
+        </div>
+      </section>
+
       <section class="bottom-note"><div class="bottom-note-mark">i</div><div><strong>Static analysis, not a security verdict.</strong><p>An incomplete parse, low risk level or empty signal list is not proof that code is safe. Sentinel-IR summarizes selected structure and capabilities; it does not execute the source or understand every runtime path.</p></div></section>
     </main>
 

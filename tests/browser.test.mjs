@@ -1096,6 +1096,45 @@ test("fullscreen source viewer remains scrollable when opened after page pinch z
 });
 
 
+test("MCP onboarding shows the supported setup command and handles clipboard failure", async () => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(appUrl, { waitUntil: "networkidle" });
+
+  const command = "npx -y sentinel-ir-mcp@stable-0.5 setup";
+  assert.equal(await page.locator("#mcp-install-command").textContent(), command);
+  assert.match(await page.locator(".mcp-integration").innerText(), /Node\.js 20 or newer/);
+  assert.equal(await page.locator('a[href="https://www.npmjs.com/package/sentinel-ir-mcp"]').count(), 1);
+  assert.equal(await page.locator('a[href^="https://registry.modelcontextprotocol.io/"]').count(), 1);
+
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async text => { document.documentElement.dataset.copiedMcpCommand = text; }
+      }
+    });
+    document.querySelector("#copy-mcp-command").click();
+  });
+  await page.waitForFunction(
+    () => document.querySelector("#mcp-copy-status").textContent.includes("Copied.")
+  );
+  assert.equal(await page.locator("html").getAttribute("data-copied-mcp-command"), command);
+
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async () => { throw new Error("permission denied"); } }
+    });
+    document.querySelector("#copy-mcp-command").click();
+  });
+  await page.waitForFunction(
+    () => document.querySelector("#mcp-copy-status").textContent.includes("manually")
+  );
+  await context.close();
+});
+
+
 test("mobile offline readiness stays visible without changing header height", async () => {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -1104,20 +1143,34 @@ test("mobile offline readiness stays visible without changing header height", as
   });
   const page = await context.newPage();
   await page.goto(appUrl, { waitUntil: "networkidle" });
+  await page.evaluate(() => {
+    const update = document.querySelector("#update-button");
+    update.hidden = false;
+    update.textContent = "Update ready";
+  });
 
-  for (const width of [320, 360, 390, 430]) {
+  for (const width of [320, 360, 390, 430, 768, 980]) {
     await page.setViewportSize({ width, height: 844 });
     const metrics = await page.evaluate(() => {
       const topbar = document.querySelector(".topbar");
       const actions = document.querySelector(".topbar-actions");
       const statusRow = document.querySelector(".cache-status-row");
       const status = document.querySelector("#offline-status");
+      const brand = document.querySelector(".brand");
+      const topbarRect = topbar.getBoundingClientRect();
+      const actionsRect = actions.getBoundingClientRect();
       return {
-        topbarHeight: Math.round(topbar.getBoundingClientRect().height),
-        actionsHeight: Math.round(actions.getBoundingClientRect().height),
+        topbarHeight: Math.round(topbarRect.height),
+        actionsHeight: Math.round(actionsRect.height),
         statusRowHeight: Math.round(statusRow.getBoundingClientRect().height),
         statusDisplay: getComputedStyle(status).display,
-        statusInsideTopbar: topbar.contains(status)
+        statusInsideTopbar: topbar.contains(status),
+        brandBottom: brand.getBoundingClientRect().bottom,
+        actionsTop: actionsRect.top,
+        actionsLeft: actionsRect.left,
+        actionsRight: actionsRect.right,
+        topbarLeft: topbarRect.left,
+        topbarRight: topbarRect.right
       };
     });
 
@@ -1127,6 +1180,11 @@ test("mobile offline readiness stays visible without changing header height", as
       "the asynchronous cache status must not participate in top-bar layout");
     assert.ok(metrics.statusRowHeight >= 30,
       "the separate status row must reserve enough vertical space");
+    assert.ok(metrics.actionsTop >= metrics.brandBottom - 1,
+      "mobile action controls must sit below the brand instead of competing for the same row");
+    assert.ok(metrics.actionsLeft >= metrics.topbarLeft - 1
+      && metrics.actionsRight <= metrics.topbarRight + 1,
+    "mobile actions including Update ready must stay inside the top bar at " + width + "px");
 
     await page.evaluate(() => {
       const status = document.querySelector("#offline-status");
