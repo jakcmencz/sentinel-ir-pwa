@@ -182,7 +182,7 @@ test("all five language grammars work offline and requests stay on this origin",
   await page.locator("#file-input").setInputFiles({
     name: "sample.py",
     mimeType: "text/x-python",
-    buffer: Buffer.from("import os\\n")
+    buffer: Buffer.from("import os\n")
   });
   await page.waitForFunction(
     () => document.querySelector("#result-panel")?.dataset.state === "done"
