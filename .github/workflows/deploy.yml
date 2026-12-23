@@ -41,6 +41,36 @@ jobs:
         with:
           path: dist
 
+  cross-browser:
+    if: github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Install ${{ matrix.browser }} for browser smoke tests
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+
+      - name: Build production assets
+        run: npm run build
+
+      - name: Run ${{ matrix.browser }} smoke test
+        env:
+          PLAYWRIGHT_BROWSER: ${{ matrix.browser }}
+        run: node --test tests/cross-browser.test.mjs
+
   deploy:
     if: github.event_name != 'pull_request'
     needs: build
