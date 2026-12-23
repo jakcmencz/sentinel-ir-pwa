@@ -878,9 +878,19 @@ test("fullscreen source viewer scrolls a 3000-line repository on touch", async (
     "long source lines must remain horizontally scrollable");
 
   const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 2 });
+  await page.waitForFunction(() => visualViewport.scale > 1.2, null, { timeout: 5000 });
   const point = await viewer.evaluate(node => {
     const rect = node.getBoundingClientRect();
-    return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
+    const viewport = window.visualViewport;
+    const left = Math.max(rect.left, 0);
+    const top = Math.max(rect.top, 0);
+    const right = Math.min(rect.right, viewport.width);
+    const bottom = Math.min(rect.bottom, viewport.height);
+    return {
+      x: Math.round((left + right) / 2),
+      y: Math.round((top + bottom) / 2)
+    };
   });
   const touch = async (startX, startY, endX, endY) => {
     await cdp.send("Input.dispatchTouchEvent", {
@@ -918,6 +928,8 @@ test("fullscreen source viewer scrolls a 3000-line repository on touch", async (
   const horizontal = await viewer.evaluate(node => node.scrollLeft);
   assert.ok(horizontal > 30, "one-finger horizontal swipe must scroll long source lines");
 
+  await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
+  await page.waitForFunction(() => visualViewport.scale < 1.1, null, { timeout: 5000 });
   await page.locator("#source-fullscreen-edit").click();
   assert.equal(await dialog.evaluate(node => node.open), false,
     "Back to editor must close the fullscreen reader");
