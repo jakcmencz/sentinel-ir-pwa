@@ -74,6 +74,8 @@ test("all five language grammars work offline and requests stay on this origin",
       state, pageErrors, consoleErrors, failedRequests, waitError: error.message
     }));
   });
+  assert.match(await page.locator("#source-count").textContent(), /^5 lines\\b/,
+    "the default example should contain real source lines, not escaped newline text");
   await page.waitForFunction(() => document.querySelector("#offline-status")?.dataset.cache === "ready", null, { timeout: 60000 });
   await page.waitForFunction(() => Boolean(navigator.serviceWorker?.controller), null, { timeout: 30000 });
 
@@ -162,6 +164,14 @@ test("all five language grammars work offline and requests stay on this origin",
     buffer: Buffer.from("this is not a supported source file")
   });
   assert.match(await page.locator("#error-message").textContent(), /Unsupported file extension/i);
+
+  // The file picker and editor use the same exact 2 MiB limit.
+  await page.locator("#file-input").setInputFiles({
+    name: "large.js",
+    mimeType: "text/javascript",
+    buffer: Buffer.alloc(2 * 1024 * 1024 + 1)
+  });
+  assert.match(await page.locator("#error-message").textContent(), /larger than 2 MiB/i);
 
   // Editing source invalidates the previous result and disables stale IR copying.
   await page.locator("#source").fill("import os");
@@ -258,4 +268,42 @@ test("all five language grammars work offline and requests stay on this origin",
   assert.equal(await iosPage.locator("#install-title").textContent(), "Add to your Home Screen");
   assert.match(await iosPage.locator("#install-steps").textContent(), /Share/i);
   await iosContext.close();
+});
+
+
+test("missing risk metadata is shown as unknown, never low", async () => {
+  const context = await browser.newContext({ serviceWorkers: "allow" });
+  await context.addInitScript(() => {
+    class FakeWorker {
+      onmessage = null;
+      onerror = null;
+      postMessage(message) {
+        if (message?.type !== "analyze") return;
+        queueMicrotask(() => {
+          this.onmessage?.({ data: { type: "worker-started", version: "0.5.30" } });
+          this.onmessage?.({ data: { type: "engine-ready" } });
+          this.onmessage?.({
+            data: {
+              type: "analysis-result",
+              id: message.id,
+              full: { facts: { riskSignals: [] } },
+              compact: { analysisStatus: "complete", facts: {} }
+            }
+          });
+        });
+      }
+      terminate() {}
+    }
+    Object.defineProperty(window, "Worker", { configurable: true, value: FakeWorker });
+  });
+  const page = await context.newPage();
+  await page.goto(appUrl, { waitUntil: "networkidle" });
+  await page.waitForFunction(
+    () => document.querySelector("#result-panel")?.dataset.state === "done",
+    null,
+    { timeout: 15000 }
+  );
+  assert.equal(await page.locator("#risk-pill").textContent(), "unknown");
+  assert.ok((await page.locator("#risk-pill").getAttribute("class")).includes("risk-idle"));
+  await context.close();
 });
