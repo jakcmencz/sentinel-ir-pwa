@@ -171,10 +171,13 @@ function languageFromFileName(name: string | null): string | null {
 }
 
 function detectLanguage(source: string): string {
-  if (/^\s*(?:from\s+[\w.]+\s+import|def\s+\w+\s*\(|class\s+\w+\s*:)/m.test(source)) return "python";
-  if (/^\s*(?:use\s+[\w:]+|fn\s+\w+\s*\()/m.test(source)) return "rust";
-  if (/<\/?[A-Z][\w.]*(?:\s|>|\/)/.test(source) || /return\s*\(?\s*<[A-Z]/.test(source)) return "tsx";
-  if (/\b(?:interface|type)\s+\w+\s*(?:=|{)|:\s*(?:string|number|boolean|unknown|any|void|Promise|Record)\b/.test(source)) return "typescript";
+  const trimmed = source.trim();
+  const pythonImport = /^import\\s+[\\w.]+(?:\\s+as\\s+\\w+)?(?:\\s*,\\s*[\\w.]+(?:\\s+as\\s+\\w+)?)*\\s*$/m;
+  if (/^\\s*(?:from\\s+[\\w.]+\\s+import|def\\s+\\w+\\s*\\(|class\\s+\\w+\\s*:|if\\s+__name__\\s*==)/m.test(source)
+    || pythonImport.test(trimmed)) return "python";
+  if (/^\\s*(?:use\\s+[\\w:]+|fn\\s+\\w+\\s*\\()/m.test(source)) return "rust";
+  if (/<\\/?[A-Za-z][\\w.]*(?:\\s|>|\\/)/.test(source) || /return\\s*\\(?\\s*<[A-Za-z]/.test(source)) return "tsx";
+  if (/\\b(?:interface|type)\\s+\\w+\\s*(?:=|{)|:\\s*(?:string|number|boolean|unknown|any|void|Promise|Record)\\b/.test(source)) return "typescript";
   return "javascript";
 }
 
@@ -337,8 +340,8 @@ async function runAnalysis(): Promise<void> {
 
   if (bytes > MAX_FILE_BYTES) {
     showError("Analysis not started. The source exceeds the 2 MiB limit (" + bytes.toLocaleString() + " bytes).");
-    $("result-meta").textContent = "Source is too large to analyze.";
-    resultPanel.dataset.state = currentCompact ? "stale" : "error";
+    $("result-meta").textContent = "Source is too large. Reduce it below 2 MiB to analyze.";
+    resultPanel.dataset.state = currentCompact || !$("stale-warning").hidden ? "stale" : "error";
     analyzeButton.disabled = true;
     return;
   }
@@ -439,6 +442,7 @@ function setupTabs(): void {
   const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>(".tab-button"));
   const panels = Array.from(document.querySelectorAll<HTMLElement>("[data-panel]"));
 
+  buttons.forEach(button => { button.tabIndex = button.getAttribute("aria-selected") === "true" ? 0 : -1; });
   const activate = (button: HTMLButtonElement, moveFocus = false): void => {
     const selected = button.dataset.tab;
     for (const candidate of buttons) {
