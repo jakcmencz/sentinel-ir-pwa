@@ -10,12 +10,18 @@ testCase("PWA package is clearly versioned as 0.2.0", () => {
 });
 
 testCase("Pages deployment checks the publishing configuration before deploying", () => {
-  assert.match(workflow, /Check that GitHub Pages is enabled for Actions/);
-  assert.match(workflow, /GITHUB_API_URL\/repos\/\$GITHUB_REPOSITORY\/pages/);
-  assert.match(workflow, /build_type/);
-  assert.match(workflow, /GitHub Pages is not enabled/);
-  assert.match(workflow, /GitHub Pages is not configured for Actions/);
-  assert.match(workflow, /select GitHub Actions/);
+  assert.ok(workflow.includes("Check that GitHub Pages is enabled for Actions"));
+  assert.ok(workflow.includes("$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pages"));
+  assert.ok(workflow.includes("build_type"));
+  assert.ok(workflow.includes("GitHub Pages is not enabled"));
+  assert.ok(workflow.includes("GitHub Pages is not configured for Actions"));
+  assert.ok(workflow.includes("https://github.com/$GITHUB_REPOSITORY/settings/pages"));
+  assert.ok(workflow.includes("Build and deployment → Source to GitHub Actions"));
+
+  // Check behavior, not the exact wording chosen for a human-readable error.
+  assert.match(workflow, /if \[\[ "\$http_code" == "404" \]\]; then/);
+  assert.match(workflow, /if \[\[ "\$http_code" != "200" \]\]; then/);
+  assert.match(workflow, /if \[\[ "\$build_type" != "workflow" \]\]; then/);
 });
 
 testCase("Pages deployment only follows a successful build and publishes its URL", () => {
