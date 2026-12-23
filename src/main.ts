@@ -774,8 +774,43 @@ function setupZoomedEditorTouchScrolling(): void {
   syncZoomedTouchMode();
 }
 
+function setupFullscreenSourceViewer(): void {
+  const dialog = $("source-fullscreen-dialog") as HTMLDialogElement;
+  const content = $("source-fullscreen-content") as HTMLPreElement;
+  const openButton = $("editor-fullscreen-button") as HTMLButtonElement;
+  const closeButton = $("source-fullscreen-close") as HTMLButtonElement;
+  const editButton = $("source-fullscreen-edit") as HTMLButtonElement;
+
+  const refreshViewer = (): void => {
+    const source = sourceArea.value;
+    content.textContent = source || "// No source code loaded.";
+    $("source-fullscreen-name").textContent = $("file-name").textContent || "untitled";
+    const lineCount = source.length === 0 ? 0 : source.split("\n").length;
+    $("source-fullscreen-count").textContent =
+      lineCount.toLocaleString() + (lineCount === 1 ? " line" : " lines");
+  };
+
+  openButton.addEventListener("click", () => {
+    refreshViewer();
+    content.scrollTop = 0;
+    content.scrollLeft = 0;
+    if (!dialog.open) dialog.showModal();
+    content.focus({ preventScroll: true });
+  });
+
+  closeButton.addEventListener("click", () => dialog.close());
+  editButton.addEventListener("click", () => {
+    dialog.close();
+    sourceArea.focus();
+  });
+  dialog.addEventListener("click", event => {
+    if (event.target === dialog) dialog.close();
+  });
+}
+
 function initialize(): void {
   setupZoomedEditorTouchScrolling();
+  setupFullscreenSourceViewer();
   for (const sample of examples) {
     const option = element("option", "", sample.title);
     option.value = sample.id;

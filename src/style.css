@@ -296,6 +296,107 @@ h1 span { color: var(--mint); }
   font: 13px/1.65 "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 }
 #source:focus-visible { outline: none; }
+
+.editor-fullscreen-button {
+  min-height: 25px;
+  padding: 0 7px;
+  border: 1px solid #304650;
+  border-radius: 6px;
+  color: #a9c0c8;
+  background: #101c24;
+  font-size: .62rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.editor-fullscreen-button span { color: var(--mint); font-size: .85rem; margin-right: 3px; }
+.editor-fullscreen-button:hover { border-color: var(--mint); color: var(--text); }
+
+.source-fullscreen-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100vh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  color: var(--text);
+  background: #091117;
+}
+@supports (height: 100dvh) {
+  .source-fullscreen-dialog { height: 100dvh; }
+}
+.source-fullscreen-dialog::backdrop { background: #050b10; }
+.source-fullscreen-shell {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.source-fullscreen-toolbar {
+  min-height: 62px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: max(9px, env(safe-area-inset-top)) 13px 9px;
+  border-bottom: 1px solid #273744;
+  background: #111b24;
+}
+.source-fullscreen-heading { min-width: 0; display: grid; gap: 2px; }
+.source-fullscreen-heading strong {
+  max-width: 45vw;
+  overflow: hidden;
+  color: var(--text);
+  font-size: .8rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.source-fullscreen-count { color: #8197a1; font-size: .63rem; }
+.source-fullscreen-actions { display: flex; align-items: center; gap: 7px; }
+.source-fullscreen-actions .button { min-height: 34px; padding-inline: 10px; font-size: .68rem; }
+.source-fullscreen-close { width: 34px; padding: 0 !important; font-size: 1.15rem !important; }
+#source-fullscreen-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  margin: 0;
+  padding: 15px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+  color: #d3e2e8;
+  background: #091117;
+  white-space: pre;
+  tab-size: 4;
+  font: 13px/1.65 "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  outline: none;
+}
+.source-fullscreen-hint {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 7px 13px max(8px, env(safe-area-inset-bottom));
+  border-top: 1px solid #1d2c36;
+  color: #718692;
+  background: #111b24;
+  font-size: .62rem;
+}
+@media (max-width: 620px) {
+  .editor-fullscreen-button { min-height: 24px; padding-inline: 5px; font-size: .58rem; }
+  .source-fullscreen-toolbar { gap: 6px; padding-inline: 9px; }
+  .source-fullscreen-actions { gap: 4px; }
+  .source-fullscreen-actions .button { padding-inline: 7px; }
+  #source-fullscreen-content { padding: 11px; font-size: 12px; }
+}
 #source::placeholder { color: #80939d; opacity: 1; }
 .drop-overlay {
   position: absolute;
