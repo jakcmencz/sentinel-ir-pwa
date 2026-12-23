@@ -20,12 +20,14 @@
       </a>
       <div class="topbar-actions">
         <span class="status-chip" id="network-status" data-state="online" role="status" aria-live="polite" aria-atomic="true"><span class="status-dot"></span><span>Online</span></span>
-        <span class="status-chip cache-chip" id="offline-status" data-cache="checking" role="status" aria-live="polite" aria-atomic="true"><span class="status-dot"></span><span>Preparing offline cache</span></span>
         <button class="button button-quiet" id="update-button" type="button" hidden>Update ready</button>
         <button class="button button-install" id="install-button" type="button">Install options</button>
         <span class="sr-only" id="install-status" role="status" aria-live="polite" tabindex="-1"></span>
       </div>
     </header>
+    <div class="cache-status-row">
+      <span class="status-chip cache-chip" id="offline-status" data-cache="checking" role="status" aria-live="polite" aria-atomic="true"><span class="status-dot"></span><span>Preparing offline cache</span></span>
+    </div>
 
     <main>
       <section class="intro">
