@@ -57,7 +57,9 @@ const licenseFiles = {
   "tree-sitter-typescript-LICENSE.txt": path.join(irDir, "wasm", "LICENSE-tree-sitter-typescript"),
   "tree-sitter-python-LICENSE.txt": path.join(irDir, "wasm", "LICENSE-tree-sitter-python"),
   "tree-sitter-rust-LICENSE.txt": path.join(irDir, "wasm", "LICENSE-tree-sitter-rust"),
+  "tree-sitter-javascript-LICENSE.txt": path.join(root, "third-party", "tree-sitter-javascript-LICENSE.txt"),
   "web-tree-sitter-LICENSE.txt": path.join(webTreeSitterDir, "LICENSE"),
+  "workbox-LICENSE.txt": path.join(root, "third-party", "workbox-LICENSE.txt"),
   "sentinel-ir-pwa-LICENSE.txt": path.join(root, "LICENSE")
 };
 for (const [name, source] of Object.entries(licenseFiles)) {
@@ -79,5 +81,7 @@ await writeFile(path.join(licensesDir, "index.html"), `<!doctype html>
 <li><a href="tree-sitter-typescript-LICENSE.txt">tree-sitter-typescript license</a></li>
 <li><a href="tree-sitter-python-LICENSE.txt">tree-sitter-python license</a></li>
 <li><a href="tree-sitter-rust-LICENSE.txt">tree-sitter-rust license</a></li>
+<li><a href="tree-sitter-javascript-LICENSE.txt">tree-sitter-javascript license</a></li>
+<li><a href="workbox-LICENSE.txt">Workbox license</a></li>
 <li><a href="sentinel-ir-pwa-LICENSE.txt">Sentinel-IR PWA license</a></li>
 </ul></html>`);
