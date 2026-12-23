@@ -512,9 +512,46 @@ test("mobile code editor supports native vertical and horizontal touch scrolling
     overflowY: getComputedStyle(node).overflowY
   }));
   assert.equal(touchStyles.touchAction, "pan-x pan-y");
-  assert.equal(touchStyles.overscrollBehavior, "contain");
+  assert.equal(touchStyles.overscrollBehavior, "auto");
   assert.equal(touchStyles.overflowX, "auto");
   assert.equal(touchStyles.overflowY, "auto");
+
+  // If the editor has no internal overflow, a swipe starting over it must
+  // still scroll the document. Otherwise the editor traps page navigation.
+  await editor.evaluate(node => {
+    node.value = "const shortExample = true;";
+    node.dispatchEvent(new Event("input", { bubbles: true }));
+    node.scrollTop = 0;
+    node.scrollLeft = 0;
+  });
+  await editor.evaluate(node => node.scrollIntoView({ block: "center", inline: "center" }));
+  const pageTouchPoint = await editor.evaluate(node => {
+    const rect = node.getBoundingClientRect();
+    return {
+      x: Math.round(rect.left + rect.width / 2),
+      y: Math.round(rect.top + rect.height / 2)
+    };
+  });
+  const pageScrollBefore = await page.evaluate(() => window.scrollY);
+  await touch(
+    pageTouchPoint.x,
+    pageTouchPoint.y + 90,
+    pageTouchPoint.x,
+    pageTouchPoint.y - 90
+  );
+  await page.waitForFunction(
+    previous => window.scrollY > previous + 20,
+    pageScrollBefore,
+    { timeout: 5000 }
+  );
+  const chainedScroll = await page.evaluate(() => ({
+    page: window.scrollY,
+    editor: document.querySelector("#source").scrollTop
+  }));
+  assert.ok(chainedScroll.page > pageScrollBefore + 20,
+    "a swipe over a non-scrollable editor must continue scrolling the page");
+  assert.equal(chainedScroll.editor, 0,
+    "short source should not create artificial editor scrolling");
   await context.close();
 });
 
