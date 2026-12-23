@@ -47,10 +47,13 @@ test("all five language grammars work offline and requests stay on this origin",
   const failedRequests = [];
   const privateSourceProbe = "SENTINEL_PWA_PRIVATE_SOURCE_PROBE";
   const sourceTransferAttempts = [];
+  const executionProbePath = "/__sentinel_pwa_source_execution_probe__";
+  const sourceExecutionAttempts = [];
 
   context.on("request", request => {
     const url = request.url();
     const postData = request.postData() || "";
+    if (new URL(url).pathname === executionProbePath) sourceExecutionAttempts.push(url);
     if (url.includes(privateSourceProbe) || postData.includes(privateSourceProbe)) {
       sourceTransferAttempts.push({ url, method: request.method() });
     }
@@ -141,7 +144,7 @@ test("all five language grammars work offline and requests stay on this origin",
 
   // Source is parsed as text, never executed inside the page.
   await page.locator("#source").fill(
-    "globalThis.__sentinelPwaExecuted = true; const marker = 'SENTINEL_PWA_PRIVATE_SOURCE_PROBE'; throw new Error('source must never run');"
+    "fetch('/__sentinel_pwa_source_execution_probe__'); globalThis.__sentinelPwaExecuted = true; const marker = 'SENTINEL_PWA_PRIVATE_SOURCE_PROBE'; throw new Error('source must never run');"
   );
   await page.locator("#language-select").selectOption("javascript");
   await page.waitForFunction(
@@ -307,6 +310,7 @@ test("all five language grammars work offline and requests stay on this origin",
 
   assert.deepEqual(externalRequests, [], "the page and analysis worker must not contact external origins");
   assert.deepEqual(sourceTransferAttempts, [], "source code must not appear in request URLs or bodies");
+  assert.deepEqual(sourceExecutionAttempts, [], "source code must not execute a network request from the page or worker");
   assert.deepEqual(pageErrors, [], "the browser should not report uncaught page errors");
   await context.close();
 
