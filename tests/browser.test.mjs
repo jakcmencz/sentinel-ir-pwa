@@ -452,6 +452,10 @@ test("mobile code editor supports native vertical and horizontal touch scrolling
   assert.ok(touchPoint.x > 0 && touchPoint.x < touchPoint.viewportWidth
     && touchPoint.y > 0 && touchPoint.y < touchPoint.viewportHeight,
   "the synthesized touch point must be inside the viewport");
+  assert.equal(await page.locator("#drop-overlay").evaluate(node => getComputedStyle(node).pointerEvents),
+    "none",
+    "the file-drop overlay must never intercept editor touch gestures");
+
   const dimensions = await editor.evaluate(node => ({
     scrollHeight: node.scrollHeight,
     clientHeight: node.clientHeight,
@@ -512,7 +516,7 @@ test("mobile code editor supports native vertical and horizontal touch scrolling
     overflowX: getComputedStyle(node).overflowX,
     overflowY: getComputedStyle(node).overflowY
   }));
-  assert.equal(touchStyles.touchAction, "manipulation");
+  assert.equal(touchStyles.touchAction, "pan-x pan-y pinch-zoom");
   assert.equal(touchStyles.overscrollBehavior, "auto");
   assert.equal(touchStyles.overflowX, "auto");
   assert.equal(touchStyles.overflowY, "auto");
@@ -774,6 +778,10 @@ test("focused code editor scrolls vertically and horizontally after pinch zoom",
     { timeout: 10000 }
   );
 
+  assert.equal(await editor.evaluate(node => getComputedStyle(node).touchAction),
+    "pan-x pan-y pinch-zoom",
+    "the focused editor must preserve native pan gestures after pinch zoom");
+
   // CDP touch coordinates are visual-viewport-local after pinch zoom.
   // The pinch is centered on the textarea, so the viewport center remains over it.
   const touchPoint = await page.evaluate(() => ({
@@ -857,8 +865,8 @@ test("focused code editor scrolls vertically and horizontally after pinch zoom",
     { timeout: 10000 }
   );
   assert.equal(await editor.evaluate(node => getComputedStyle(node).touchAction),
-    "manipulation",
-    "normal editor gestures must return to native browser handling");
+    "pan-x pan-y pinch-zoom",
+    "editor gestures must retain native pan and pinch handling at every zoom level");
 
   await context.close();
 });
@@ -938,6 +946,10 @@ test("fullscreen source viewer scrolls a 3000-line repository on touch", async (
     null,
     { timeout: 10000 }
   );
+  assert.equal(await viewer.evaluate(node => getComputedStyle(node).touchAction),
+    "pan-x pan-y pinch-zoom",
+    "the fullscreen viewer must preserve native pan gestures after pinch zoom");
+
   const point = await page.evaluate(() => ({
     x: Math.round(visualViewport.width / 2),
     y: Math.round(visualViewport.height / 2)
