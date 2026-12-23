@@ -45,6 +45,21 @@ Use the browser's Share menu and choose **Add to Home Screen**. If your current 
 
 PWA installation differs by browser and platform. The button gives a native prompt when the browser provides one, and an honest manual guide everywhere else. It does not pretend one click is available on every device.
 
+## Use with AI agents (MCP)
+
+The browser playground and the MCP server are separate ways to use Sentinel-IR.
+To connect an AI client to a local project, run this from that project's folder:
+
+~~~sh
+npx -y sentinel-ir-mcp@stable-0.5 setup
+~~~
+
+The setup wizard asks which client to configure, shows the proposed configuration
+change and asks before writing it. It requires Node.js 20 or newer. It gives the
+agent access to the project folder used for setup, not the whole computer.
+See the [MCP package and full setup guide](https://www.npmjs.com/package/sentinel-ir-mcp)
+or the [official MCP Registry entry](https://registry.modelcontextprotocol.io/?q=sentinel-ir-mcp).
+
 ## Offline behavior
 
 The first visit needs an internet connection to download the app. The service worker then precaches the HTML, CSS, JavaScript, WebAssembly runtime and all five language grammars. The status indicator changes to **Offline ready** only after it can verify that the parser files are in the browser cache.
