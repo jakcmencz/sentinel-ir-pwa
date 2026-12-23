@@ -380,10 +380,13 @@ async function runAnalysis(): Promise<void> {
     const result = await analyzeInWorker(source, language, fileName || undefined);
     if (token !== activeRun) return;
     currentCompact = result.compact;
-    const risk = result.compact.world?.risk || "low";
+    const reportedRisk = result.compact.world?.risk;
+    const risk = reportedRisk && ["low", "medium", "high", "critical"].includes(reportedRisk)
+      ? reportedRisk
+      : "unknown";
     const pill = $("risk-pill");
     pill.textContent = risk;
-    pill.className = "risk-pill risk-" + risk;
+    pill.className = "risk-pill " + (risk === "unknown" ? "risk-idle" : "risk-" + risk);
 
     renderSignals(result.full.facts?.riskSignals || []);
     renderFacts(result.compact);
@@ -430,9 +433,18 @@ async function runAnalysis(): Promise<void> {
   }
 }
 
+function confirmSourceReplacement(): boolean {
+  if (!hasUserSource || sourceArea.value.length === 0) return true;
+  return window.confirm("Replace the source currently in the editor? Unsaved changes will be lost.");
+}
+
 function loadExample(id: string): void {
   const sample = examples.find(item => item.id === id);
   if (!sample) return;
+  if (!confirmSourceReplacement()) {
+    exampleSelect.value = "";
+    return;
+  }
   sourceArea.value = sample.source;
   hasUserSource = false;
   languageSelect.value = "auto";
@@ -448,9 +460,10 @@ async function loadFile(file?: File): Promise<void> {
     return;
   }
   if (file.size > MAX_FILE_BYTES) {
-    showError(file.name + " is larger than 2 MB. Choose one smaller source file.");
+    showError(file.name + " is larger than 2 MiB. Choose one smaller source file.");
     return;
   }
+  if (!confirmSourceReplacement()) return;
   try {
     sourceArea.value = await file.text();
     hasUserSource = true;
@@ -550,7 +563,9 @@ function setupInstallExperience(): void {
   const footnote = $("install-footnote");
   const isAppleTouch = /iPhone|iPad|iPod/i.test(navigator.userAgent)
     || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  const isFirefoxDesktop = /Firefox\//i.test(navigator.userAgent) && !/Android|Mobile/i.test(navigator.userAgent) && !isAppleTouch;
+  const isFirefoxWindows = /Firefox\//i.test(navigator.userAgent) && /Windows NT/i.test(navigator.userAgent);
+  const isFirefoxDesktop = /Firefox\//i.test(navigator.userAgent)
+    && !/Android|Mobile/i.test(navigator.userAgent) && !isAppleTouch && !isFirefoxWindows;
   const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches
     || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
@@ -604,6 +619,12 @@ function setupInstallExperience(): void {
         "Tap the Share button in the browser toolbar.",
         "Choose Add to Home Screen, then confirm Add."
       ], "Apple controls this final step. A website cannot force an iOS installation dialog.");
+    } else if (isFirefoxWindows) {
+      showGuide("Install this site as a Firefox web app", [
+        "Use Firefox 143 or later, or Firefox 150 or later if it was installed from the Microsoft Store.",
+        "Select the Web apps button in the Firefox address bar to install this site.",
+        "Pin the app to your Windows taskbar if Firefox offers that option."
+      ], "Firefox for Windows uses its own web-app feature. This is separate from the standard manifest-based install prompt. Sentinel-IR also works in a normal Firefox tab.");
     } else if (isFirefoxDesktop) {
       showGuide("Open in an installable browser", [
         "Firefox desktop does not currently install web apps from a manifest.",
@@ -621,6 +642,7 @@ function setupInstallExperience(): void {
 
   $("install-done").addEventListener("click", () => dialog.close());
   if (isAppleTouch) button.textContent = "Add to Home Screen";
+  else if (isFirefoxWindows) button.textContent = "Firefox web app help";
   else if (isFirefoxDesktop) button.textContent = "Install help";
   else button.textContent = "Install options";
   refreshVisibility();
