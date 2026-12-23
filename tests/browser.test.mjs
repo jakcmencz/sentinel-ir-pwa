@@ -467,7 +467,7 @@ test("mobile code editor supports native vertical and horizontal touch scrolling
   await cdp.send("Input.synthesizeScrollGesture", {
     x: touchPoint.x,
     y: touchPoint.y,
-    yDistance: -180,
+    yDistance: 180,
     speed: 800,
     gestureSourceType: "touch"
   });
