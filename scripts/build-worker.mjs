@@ -27,10 +27,10 @@ await build({
   target: ["es2022"],
   logLevel: "warning",
   alias: {
-    path: path.join(root, "scripts", "shims", "path.js"),
-    fs: path.join(root, "scripts", "shims", "empty.js"),
-    "fs/promises": path.join(root, "scripts", "shims", "empty.js"),
-    module: path.join(root, "scripts", "shims", "empty.js")
+    path: path.join(root, "scripts", "shims", "path.cjs"),
+    fs: path.join(root, "scripts", "shims", "empty.cjs"),
+    "fs/promises": path.join(root, "scripts", "shims", "empty.cjs"),
+    module: path.join(root, "scripts", "shims", "empty.cjs")
   },
   define: {
     __dirname: JSON.stringify("."),
