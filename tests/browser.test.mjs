@@ -173,6 +173,57 @@ test("all five language grammars work offline and requests stay on this origin",
   });
   assert.match(await page.locator("#error-message").textContent(), /larger than 2 MiB/i);
 
+  // Opening a supported file should replace the editor only after confirmation.
+  let fileReplacePrompt = false;
+  page.once("dialog", async dialog => {
+    fileReplacePrompt = /Replace the source/.test(dialog.message());
+    await dialog.accept();
+  });
+  await page.locator("#file-input").setInputFiles({
+    name: "sample.py",
+    mimeType: "text/x-python",
+    buffer: Buffer.from("import os\\n")
+  });
+  await page.waitForFunction(
+    () => document.querySelector("#result-panel")?.dataset.state === "done"
+      && document.querySelector("#result-meta")?.textContent?.startsWith("PYTHON"),
+    null,
+    { timeout: 45000 }
+  );
+  assert.equal(fileReplacePrompt, true, "replacing edited source should require confirmation");
+  assert.equal(await page.locator("#file-name").textContent(), "sample.py");
+  assert.equal(await page.locator("#incomplete-warning").isVisible(), false);
+
+  // Drag-and-drop must use the same local file-loading and replacement path.
+  let dropReplacePrompt = false;
+  page.once("dialog", async dialog => {
+    dropReplacePrompt = /Replace the source/.test(dialog.message());
+    await dialog.accept();
+  });
+  await page.locator("#editor-wrap").evaluate(node => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(
+      ["export const viaDrop: number = 7;"],
+      "dropped.ts",
+      { type: "text/plain" }
+    ));
+    node.dispatchEvent(new DragEvent("dragover", {
+      bubbles: true, cancelable: true, dataTransfer: transfer
+    }));
+    node.dispatchEvent(new DragEvent("drop", {
+      bubbles: true, cancelable: true, dataTransfer: transfer
+    }));
+  });
+  await page.waitForFunction(
+    () => document.querySelector("#result-panel")?.dataset.state === "done"
+      && document.querySelector("#result-meta")?.textContent?.startsWith("TYPESCRIPT"),
+    null,
+    { timeout: 45000 }
+  );
+  assert.equal(dropReplacePrompt, true, "dropping over edited source should require confirmation");
+  assert.equal(await page.locator("#file-name").textContent(), "dropped.ts");
+  assert.equal(await page.locator("#incomplete-warning").isVisible(), false);
+
   // Editing source invalidates the previous result and disables stale IR copying.
   await page.locator("#source").fill("import os");
   assert.equal(await page.locator("#stale-warning").isVisible(), true,
@@ -270,6 +321,19 @@ test("all five language grammars work offline and requests stay on this origin",
   await iosContext.close();
 });
 
+
+
+test("cancelled source replacement preserves the user's editor contents", async () => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(appUrl, { waitUntil: "networkidle" });
+  await page.locator("#source").fill("const unsaved = 123;");
+  page.once("dialog", dialog => dialog.dismiss());
+  await page.locator("#example-select").selectOption("ts-route");
+  assert.equal(await page.locator("#source").inputValue(), "const unsaved = 123;");
+  assert.equal(await page.locator("#example-select").inputValue(), "");
+  await context.close();
+});
 
 test("missing risk metadata is shown as unknown, never low", async () => {
   const context = await browser.newContext({ serviceWorkers: "allow" });
