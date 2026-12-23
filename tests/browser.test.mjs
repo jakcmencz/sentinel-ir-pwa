@@ -77,6 +77,25 @@ test("all five language grammars work offline and requests stay on this origin",
   await page.waitForFunction(() => document.querySelector("#offline-status")?.dataset.cache === "ready", null, { timeout: 60000 });
   await page.waitForFunction(() => Boolean(navigator.serviceWorker?.controller), null, { timeout: 30000 });
 
+  // Every example shown to an ordinary user must be syntactically complete.
+  // This catches broken catalog snippets even when the worker itself starts.
+  assert.equal(await page.locator("#incomplete-warning").isVisible(), false,
+    "the default example should produce a complete analysis");
+  const exampleIds = await page.locator("#example-select option").evaluateAll(options =>
+    options.map(option => option.value).filter(Boolean)
+  );
+  assert.ok(exampleIds.length >= 5, "the example catalog should contain useful coverage");
+  for (const exampleId of exampleIds.slice(1)) {
+    await page.locator("#example-select").selectOption(exampleId);
+    await page.waitForFunction(
+      () => document.querySelector("#result-panel")?.dataset.state === "done",
+      null,
+      { timeout: 45000 }
+    );
+    assert.equal(await page.locator("#incomplete-warning").isVisible(), false,
+      exampleId + " should produce a complete analysis");
+  }
+
   const examples = [
     ["javascript", 'const value = require("path").basename("/tmp/file");'],
     ["typescript", "const value: number = 42;"],
