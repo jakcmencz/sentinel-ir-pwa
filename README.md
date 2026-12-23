@@ -1,2 +1,68 @@
-# sentinel-ir-pwa
-Progressive Web App (PWA) version of Sentinel-IR Playground – installable, offline-capable web application powered by WebAssembly.
+# Sentinel-IR PWA
+
+An installable, offline-first browser app for [sentinel-ir](https://www.npmjs.com/package/sentinel-ir). It analyzes JavaScript, TypeScript, TSX, Python and Rust in a Web Worker using WebAssembly.
+
+**Your source code stays in the browser. It is not uploaded and is never executed by this app.** There is no API, server-side parser, AI model, API key, account or analytics script.
+
+## What it does
+
+- Paste code, open a local source file, drag and drop a file, or start with a built-in example.
+- Choose a language or let the app make a best-effort guess.
+- Inspect risk signals and jump to their source line.
+- Inspect extracted facts, source-to-IR size and the compact structural IR.
+- Install the app where the browser supports it.
+- Continue analyzing after the first successful visit, once the service worker has cached the app shell and all parser assets.
+
+The analysis worker only allows same-origin fetches. Its XHR, WebSocket, EventSource and WebTransport interfaces are disabled, and the page has a restrictive Content Security Policy. Source text is sent to the local Web Worker through structured cloning; it is not sent to the hosting server.
+
+## Install on your device
+
+### Windows, macOS, Linux and Android
+
+Use the **Install app** button when Chromium exposes its native install prompt. Otherwise open the browser menu and look for Install app or Add to Home Screen. Safari on macOS can add a site to the Dock from its File menu.
+
+### iPhone and iPad
+
+Use the browser's Share menu and choose **Add to Home Screen**. If your current browser does not offer that option, open the page in Safari and try again. Apple controls this final step; a website cannot force an iOS installation dialog.
+
+PWA installation differs by browser and platform. The button gives a native prompt when the browser provides one, and an honest manual guide everywhere else. It does not pretend one click is available on every device.
+
+## Offline behavior
+
+The first visit needs an internet connection to download the app. The service worker then precaches the HTML, CSS, JavaScript, WebAssembly runtime and all five language grammars. The status indicator changes to **Offline ready** only after it can verify that the parser files are in the browser cache.
+
+Use the app online once and wait for that status before going offline. Browser storage can still be cleared or evicted by the operating system, so no browser-only app can promise permanent offline storage on every device.
+
+## Development
+
+Requirements: Node.js 22.12 or newer and npm.
+
+~~~sh
+npm install
+npm run dev
+npm test
+npm run build
+npm run preview
+~~~
+
+The worker build step adapts the existing CommonJS Node-oriented package to the browser. It bundles sentinel-ir with esbuild, replaces Node-only filesystem modules with small browser shims, and copies the runtime plus the five grammar files from the installed npm packages into the public assets directory. This follows the browser integration already used in the Sentinel-IR Playground rather than maintaining a second parser implementation.
+
+The test suite builds the PWA, checks that every WebAssembly file is included in the service-worker precache, then launches Chromium and analyzes all five languages with the browser taken offline. It also checks the responsive mobile viewport and that browser requests stay on the app's origin.
+
+## Deployment
+
+The workflow builds and tests on pull requests. A push to `main` builds the same artifacts and deploys them to GitHub Pages.
+
+For the first deployment, open **Settings → Pages** in this repository and set **Build and deployment → Source** to **GitHub Actions**. GitHub requires that publishing-source setting before a custom Pages workflow can deploy the site.
+
+The project Pages URL will be:
+
+https://jakcmencz.github.io/sentinel-ir-pwa/
+
+## Limits
+
+Sentinel-IR is static analysis. It does not prove that code is safe, execute source code, model all runtime behavior, or replace a human security review. An incomplete parse is explicitly not a clean bill of health. The IR intentionally omits comments and function bodies but may retain selected identifiers and literals.
+
+## Licensing
+
+The app is Apache-2.0. The build copies the Sentinel-IR, web-tree-sitter and grammar notices into the generated site's licenses directory. See the repository LICENSE and the generated third-party notices for exact attributions.

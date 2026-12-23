@@ -1,0 +1,67 @@
+import { build } from "esbuild";
+import { cp, mkdir } from "node:fs/promises";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const publicDir = path.join(root, "public");
+const wasmDir = path.join(publicDir, "wasm");
+const licensesDir = path.join(publicDir, "licenses");
+const irDir = path.dirname(require.resolve("sentinel-ir/package.json"));
+const webTreeSitterEntry = require.resolve("web-tree-sitter", { paths: [irDir] });
+const webTreeSitterDir = path.dirname(webTreeSitterEntry);
+const version = require("sentinel-ir/package.json").version;
+
+await mkdir(wasmDir, { recursive: true });
+await mkdir(licensesDir, { recursive: true });
+
+await build({
+  entryPoints: [path.join(root, "src", "worker.js")],
+  outfile: path.join(publicDir, "worker.js"),
+  bundle: true,
+  minify: true,
+  platform: "browser",
+  format: "iife",
+  target: ["es2022"],
+  logLevel: "warning",
+  alias: {
+    path: path.join(root, "scripts", "shims", "path.js"),
+    fs: path.join(root, "scripts", "shims", "empty.js"),
+    "fs/promises": path.join(root, "scripts", "shims", "empty.js"),
+    module: path.join(root, "scripts", "shims", "empty.js")
+  },
+  define: {
+    __dirname: JSON.stringify("."),
+    SENTINEL_IR_VERSION: JSON.stringify(version)
+  }
+});
+
+// Keep the tree-sitter runtime and all five grammars at stable same-origin URLs.
+await cp(path.join(webTreeSitterDir, "tree-sitter.wasm"), path.join(publicDir, "tree-sitter.wasm"));
+const grammars = [
+  "tree-sitter-javascript.wasm",
+  "tree-sitter-typescript.wasm",
+  "tree-sitter-tsx.wasm",
+  "tree-sitter-python.wasm",
+  "tree-sitter-rust.wasm"
+];
+for (const grammar of grammars) {
+  await cp(path.join(irDir, "wasm", grammar), path.join(wasmDir, grammar));
+}
+
+const licenseFiles = {
+  "sentinel-ir-LICENSE.txt": path.join(irDir, "LICENSE"),
+  "sentinel-ir-NOTICE.txt": path.join(irDir, "NOTICE"),
+  "tree-sitter-typescript-LICENSE.txt": path.join(irDir, "wasm", "LICENSE-tree-sitter-typescript"),
+  "tree-sitter-python-LICENSE.txt": path.join(irDir, "wasm", "LICENSE-tree-sitter-python"),
+  "tree-sitter-rust-LICENSE.txt": path.join(irDir, "wasm", "LICENSE-tree-sitter-rust"),
+  "web-tree-sitter-LICENSE.txt": path.join(webTreeSitterDir, "LICENSE"),
+  "sentinel-ir-pwa-LICENSE.txt": path.join(root, "LICENSE")
+};
+for (const [name, source] of Object.entries(licenseFiles)) {
+  await cp(source, path.join(licensesDir, name));
+}
+
+console.log("Prepared browser worker with sentinel-ir " + version + " and 5 WebAssembly grammars.");
