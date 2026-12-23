@@ -44,7 +44,7 @@ test("all five language grammars work offline and requests stay on this origin",
   const externalRequests = [];
   const pageErrors = [];
 
-  page.on("request", request => {
+  context.on("request", request => {
     if (new URL(request.url()).origin !== origin) externalRequests.push(request.url());
   });
   page.on("pageerror", error => pageErrors.push(error.message));
@@ -74,6 +74,7 @@ test("all five language grammars work offline and requests stay on this origin",
       { timeout: 45000 }
     );
     assert.equal(await page.locator("#error-message").isVisible(), false, language + " analysis should not fail offline");
+    assert.equal(await page.locator("#incomplete-warning").isVisible(), false, language + " must produce a complete AST-backed analysis");
   }
 
   const layout = await page.evaluate(() => ({
