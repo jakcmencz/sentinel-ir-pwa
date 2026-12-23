@@ -6,14 +6,15 @@ An installable, offline-first browser app for [sentinel-ir](https://www.npmjs.co
 
 ## What it does
 
-- Paste code, open a local source file, drag and drop a file, or start with a built-in example.
-- Choose a language or let the app make a best-effort guess.
-- Inspect risk signals and jump to their source line.
+- Start with a harmless JavaScript example, paste code, open a supported source file, or drag and drop one.
+- Choose a language or use best-effort language detection. Automatic detection is a convenience, not a parser guarantee.
+- The editor and file picker share a 2 MiB UTF-8 source limit. Oversized pasted text is blocked before parsing.
+- Inspect risk signals and jump to their source line. Results are marked out of date as soon as the source changes, and cannot be copied until a fresh analysis finishes.
 - Inspect extracted facts, source-to-IR size and the compact structural IR.
 - Install the app where the browser supports it.
 - Continue analyzing after the first successful visit, once the service worker has cached the app shell and all parser assets.
 
-The analysis worker only allows same-origin fetches. Its XHR, WebSocket, EventSource and WebTransport interfaces are disabled, and the page has a restrictive Content Security Policy. Source text is sent to the local Web Worker through structured cloning; it is not sent to the hosting server.
+The analysis worker only allows same-origin fetches and rejects redirects. Its XHR, WebSocket, EventSource and WebTransport interfaces are disabled, and the page has a restrictive Content Security Policy. Source text is sent to the local Web Worker through structured cloning; it is not sent to the hosting server.
 
 ## Install on your device
 
@@ -47,7 +48,7 @@ npm run preview
 
 The worker build step adapts the existing CommonJS Node-oriented package to the browser. It bundles sentinel-ir with esbuild, replaces Node-only filesystem modules with small browser shims, and copies the runtime plus the five grammar files from the installed npm packages into the public assets directory. This follows the browser integration already used in the Sentinel-IR Playground rather than maintaining a second parser implementation.
 
-The test suite builds the PWA, checks that every WebAssembly file is included in the service-worker precache, then launches Chromium and analyzes all five languages with the browser taken offline. It also checks the responsive mobile viewport and that browser requests stay on the app's origin.
+The test suite builds the PWA, checks that every WebAssembly file is included in the service-worker precache, then launches Chromium and analyzes all five languages after an offline reload. It also checks the 2 MiB guard, stale-result invalidation, automatic detection of import-only Python, malformed-source warnings, source non-execution, unsupported file extensions, install-prompt handling, the iOS installation guide, keyboard-operable tabs, six responsive viewport widths and same-origin-only browser requests.
 
 ## Deployment
 
