@@ -228,6 +228,7 @@ h1 span { color: var(--mint); }
   font-size: .76rem;
 }
 .button-file span { color: var(--mint); font-size: 1rem; }
+.button-file:focus-within { outline: 2px solid var(--mint); outline-offset: 3px; }
 .button-file input {
   position: absolute;
   width: 1px;
@@ -318,6 +319,22 @@ h1 span { color: var(--mint); }
 .button-primary:hover { border-color: #9af9df; background: #9af9df; }
 .analyze-button { width: 100%; }
 .analyze-button.is-busy { cursor: progress; opacity: .8; }
+.source-limit-warning, .stale-warning {
+  margin: 9px 0 0;
+  padding: 9px 11px;
+  border-left: 3px solid var(--amber);
+  border-radius: 5px;
+  color: #ffdda9;
+  background: rgba(121, 82, 25, .16);
+  font-size: .74rem;
+}
+.stale-warning { margin: 0 0 12px; }
+.results-panel[data-state="stale"] .risk-pill {
+  color: var(--amber);
+  border-color: rgba(255, 203, 130, .45);
+  background: rgba(121, 82, 25, .16);
+}
+.results-panel[data-state="stale"] .result-meta { color: #ffdda9; }
 .error-message {
   margin: 12px 0 0;
   padding: 10px 12px;
@@ -374,6 +391,7 @@ h1 span { color: var(--mint); }
 }
 .tab-button:hover { color: var(--text); background: rgba(255,255,255,.025); }
 .tab-button.is-active { color: var(--mint); }
+.tab-button:focus-visible { z-index: 1; outline-offset: -2px; }
 .tab-button.is-active::after {
   position: absolute;
   right: 8px;
@@ -601,7 +619,7 @@ h1 span { color: var(--mint); }
   .brand img { width: 30px; height: 30px; }
   .topbar-actions { gap: 6px; }
   .status-chip { min-height: 25px; padding-inline: 7px; font-size: .62rem; }
-  .cache-chip { display: none; }
+  .cache-chip { display: inline-flex; min-height: 25px; padding-inline: 7px; font-size: .58rem; }
   .button-install { min-height: 33px; padding-inline: 10px; font-size: .7rem; }
   .button-quiet { min-height: 33px; padding-inline: 9px; font-size: .68rem; }
   .intro { padding: 44px 0 25px; }
