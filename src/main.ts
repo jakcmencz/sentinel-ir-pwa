@@ -380,7 +380,10 @@ async function runAnalysis(): Promise<void> {
     const result = await analyzeInWorker(source, language, fileName || undefined);
     if (token !== activeRun) return;
     currentCompact = result.compact;
-    const risk = result.compact.world?.risk || "low";
+    const reportedRisk = result.compact.world?.risk;
+    const risk = reportedRisk && ["low", "medium", "high", "critical"].includes(reportedRisk)
+      ? reportedRisk
+      : "unknown";
     const pill = $("risk-pill");
     pill.textContent = risk;
     pill.className = "risk-pill risk-" + risk;
@@ -448,7 +451,7 @@ async function loadFile(file?: File): Promise<void> {
     return;
   }
   if (file.size > MAX_FILE_BYTES) {
-    showError(file.name + " is larger than 2 MB. Choose one smaller source file.");
+    showError(file.name + " is larger than 2 MiB. Choose one smaller source file.");
     return;
   }
   try {
