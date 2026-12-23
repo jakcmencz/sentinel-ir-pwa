@@ -546,6 +546,7 @@ function setupNetworkAndUpdates(): void {
   $("update-button").addEventListener("click", async () => {
     if (!updateServiceWorker) return;
     const button = $("update-button") as HTMLButtonElement;
+    if (sourceArea.value.trim() && !window.confirm("Update and reload Sentinel-IR now? The current source text is not saved and will be lost.")) return;
     button.disabled = true;
     button.textContent = "Updating…";
     await updateServiceWorker(true);
@@ -565,7 +566,11 @@ function initialize(): void {
     updateSourceMeta();
     if (sourceArea.value.trim()) void runAnalysis();
   });
-  sourceArea.addEventListener("input", updateSourceMeta);
+  sourceArea.addEventListener("input", () => {
+    fileName = null;
+    $("file-name").textContent = "untitled";
+    updateSourceMeta();
+  });
   sourceArea.addEventListener("keydown", event => {
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) void runAnalysis();
   });
