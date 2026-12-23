@@ -469,6 +469,27 @@ test("touch scrolling survives pinch zoom in/out and visual viewport resizing", 
     );
   }
 
+  // Exercise real input, not only programmatic scrollTop assignment.
+  const shell = page.locator(".app-shell");
+  await shell.evaluate(node => { node.scrollTop = 0; });
+  await page.mouse.move(190, 420);
+  await page.mouse.wheel(0, 520);
+  await page.waitForFunction(() => document.querySelector(".app-shell").scrollTop > 0);
+  const mouseScrollTop = await shell.evaluate(node => node.scrollTop);
+  assert.ok(mouseScrollTop > 0, "mouse wheel input must scroll the app shell");
+
+  await shell.evaluate(node => { node.scrollTop = 0; });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart", touchPoints: [{ x: 190, y: 700, id: 1 }]
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove", touchPoints: [{ x: 190, y: 230, id: 1 }]
+  });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await page.waitForFunction(() => document.querySelector(".app-shell").scrollTop > 0);
+  const touchScrollTop = await shell.evaluate(node => node.scrollTop);
+  assert.ok(touchScrollTop > 0, "finger swipe input must scroll the app shell");
+
   const after = await page.evaluate(() => {
     const shell = document.querySelector(".app-shell");
     shell.scrollTop = shell.scrollHeight;
