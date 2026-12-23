@@ -8,10 +8,10 @@ export interface CodeExample {
 export const examples: CodeExample[] = [
   { id: "js-basic", title: "JavaScript · simple function", fileName: "hello.js", source: [
     "function greet(name) {", '  return "Hello, " + name;', "}", "", 'console.log(greet("world"));'
-  ].join("\\n") },
+  ].join("\n") },
   { id: "js-process", title: "JavaScript · process execution", fileName: "task.js", source: [
     'const { exec } = require("child_process");', "", "function run(userInput) {", '  exec("convert " + userInput);', "}", "", "module.exports = { run };"
-  ].join("\\n") },
+  ].join("\n") },
   { id: "ts-route", title: "TypeScript · HTTP route", fileName: "server.ts", source: [
     'import { exec } from "child_process";', "type Request = { file: string };", "", "export function convert(request: Request) {", '  exec("convert " + request.file);', "}"
   ].join("\n") },
