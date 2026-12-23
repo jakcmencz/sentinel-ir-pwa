@@ -193,6 +193,12 @@ test("all five language grammars work offline and requests stay on this origin",
     userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
   });
   const iosPage = await iosContext.newPage();
+  await iosPage.addInitScript(() => {
+    window.addEventListener("beforeinstallprompt", event => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
+  });
   await iosPage.goto(appUrl, { waitUntil: "networkidle" });
   await iosPage.locator("#install-button").click();
   assert.equal(await iosPage.locator("#install-dialog").isVisible(), true);
