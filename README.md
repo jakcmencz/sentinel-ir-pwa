@@ -1,5 +1,7 @@
 # Sentinel-IR PWA
 
+**Application version: 0.2.0 (development).**
+
 An installable, offline-first browser app for [sentinel-ir](https://www.npmjs.com/package/sentinel-ir). It analyzes JavaScript, TypeScript, TSX, Python and Rust in a Web Worker using WebAssembly.
 
 **Your source code stays in the browser. It is not uploaded and is never executed by this app.** There is no API, server-side parser, AI model, API key, account or analytics script.
@@ -54,9 +56,11 @@ The test suite builds the PWA, checks that every WebAssembly file is included in
 
 The workflow builds and tests on pull requests. A push to `main` builds the same artifacts and deploys them to GitHub Pages.
 
-For the first deployment, open **Settings → Pages** in this repository and set **Build and deployment → Source** to **GitHub Actions**. GitHub requires that publishing-source setting before a custom Pages workflow can deploy the site.
+For the first deployment, open [repository Pages settings](https://github.com/jakcmencz/sentinel-ir-pwa/settings/pages) and set **Build and deployment → Source** to **GitHub Actions**. Save the setting. The workflow cannot create the Pages site with the default `GITHUB_TOKEN`; GitHub requires this one-time repository-level activation by an administrator.
 
-The project Pages URL will be:
+The deploy job checks the Pages API before attempting deployment. If Pages is disabled, or the publishing source is not set to GitHub Actions, the job stops with an explicit error and the exact setting to change. After enabling Pages, open **Actions → Build, test and deploy Sentinel-IR PWA → Run workflow** and run it against `main`, or rerun the failed deployment job from the latest main-branch run.
+
+The deployed site URL is attached to the `github-pages` environment after a successful deployment:
 
 https://jakcmencz.github.io/sentinel-ir-pwa/
 
