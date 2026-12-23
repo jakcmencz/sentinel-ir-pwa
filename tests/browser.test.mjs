@@ -511,7 +511,7 @@ test("mobile code editor supports native vertical and horizontal touch scrolling
     overflowX: getComputedStyle(node).overflowX,
     overflowY: getComputedStyle(node).overflowY
   }));
-  assert.equal(touchStyles.touchAction, "pan-x pan-y");
+  assert.equal(touchStyles.touchAction, "manipulation");
   assert.equal(touchStyles.overscrollBehavior, "auto");
   assert.equal(touchStyles.overflowX, "auto");
   assert.equal(touchStyles.overflowY, "auto");
@@ -712,6 +712,127 @@ test("document scrolling remains available during and after pinch zoom", async (
     null,
     { timeout: 5000 }
   );
+  await context.close();
+});
+
+
+test("focused code editor scrolls vertically and horizontally after pinch zoom", async () => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true
+  });
+  const page = await context.newPage();
+  await page.goto(appUrl, { waitUntil: "networkidle" });
+
+  const editor = page.locator("#source");
+  await editor.evaluate(node => {
+    node.value = Array.from({ length: 90 }, (_, row) =>
+      `const row_${row} = "${"x".repeat(180)}";`
+    ).join("\n");
+    node.dispatchEvent(new Event("input", { bubbles: true }));
+    node.focus();
+    node.setSelectionRange(0, 0);
+    node.scrollTop = 0;
+    node.scrollLeft = 0;
+  });
+
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 2 });
+  await page.waitForFunction(
+    () => visualViewport.scale > 1.2
+      && document.querySelector("#source").classList.contains("is-zoomed"),
+    null,
+    { timeout: 10000 }
+  );
+
+  const touchPoint = await editor.evaluate(node => {
+    const rect = node.getBoundingClientRect();
+    return {
+      x: Math.round(rect.left + rect.width / 2),
+      y: Math.round(rect.top + rect.height / 2)
+    };
+  });
+
+  const touch = async (startX, startY, endX, endY) => {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: startX, y: startY, id: 1 }]
+    });
+    for (let step = 1; step <= 8; step++) {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{
+          x: startX + ((endX - startX) * step) / 8,
+          y: startY + ((endY - startY) * step) / 8,
+          id: 1
+        }]
+      });
+      await delay(20);
+    }
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: []
+    });
+  };
+
+  const pageTopBefore = await page.evaluate(() => visualViewport.pageTop);
+  await touch(
+    touchPoint.x,
+    touchPoint.y + 70,
+    touchPoint.x,
+    touchPoint.y - 70
+  );
+  await page.waitForFunction(
+    () => document.querySelector("#source").scrollTop > 20,
+    null,
+    { timeout: 5000 }
+  );
+  const vertical = await editor.evaluate(node => ({
+    scrollTop: node.scrollTop,
+    pageTop: visualViewport.pageTop,
+    focused: document.activeElement === node
+  }));
+  assert.ok(vertical.scrollTop > 20,
+    "a one-finger upward drag must scroll the focused editor after zoom");
+  assert.ok(Math.abs(vertical.pageTop - pageTopBefore) < 10,
+    "the gesture must scroll the editor, not pan the zoomed page");
+  assert.equal(vertical.focused, true,
+    "scrolling must not blur the editor");
+
+  await touch(
+    touchPoint.x + 70,
+    touchPoint.y,
+    touchPoint.x - 70,
+    touchPoint.y
+  );
+  await page.waitForFunction(
+    () => document.querySelector("#source").scrollLeft > 20,
+    null,
+    { timeout: 5000 }
+  );
+  const horizontal = await editor.evaluate(node => ({
+    scrollLeft: node.scrollLeft,
+    pageTop: visualViewport.pageTop,
+    selectionStart: node.selectionStart
+  }));
+  assert.ok(horizontal.scrollLeft > 20,
+    "a one-finger leftward drag must scroll the focused editor horizontally");
+  assert.ok(Math.abs(horizontal.pageTop - pageTopBefore) < 10,
+    "horizontal editor scrolling must not pan the zoomed page");
+  assert.equal(horizontal.selectionStart, 0,
+    "drag scrolling must not move the text caret");
+
+  await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
+  await page.waitForFunction(
+    () => !document.querySelector("#source").classList.contains("is-zoomed"),
+    null,
+    { timeout: 10000 }
+  );
+  assert.equal(await editor.evaluate(node => getComputedStyle(node).touchAction),
+    "manipulation",
+    "normal editor gestures must return to native browser handling");
+
   await context.close();
 });
 
