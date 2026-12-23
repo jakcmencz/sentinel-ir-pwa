@@ -155,3 +155,13 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Sentinel-IR PWA generated assets
+dist/
+public/worker.js
+public/tree-sitter.wasm
+public/wasm/
+public/licenses/
+playwright-report/
+test-results/
+.DS_Store

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1117">
+  <meta name="description" content="Analyze JavaScript, TypeScript, TSX, Python and Rust locally in your browser.">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <link rel="icon" type="image/svg+xml" href="%BASE_URL%icon.svg">
+  <link rel="apple-touch-icon" href="%BASE_URL%apple-touch-icon.png">
+  <title>Sentinel-IR | Local code analysis</title>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Sentinel-IR home">
+        <img src="%BASE_URL%icon.svg" alt="" width="34" height="34">
+        <span>SENTINEL<span class="brand-separator">/</span>IR</span>
+      </a>
+      <div class="topbar-actions">
+        <span class="status-chip" id="network-status" data-state="online" role="status" aria-live="polite" aria-atomic="true"><span class="status-dot"></span><span>Online</span></span>
+        <span class="status-chip cache-chip" id="offline-status" data-cache="checking" role="status" aria-live="polite" aria-atomic="true"><span class="status-dot"></span><span>Preparing offline cache</span></span>
+        <button class="button button-quiet" id="update-button" type="button" hidden>Update ready</button>
+        <button class="button button-install" id="install-button" type="button">Install options</button>
+        <span class="sr-only" id="install-status" role="status" aria-live="polite" tabindex="-1"></span>
+      </div>
+    </header>
+
+    <main>
+      <section class="intro">
+        <div class="eyebrow"><span class="eyebrow-line"></span> LOCAL ANALYSIS · NO UPLOADS</div>
+        <h1>Inspect code.<br><span>Keep it local.</span></h1>
+        <p class="intro-copy">Start with an example, paste code or open a file. See security signals and extracted facts without sending your source code anywhere.</p>
+        <div class="trust-row">
+          <span><span class="trust-icon">✓</span> Runs in your browser</span>
+          <span><span class="trust-icon">✓</span> WebAssembly parser</span>
+          <span><span class="trust-icon">✓</span> Source is never executed</span>
+        </div>
+      </section>
+
+      <section class="workspace" aria-label="Code analysis workspace">
+        <section class="editor-panel panel">
+          <div class="panel-heading">
+            <div><span class="panel-kicker">01 / INPUT</span><h2>Source code</h2></div>
+            <span class="file-limit">Up to 2 MiB</span>
+          </div>
+          <div class="toolbar">
+            <label class="select-wrap" for="example-select"><span class="sr-only">Example</span><select id="example-select" aria-label="Load an example"><option value="">Choose an example…</option></select></label>
+            <label class="select-wrap language-wrap" for="language-select"><span class="sr-only">Language</span><select id="language-select" aria-label="Analysis language">
+              <option value="auto">Auto detect (best effort)</option><option value="javascript">JavaScript</option><option value="typescript">TypeScript</option><option value="tsx">TSX</option><option value="python">Python</option><option value="rust">Rust</option>
+            </select></label>
+            <label class="button button-file" for="file-input"><span aria-hidden="true">↥</span> Open file<input id="file-input" type="file" accept=".js,.mjs,.cjs,.jsx,.ts,.mts,.cts,.tsx,.py,.pyi,.rs"></label>
+          </div>
+          <div class="editor-wrap" id="editor-wrap">
+            <div class="editor-topline"><span class="editor-dots"><i></i><i></i><i></i></span><span id="file-name">example.js</span><span class="editor-language" id="editor-language">AUTO</span></div>
+            <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Source code" aria-describedby="source-count source-limit-warning" placeholder="Paste code here, or open a source file…" wrap="off"></textarea>
+            <div class="drop-overlay" id="drop-overlay" hidden>Drop a source file to inspect it</div>
+          </div>
+          <div class="editor-footer"><span id="source-count">0 lines · 0 bytes</span><span>Ctrl / ⌘ + Enter to analyze</span></div>
+          <p class="source-limit-warning" id="source-limit-warning" role="alert" hidden></p>
+          <button class="button button-primary analyze-button" id="analyze-button" type="button"><span>Analyze locally</span><span aria-hidden="true">→</span></button>
+          <p class="error-message" id="error-message" role="alert" hidden></p>
+        </section>
+
+        <section class="results-panel panel" id="result-panel" data-state="idle">
+          <div class="panel-heading">
+            <div><span class="panel-kicker">02 / OUTPUT</span><h2>Analysis result</h2></div>
+            <span class="risk-pill risk-idle" id="risk-pill">Waiting</span>
+          </div>
+          <div class="result-meta" id="result-meta" role="status" aria-live="polite" aria-atomic="true">Choose an example or paste code to begin.</div>
+          <p class="stale-warning" id="stale-warning" role="status" aria-live="polite" hidden>Source changed since this result. Analyze again before relying on these findings.</p>
+          <p class="incomplete-warning" id="incomplete-warning" role="status" hidden></p>
+          <nav class="tabs" role="tablist" aria-label="Analysis output">
+            <button class="tab-button is-active" id="tab-button-signals" role="tab" aria-controls="tab-signals" tabindex="0" data-tab="signals" type="button" aria-selected="true">Signals <span id="signal-count">0</span></button>
+            <button class="tab-button" id="tab-button-facts" role="tab" aria-controls="tab-facts" tabindex="-1" data-tab="facts" type="button" aria-selected="false">Facts</button>
+            <button class="tab-button" id="tab-button-size" role="tab" aria-controls="tab-size" tabindex="-1" data-tab="size" type="button" aria-selected="false">Size</button>
+            <button class="tab-button" id="tab-button-ir" role="tab" aria-controls="tab-ir" tabindex="-1" data-tab="ir" type="button" aria-selected="false">Compact IR</button>
+          </nav>
+          <section class="tab-panel" id="tab-signals" role="tabpanel" aria-labelledby="tab-button-signals" tabindex="0" data-panel="signals">
+            <div class="empty-state" id="no-signals"><span class="empty-mark">✓</span><strong>No risk signals reported</strong><p>This is a static-analysis result, not a proof that the code is safe.</p></div>
+            <ol class="signal-list" id="signals-list"></ol>
+          </section>
+          <section class="tab-panel" id="tab-facts" role="tabpanel" aria-labelledby="tab-button-facts" tabindex="0" data-panel="facts" hidden><dl class="facts-list" id="facts-list"><div class="empty-facts">Facts appear after analysis.</div></dl></section>
+          <section class="tab-panel" id="tab-size" role="tabpanel" aria-labelledby="tab-button-size" tabindex="0" data-panel="size" hidden>
+            <div class="size-card"><div><span class="metric-label">SOURCE</span><strong id="source-bytes">—</strong></div><span class="size-arrow">→</span><div><span class="metric-label">COMPACT IR</span><strong id="ir-bytes">—</strong></div></div>
+            <p class="size-note" id="size-note">The compact representation is measured after analysis.</p>
+          </section>
+          <section class="tab-panel ir-panel" id="tab-ir" role="tabpanel" aria-labelledby="tab-button-ir" tabindex="0" data-panel="ir" hidden>
+            <div class="ir-toolbar"><span>STRUCTURAL REPRESENTATION</span><button class="button button-copy" id="copy-ir" type="button" disabled>Copy JSON</button></div>
+            <pre id="ir-output" tabindex="0" aria-label="Compact intermediate representation">Run an analysis to see the compact IR.</pre>
+          </section>
+        </section>
+      </section>
+
+      <section class="bottom-note"><div class="bottom-note-mark">i</div><div><strong>Static analysis, not a security verdict.</strong><p>An incomplete parse, low risk level or empty signal list is not proof that code is safe. Sentinel-IR summarizes selected structure and capabilities; it does not execute the source or understand every runtime path.</p></div></section>
+    </main>
+
+    <footer class="footer"><span>Sentinel-IR <span id="engine-version">WebAssembly engine</span></span><span><a href="https://github.com/jakcmencz/sentinel-ir">Engine source</a><a href="https://www.npmjs.com/package/sentinel-ir">npm package</a><a href="licenses/">Third-party notices</a></span></footer>
+  </div>
+
+  <dialog class="install-dialog" id="install-dialog" aria-labelledby="install-title">
+    <form method="dialog" class="dialog-close-form"><button class="dialog-close" aria-label="Close install instructions">×</button></form>
+    <div class="dialog-icon">↓</div><span class="panel-kicker">KEEP IT CLOSE</span>
+    <h2 id="install-title">Install Sentinel-IR</h2><p id="install-intro"></p><ol id="install-steps"></ol><p class="dialog-footnote" id="install-footnote"></p>
+    <button class="button button-primary dialog-done" id="install-done" type="button">Got it</button>
+  </dialog>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
