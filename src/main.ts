@@ -433,9 +433,18 @@ async function runAnalysis(): Promise<void> {
   }
 }
 
+function confirmSourceReplacement(): boolean {
+  if (!hasUserSource || sourceArea.value.length === 0) return true;
+  return window.confirm("Replace the source currently in the editor? Unsaved changes will be lost.");
+}
+
 function loadExample(id: string): void {
   const sample = examples.find(item => item.id === id);
   if (!sample) return;
+  if (!confirmSourceReplacement()) {
+    exampleSelect.value = "";
+    return;
+  }
   sourceArea.value = sample.source;
   hasUserSource = false;
   languageSelect.value = "auto";
@@ -454,6 +463,7 @@ async function loadFile(file?: File): Promise<void> {
     showError(file.name + " is larger than 2 MiB. Choose one smaller source file.");
     return;
   }
+  if (!confirmSourceReplacement()) return;
   try {
     sourceArea.value = await file.text();
     hasUserSource = true;
