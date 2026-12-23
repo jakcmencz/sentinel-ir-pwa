@@ -433,9 +433,25 @@ test("mobile code editor supports native vertical and horizontal touch scrolling
     node.scrollLeft = 0;
   });
 
-  const bounds = await editor.boundingBox();
-  assert.ok(bounds && bounds.width > 100 && bounds.height > 100,
-    "the code editor must have a usable touch area");
+  // CDP gestures use viewport coordinates. The editor sits below the intro
+  // on narrow screens, so bring it into view before measuring the touch point.
+  await editor.evaluate(node => node.scrollIntoView({ block: "center", inline: "center" }));
+  const touchPoint = await editor.evaluate(node => {
+    const rect = node.getBoundingClientRect();
+    return {
+      x: Math.round(Math.max(1, Math.min(window.innerWidth - 2, rect.left + rect.width / 2))),
+      y: Math.round(Math.max(1, Math.min(window.innerHeight - 2, rect.top + rect.height / 2))),
+      visible: rect.width > 100 && rect.height > 100
+        && rect.bottom > 0 && rect.top < window.innerHeight
+        && rect.right > 0 && rect.left < window.innerWidth,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight
+    };
+  });
+  assert.ok(touchPoint.visible, "the code editor must have a visible, usable touch area");
+  assert.ok(touchPoint.x > 0 && touchPoint.x < touchPoint.viewportWidth
+    && touchPoint.y > 0 && touchPoint.y < touchPoint.viewportHeight,
+  "the synthesized touch point must be inside the viewport");
   const dimensions = await editor.evaluate(node => ({
     scrollHeight: node.scrollHeight,
     clientHeight: node.clientHeight,
@@ -449,8 +465,8 @@ test("mobile code editor supports native vertical and horizontal touch scrolling
 
   const cdp = await context.newCDPSession(page);
   await cdp.send("Input.synthesizeScrollGesture", {
-    x: Math.round(bounds.x + bounds.width / 2),
-    y: Math.round(bounds.y + bounds.height / 2),
+    x: touchPoint.x,
+    y: touchPoint.y,
     yDistance: -180,
     speed: 800,
     gestureSourceType: "touch"
@@ -464,8 +480,8 @@ test("mobile code editor supports native vertical and horizontal touch scrolling
   assert.ok(verticalOffset > 20, "an upward finger swipe must scroll code down");
 
   await cdp.send("Input.synthesizeScrollGesture", {
-    x: Math.round(bounds.x + bounds.width / 2),
-    y: Math.round(bounds.y + bounds.height / 2),
+    x: touchPoint.x,
+    y: touchPoint.y,
     xDistance: -180,
     speed: 800,
     gestureSourceType: "touch"
