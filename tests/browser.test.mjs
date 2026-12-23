@@ -111,7 +111,7 @@ test("all five language grammars work offline and requests stay on this origin",
   }
 
   // Editing source invalidates the previous result and disables stale IR copying.
-  await page.locator("#source").fill("const currentValue = 42;");
+  await page.locator("#source").fill("import os");
   assert.equal(await page.locator("#stale-warning").isVisible(), true,
     "editing source should visibly mark the previous result as stale");
   assert.equal(await page.locator("#copy-ir").isDisabled(), true,
