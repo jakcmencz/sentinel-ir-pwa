@@ -1319,3 +1319,79 @@ test("replacing source cancels an in-flight worker before starting a fresh one",
 
   await context.close();
 });
+
+
+
+test("Ctrl+Enter analyzes without inserting a newline into the source", async () => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(appUrl, { waitUntil: "networkidle" });
+
+  const source = "const shortcutWorks = true;";
+  await page.locator("#source").fill(source);
+  await page.locator("#language-select").selectOption("javascript");
+  await page.locator("#source").focus();
+  await page.keyboard.press("Control+Enter");
+
+  await page.waitForFunction(
+    () => document.querySelector("#result-panel")?.dataset.state === "done"
+      && document.querySelector("#result-meta")?.textContent?.startsWith("JAVASCRIPT"),
+    null,
+    { timeout: 15000 }
+  );
+  assert.equal(await page.locator("#source").inputValue(), source,
+    "Ctrl+Enter must trigger analysis without adding a newline to the textarea");
+  await context.close();
+});
+
+
+test("mobile editor controls avoid sub-16px text and reserve safe areas", async () => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true
+  });
+  const page = await context.newPage();
+  await page.goto(appUrl, { waitUntil: "networkidle" });
+
+  for (const width of [320, 360, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    const metrics = await page.evaluate(() => {
+      const editor = document.querySelector("#source");
+      const select = document.querySelector("#language-select");
+      const shellRule = Array.from(document.styleSheets)
+        .flatMap(sheet => {
+          try { return Array.from(sheet.cssRules); } catch { return []; }
+        })
+        .find(rule => rule.selectorText === ".app-shell");
+      return {
+        editorFont: Number.parseFloat(getComputedStyle(editor).fontSize),
+        selectFont: Number.parseFloat(getComputedStyle(select).fontSize),
+        safeTop: shellRule?.style.getPropertyValue("padding-top") || "",
+        safeRight: shellRule?.style.getPropertyValue("padding-right") || "",
+        safeBottom: shellRule?.style.getPropertyValue("padding-bottom") || "",
+        safeLeft: shellRule?.style.getPropertyValue("padding-left") || "",
+        viewport: document.querySelector('meta[name="viewport"]')?.content || ""
+      };
+    });
+
+    assert.ok(metrics.editorFont >= 16,
+      "the source editor must use at least 16px text on iOS-sized viewports");
+    assert.ok(metrics.selectFont >= 16,
+      "language and example selects must use at least 16px text on iOS-sized viewports");
+    for (const side of ["safeTop", "safeRight", "safeBottom", "safeLeft"]) {
+      assert.match(metrics[side], /safe-area-inset-/,
+        side + " must account for the corresponding device safe-area inset");
+    }
+    assert.match(metrics.viewport, /viewport-fit=cover/,
+      "the viewport must expose the full display area so safe-area insets can be applied");
+    const widthMetrics = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth
+    }));
+    assert.ok(widthMetrics.scrollWidth <= widthMetrics.clientWidth + 1,
+      "safe-area padding must not introduce horizontal overflow at " + width + "px");
+  }
+
+  await context.close();
+});
