@@ -51,6 +51,7 @@ let sequence = 0;
 let activeRun = 0;
 let fileName: string | null = null;
 let currentCompact: CompactIr | null = null;
+let hasUserSource = false;
 let deferredInstallPrompt: BeforeInstallPromptEvent | null = null;
 let updateServiceWorker: ((reloadPage?: boolean) => Promise<void>) | null = null;
 
@@ -70,6 +71,14 @@ const signalLabels: Record<string, string> = {
   process_exit: "Exits the process",
   credential_read: "Reads a credential file",
   credential_exfiltration: "Credential read plus outbound activity",
+  env_exfiltration: "Environment data sent outside the app",
+  secrets_dump: "Collects multiple secrets",
+  secret_to_log: "Writes a secret to a log",
+  secret_to_network: "Sends a secret over the network",
+  suspicious_text: "Instruction-like text in source metadata",
+  native_code: "Native code or foreign-function interface",
+  pipe_to_shell: "Pipes content into a shell",
+  reverse_shell: "Possible reverse shell",
   dns_exfiltration: "Possible DNS exfiltration"
 };
 
@@ -174,12 +183,51 @@ function chooseLanguage(): string {
   return languageFromFileName(fileName) || detectLanguage(sourceArea.value);
 }
 
+function sourceByteLength(source = sourceArea.value): number {
+  return new TextEncoder().encode(source).length;
+}
+
 function updateSourceMeta(): void {
   const source = sourceArea.value;
   const lineCount = source.length ? source.split("\n").length : 0;
-  const bytes = new TextEncoder().encode(source).length;
+  const bytes = sourceByteLength(source);
+  const tooLarge = bytes > MAX_FILE_BYTES;
   $("source-count").textContent = lineCount + " lines · " + bytes.toLocaleString() + " bytes";
   $("editor-language").textContent = chooseLanguage().toUpperCase();
+
+  const limitWarning = $("source-limit-warning");
+  limitWarning.hidden = !tooLarge;
+  limitWarning.textContent = tooLarge
+    ? "This source is " + bytes.toLocaleString() + " bytes. The analysis limit is 2 MiB. Shorten the source before analyzing."
+    : "";
+
+  if (!analyzeButton.classList.contains("is-busy")) {
+    analyzeButton.disabled = tooLarge;
+  }
+}
+
+function markAnalysisStale(): void {
+  const wasRunning = resultPanel.dataset.state === "running";
+  if (wasRunning) {
+    activeRun++;
+    cancelPreviousAnalysis();
+    analyzeButton.disabled = false;
+    analyzeButton.classList.remove("is-busy");
+    analyzeButton.querySelector("span:first-child")!.textContent = "Analyze locally";
+  }
+
+  if (currentCompact || wasRunning || resultPanel.dataset.state === "stale") {
+    currentCompact = null;
+    ($("copy-ir") as HTMLButtonElement).disabled = true;
+    $("stale-warning").hidden = false;
+    $("result-meta").textContent = "Source changed · run analysis again to refresh these results.";
+    const pill = $("risk-pill");
+    pill.textContent = "Out of date";
+    pill.className = "risk-pill";
+    resultPanel.dataset.state = "stale";
+  }
+
+  updateSourceMeta();
 }
 
 function showError(message: string): void {
@@ -198,6 +246,10 @@ function setFileName(name: string | null): void {
   updateSourceMeta();
 }
 
+function displaySignalName(signal: string): string {
+  return signalLabels[signal] || signal.replace(/[_-]+/g, " ").replace(/\b\w/g, letter => letter.toUpperCase());
+}
+
 function renderSignals(signals: RiskSignal[]): void {
   const list = $("signals-list");
   list.replaceChildren();
@@ -214,7 +266,7 @@ function renderSignals(signals: RiskSignal[]): void {
 
     const heading = element("span", "signal-heading");
     heading.append(
-      element("strong", "signal-label", signalLabels[signal.signal] || signal.signal),
+      element("strong", "signal-label", displaySignalName(signal.signal)),
       element("span", "signal-line", "Line " + line)
     );
     button.append(
@@ -279,16 +331,29 @@ function jumpToLine(line: number): void {
 }
 
 async function runAnalysis(): Promise<void> {
+  const source = sourceArea.value;
+  const bytes = sourceByteLength(source);
+  clearError();
+
+  if (bytes > MAX_FILE_BYTES) {
+    showError("Analysis not started. The source exceeds the 2 MiB limit (" + bytes.toLocaleString() + " bytes).");
+    $("result-meta").textContent = "Source is too large to analyze.";
+    resultPanel.dataset.state = currentCompact ? "stale" : "error";
+    analyzeButton.disabled = true;
+    return;
+  }
+
   const token = ++activeRun;
   cancelPreviousAnalysis();
-  clearError();
+  $("stale-warning").hidden = true;
+  currentCompact = null;
+  ($("copy-ir") as HTMLButtonElement).disabled = true;
   analyzeButton.disabled = true;
   analyzeButton.classList.add("is-busy");
   analyzeButton.querySelector("span:first-child")!.textContent = "Analyzing locally…";
   resultPanel.dataset.state = "running";
   $("result-meta").textContent = "Parsing source with WebAssembly…";
 
-  const source = sourceArea.value;
   const language = chooseLanguage();
   updateSourceMeta();
 
@@ -310,7 +375,6 @@ async function runAnalysis(): Promise<void> {
     renderSize(source, JSON.stringify(result.compact));
 
     const lineCount = source.length ? source.split("\n").length : 0;
-    const bytes = new TextEncoder().encode(source).length;
     $("result-meta").textContent = language.toUpperCase() + " · " + lineCount + " lines · " + bytes.toLocaleString() + " bytes";
     const incomplete = result.compact.analysisStatus !== "complete";
     const warning = $("incomplete-warning");
@@ -323,12 +387,14 @@ async function runAnalysis(): Promise<void> {
     document.documentElement.dataset.analysis = "done";
   } catch (error) {
     if (token !== activeRun) return;
+    currentCompact = null;
+    ($("copy-ir") as HTMLButtonElement).disabled = true;
     resultPanel.dataset.state = "error";
     showError("Analysis failed: " + (error instanceof Error ? error.message : String(error)));
     $("result-meta").textContent = "The analysis did not complete.";
   } finally {
     if (token === activeRun) {
-      analyzeButton.disabled = false;
+      analyzeButton.disabled = sourceByteLength() > MAX_FILE_BYTES;
       analyzeButton.classList.remove("is-busy");
       analyzeButton.querySelector("span:first-child")!.textContent = "Analyze locally";
     }
@@ -339,6 +405,7 @@ function loadExample(id: string): void {
   const sample = examples.find(item => item.id === id);
   if (!sample) return;
   sourceArea.value = sample.source;
+  hasUserSource = false;
   languageSelect.value = "auto";
   setFileName(sample.fileName);
   clearError();
@@ -357,6 +424,7 @@ async function loadFile(file?: File): Promise<void> {
   }
   try {
     sourceArea.value = await file.text();
+    hasUserSource = true;
     exampleSelect.value = "";
     languageSelect.value = "auto";
     setFileName(file.name);
@@ -370,15 +438,32 @@ async function loadFile(file?: File): Promise<void> {
 function setupTabs(): void {
   const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>(".tab-button"));
   const panels = Array.from(document.querySelectorAll<HTMLElement>("[data-panel]"));
+
+  const activate = (button: HTMLButtonElement, moveFocus = false): void => {
+    const selected = button.dataset.tab;
+    for (const candidate of buttons) {
+      const active = candidate === button;
+      candidate.classList.toggle("is-active", active);
+      candidate.setAttribute("aria-selected", String(active));
+      candidate.tabIndex = active ? 0 : -1;
+    }
+    for (const panel of panels) panel.hidden = panel.dataset.panel !== selected;
+    if (moveFocus) button.focus();
+  };
+
   for (const button of buttons) {
-    button.addEventListener("click", () => {
-      const selected = button.dataset.tab;
-      for (const candidate of buttons) {
-        const active = candidate === button;
-        candidate.classList.toggle("is-active", active);
-        candidate.setAttribute("aria-selected", String(active));
-      }
-      for (const panel of panels) panel.hidden = panel.dataset.panel !== selected;
+    button.addEventListener("click", () => activate(button));
+    button.addEventListener("keydown", event => {
+      const current = buttons.indexOf(button);
+      let next = current;
+      if (event.key === "ArrowRight") next = (current + 1) % buttons.length;
+      else if (event.key === "ArrowLeft") next = (current - 1 + buttons.length) % buttons.length;
+      else if (event.key === "Home") next = 0;
+      else if (event.key === "End") next = buttons.length - 1;
+      else return;
+
+      event.preventDefault();
+      activate(buttons[next], true);
     });
   }
 }
@@ -435,6 +520,7 @@ function setupInstallExperience(): void {
   const footnote = $("install-footnote");
   const isAppleTouch = /iPhone|iPad|iPod/i.test(navigator.userAgent)
     || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isFirefoxDesktop = /Firefox\//i.test(navigator.userAgent) && !isAppleTouch;
   const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches
     || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
@@ -457,6 +543,8 @@ function setupInstallExperience(): void {
 
   window.addEventListener("appinstalled", () => {
     deferredInstallPrompt = null;
+    $("install-status").textContent = "Sentinel-IR was installed.";
+    $("install-status").focus();
     button.hidden = true;
   });
 
@@ -464,9 +552,18 @@ function setupInstallExperience(): void {
     if (deferredInstallPrompt) {
       const promptEvent = deferredInstallPrompt;
       deferredInstallPrompt = null;
-      await promptEvent.prompt();
-      const choice = await promptEvent.userChoice;
-      button.textContent = choice.outcome === "accepted" ? "Installed" : "Install app";
+      try {
+        await promptEvent.prompt();
+        const choice = await promptEvent.userChoice;
+        button.textContent = choice.outcome === "accepted" ? "Installed" : "Install app";
+      } catch {
+        button.textContent = "Install options";
+        showGuide("Install from your browser", [
+          "Open the browser menu.",
+          "Choose Install app or Add to Home Screen if it is available.",
+          "Confirm the browser's installation prompt."
+        ], "The browser did not open its in-page installation prompt.");
+      }
       refreshVisibility();
       return;
     }
@@ -477,16 +574,25 @@ function setupInstallExperience(): void {
         "Tap the Share button in the browser toolbar.",
         "Choose Add to Home Screen, then confirm Add."
       ], "Apple controls this final step. A website cannot force an iOS installation dialog.");
+    } else if (isFirefoxDesktop) {
+      showGuide("Open in an installable browser", [
+        "Firefox desktop does not currently install web apps from a manifest.",
+        "Open this page in Chrome or Edge to use its Install app option.",
+        "You can keep using Sentinel-IR in this Firefox tab without installing it."
+      ], "Your code analysis still runs locally in the browser.");
     } else {
       showGuide("Install from your browser", [
         "Open the browser menu (usually ⋮ or the Share menu).",
-        "Choose Install app, Install this site as an app, or Add to Home Screen.",
+        "Choose Install app, Install this site as an app, or Add to Home Screen if available.",
         "Confirm the browser's installation prompt."
-      ], "Chromium browsers can show a native prompt here when the app is installable. Firefox does not offer the same PWA install prompt; Safari on macOS provides Add to Dock from its File menu.");
+      ], "Chromium browsers can show a native prompt here when the app is installable. Safari on macOS provides Add to Dock from its File menu.");
     }
   });
 
   $("install-done").addEventListener("click", () => dialog.close());
+  if (isAppleTouch) button.textContent = "Add to Home Screen";
+  else if (isFirefoxDesktop) button.textContent = "Install help";
+  else button.textContent = "Install options";
   refreshVisibility();
   window.matchMedia("(display-mode: standalone)").addEventListener("change", refreshVisibility);
 }
@@ -500,22 +606,31 @@ async function refreshOfflineStatus(): Promise<void> {
   }
 
   const assets = [
-    "index.html", "worker.js", "tree-sitter.wasm",
+    "index.html", "manifest.webmanifest", "worker.js", "tree-sitter.wasm",
+    "icon.svg", "icon-maskable.svg", "icon-192.png", "icon-512.png", "apple-touch-icon.png",
+    "licenses/index.html",
     "wasm/tree-sitter-javascript.wasm",
     "wasm/tree-sitter-typescript.wasm",
     "wasm/tree-sitter-tsx.wasm",
     "wasm/tree-sitter-python.wasm",
     "wasm/tree-sitter-rust.wasm"
   ];
+  const appShellAssets = [
+    document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.getAttribute("src"),
+    ...Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"][href]')).map(link => link.getAttribute("href"))
+  ].filter((value): value is string => Boolean(value));
 
   try {
-    const checks = await Promise.all(assets.map(asset => {
-      const url = new URL(BASE_URL + asset, window.location.origin);
-      return caches.match(url, { ignoreSearch: true });
-    }));
-    const ready = checks.every(Boolean);
+    const requiredUrls = [
+      ...assets.map(asset => new URL(BASE_URL + asset, window.location.origin)),
+      ...appShellAssets.map(asset => new URL(asset, window.location.href))
+    ];
+    const checks = await Promise.all(requiredUrls.map(url => caches.match(url, { ignoreSearch: true })));
+    const ready = Boolean(navigator.serviceWorker.controller) && checks.every(Boolean);
     badge.dataset.cache = ready ? "ready" : "checking";
-    badge.lastElementChild!.textContent = ready ? "Offline ready" : "Caching offline files";
+    badge.lastElementChild!.textContent = ready
+      ? "Offline ready"
+      : navigator.onLine ? "Caching offline files" : "Offline cache incomplete";
   } catch {
     badge.dataset.cache = "checking";
     badge.lastElementChild!.textContent = "Preparing offline cache";
@@ -550,7 +665,7 @@ function setupNetworkAndUpdates(): void {
   $("update-button").addEventListener("click", async () => {
     if (!updateServiceWorker) return;
     const button = $("update-button") as HTMLButtonElement;
-    if (sourceArea.value.trim() && !window.confirm("Update and reload Sentinel-IR now? The current source text is not saved and will be lost.")) return;
+    if (hasUserSource && sourceArea.value.trim() && !window.confirm("Update and reload Sentinel-IR now? Your current source code is not saved and will be lost.")) return;
     button.disabled = true;
     button.textContent = "Updating…";
     await updateServiceWorker(true);
@@ -571,9 +686,11 @@ function initialize(): void {
     if (sourceArea.value.trim()) void runAnalysis();
   });
   sourceArea.addEventListener("input", () => {
+    hasUserSource = true;
     fileName = null;
+    exampleSelect.value = "";
     $("file-name").textContent = "untitled";
-    updateSourceMeta();
+    markAnalysisStale();
   });
   sourceArea.addEventListener("keydown", event => {
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) void runAnalysis();
