@@ -650,26 +650,3 @@ h1 span { color: var(--mint); }
 }
 
 
-/*
- * Keep the document stationary on touch devices and scroll the app itself.
- * This is the same model used by Sentinel-IR Playground. Avoid position:fixed:
- * fixed layers tied to the layout viewport can drift against the visual
- * viewport after pinch-zoom and browser-toolbar changes.
- */
-@media (pointer: coarse) {
-  html,
-  body {
-    height: 100%;
-    min-height: 0;
-    overflow: hidden;
-  }
-
-  .app-shell {
-    height: 100%;
-    min-height: 0;
-    overflow-x: hidden;
-    overflow-y: auto;
-    overscroll-behavior-y: contain;
-    -webkit-overflow-scrolling: touch;
-  }
-}

@@ -411,7 +411,7 @@ test("Firefox for Windows receives current web-app installation instructions", a
 });
 
 
-test("touch scrolling survives pinch zoom in/out and visual viewport resizing", async () => {
+test("document scrolling remains available during and after pinch zoom", async () => {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     isMobile: true,
@@ -421,77 +421,131 @@ test("touch scrolling survives pinch zoom in/out and visual viewport resizing", 
   await page.goto(appUrl, { waitUntil: "networkidle" });
   const cdp = await context.newCDPSession(page);
 
-  const before = await page.evaluate(() => {
+  const layout = await page.evaluate(() => {
     const shell = document.querySelector(".app-shell");
+    const root = document.scrollingElement;
     return {
       coarse: matchMedia("(pointer: coarse)").matches,
-      documentOverflow: getComputedStyle(document.documentElement).overflowY,
+      htmlOverflow: getComputedStyle(document.documentElement).overflowY,
       bodyOverflow: getComputedStyle(document.body).overflowY,
-      bodyPosition: getComputedStyle(document.body).position,
-      shellPosition: getComputedStyle(shell).position,
       shellOverflow: getComputedStyle(shell).overflowY,
-      shellHeight: shell.clientHeight,
-      viewportHeight: document.documentElement.clientHeight,
-      shellScrollHeight: shell.scrollHeight
+      shellPosition: getComputedStyle(shell).position,
+      touchAction: getComputedStyle(document.body).touchAction,
+      rootScrollHeight: root.scrollHeight,
+      rootClientHeight: root.clientHeight
     };
   });
-  assert.equal(before.coarse, true, "the test must exercise the touch layout");
-  assert.equal(before.documentOverflow, "hidden");
-  assert.equal(before.bodyOverflow, "hidden");
-  assert.equal(before.bodyPosition, "static",
-    "the body must not be pinned to the layout viewport");
-  assert.equal(before.shellPosition, "static",
-    "the app shell must flow like the Playground page, not use fixed positioning");
-  assert.equal(before.shellOverflow, "auto");
-  assert.equal(before.shellHeight, before.viewportHeight);
-  assert.ok(before.shellScrollHeight > before.shellHeight,
-    "the app shell must own the vertical overflow");
 
-  // Change Chromium's real page scale factor. This drives VisualViewport
-  // through the browser zoom path without depending on headless gesture input.
+  assert.equal(layout.coarse, true, "the test must exercise a touch device");
+  assert.notEqual(layout.htmlOverflow, "hidden",
+    "the document root must not be locked against vertical scrolling");
+  assert.notEqual(layout.bodyOverflow, "hidden",
+    "the body must not lock the page after pinch zoom");
+  assert.equal(layout.shellOverflow, "visible",
+    "the app shell must stay in normal document flow, not become a nested scroller");
+  assert.equal(layout.shellPosition, "static");
+  assert.equal(layout.touchAction, "auto",
+    "the page must preserve the browser's native touch-pan behavior");
+  assert.ok(layout.rootScrollHeight > layout.rootClientHeight,
+    "the document itself must own the vertical overflow");
+
+  // Verify wheel input reaches the document in the browser test environment.
+  await page.mouse.move(350, 420);
+  await page.mouse.wheel(0, 520);
+  await page.waitForFunction(() => window.scrollY > 0, null, { timeout: 5000 });
+  const wheelScrollY = await page.evaluate(() => window.scrollY);
+  assert.ok(wheelScrollY > 0, "mouse wheel input must scroll the document");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForFunction(() => window.scrollY === 0);
+
+  // Enter a real visual-viewport page-scale state, then test both directions
+  // with touch input. pageTop accounts for layout scrolling and viewport panning.
   await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 2 });
   await page.waitForFunction(() => visualViewport.scale > 1.2, null, { timeout: 10000 });
-  const zoomedScale = await page.evaluate(() => visualViewport.scale);
-  assert.ok(zoomedScale > 1.2, "the browser must enter a zoomed visual viewport");
+  const scale = await page.evaluate(() => visualViewport.scale);
+  assert.ok(scale > 1.2, "the browser must enter a zoomed visual viewport");
 
+  const swipe = async (startY, endY) => {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: 385, y: startY, id: 1 }]
+    });
+    for (let step = 1; step <= 5; step++) {
+      const y = startY + ((endY - startY) * step) / 5;
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: 385, y, id: 1 }]
+      });
+      await delay(20);
+    }
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: []
+    });
+  };
+
+  const topBeforeDownSwipe = await page.evaluate(() => visualViewport.pageTop);
+  await swipe(720, 180);
+  await page.waitForFunction(
+    previous => visualViewport.pageTop > previous + 20,
+    topBeforeDownSwipe,
+    { timeout: 10000 }
+  );
+  const topAfterDownSwipe = await page.evaluate(() => visualViewport.pageTop);
+  assert.ok(topAfterDownSwipe > topBeforeDownSwipe + 20,
+    "an upward finger swipe must pan the zoomed document down");
+
+  await swipe(180, 720);
+  await page.waitForFunction(
+    previous => visualViewport.pageTop < previous - 20,
+    topAfterDownSwipe,
+    { timeout: 10000 }
+  );
+  const topAfterUpSwipe = await page.evaluate(() => visualViewport.pageTop);
+  assert.ok(topAfterUpSwipe < topAfterDownSwipe - 20,
+    "a downward finger swipe must pan the zoomed document back up");
+
+  // Zoom back out and make sure ordinary document scrolling still works.
   await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
-  await page.waitForFunction(() => Math.abs(visualViewport.scale - 1) < 0.05, null, { timeout: 10000 });
+  await page.waitForFunction(
+    () => Math.abs(visualViewport.scale - 1) < 0.05,
+    null,
+    { timeout: 10000 }
+  );
+  await page.mouse.wheel(0, 420);
+  await page.waitForFunction(() => window.scrollY > 0, null, { timeout: 5000 });
+  const postZoomScrollY = await page.evaluate(() => window.scrollY);
+  assert.ok(postZoomScrollY > 0, "the document must remain scrollable after zooming back out");
 
-  // Simulate the visual viewport growing/shrinking as browser chrome moves.
+  // Browser toolbar changes must not turn the page into a fixed-height scroller.
   for (const height of [720, 844, 760, 844]) {
     await cdp.send("Emulation.setDeviceMetricsOverride", {
-      width: 390, height, deviceScaleFactor: 1, mobile: true
+      width: 390,
+      height,
+      deviceScaleFactor: 1,
+      mobile: true
     });
     await page.waitForFunction(
-      expected => document.querySelector(".app-shell").clientHeight === expected,
+      expected => window.innerHeight === expected,
       height,
       { timeout: 5000 }
     );
+    const metrics = await page.evaluate(() => ({
+      scrollHeight: document.scrollingElement.scrollHeight,
+      clientHeight: document.scrollingElement.clientHeight,
+      shellOverflow: getComputedStyle(document.querySelector(".app-shell")).overflowY
+    }));
+    assert.ok(metrics.scrollHeight > metrics.clientHeight,
+      "the document must retain vertical overflow after viewport resizing");
+    assert.equal(metrics.shellOverflow, "visible");
   }
 
-  const after = await page.evaluate(() => {
-    const shell = document.querySelector(".app-shell");
-    shell.scrollTop = shell.scrollHeight;
-    const footer = document.querySelector(".footer").getBoundingClientRect();
-    return {
-      documentScrollY: window.scrollY,
-      shellScrollTop: shell.scrollTop,
-      footerBottom: footer.bottom,
-      visualViewportHeight: visualViewport.height,
-      visualViewportOffsetTop: visualViewport.offsetTop,
-      scale: visualViewport.scale,
-      shellHeight: shell.clientHeight,
-      layoutViewportHeight: document.documentElement.clientHeight
-    };
-  });
-  assert.equal(after.scale, 1, "the browser must be back at its original zoom");
-  assert.equal(after.documentScrollY, 0,
-    "the document must stay stationary after zooming back out");
-  assert.ok(after.shellScrollTop > 0, "the app shell must still own scrolling");
-  assert.equal(after.shellHeight, after.layoutViewportHeight,
-    "the shell must track the viewport after toolbar-like size changes");
-  assert.ok(after.footerBottom <= after.visualViewportOffsetTop + after.visualViewportHeight + 1,
-    "the footer must remain reachable after zoom and viewport resizing");
-
+  await page.evaluate(() => window.scrollTo(0, document.scrollingElement.scrollHeight));
+  await page.waitForFunction(
+    () => document.querySelector(".footer").getBoundingClientRect().bottom
+      <= window.innerHeight + 1,
+    null,
+    { timeout: 5000 }
+  );
   await context.close();
 });
