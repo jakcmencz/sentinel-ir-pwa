@@ -413,6 +413,111 @@ test("Firefox for Windows receives current web-app installation instructions", a
 });
 
 
+
+test("mobile code editor supports native vertical and horizontal touch scrolling", async () => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true
+  });
+  const page = await context.newPage();
+  await page.goto(appUrl, { waitUntil: "networkidle" });
+
+  const editor = page.locator("#source");
+  await editor.evaluate(node => {
+    node.value = Array.from({ length: 90 }, (_, row) =>
+      `const row_${row} = "${"x".repeat(180)}";`
+    ).join("\n");
+    node.dispatchEvent(new Event("input", { bubbles: true }));
+    node.scrollTop = 0;
+    node.scrollLeft = 0;
+  });
+
+  // CDP gestures use viewport coordinates. The editor sits below the intro
+  // on narrow screens, so bring it into view before measuring the touch point.
+  await editor.evaluate(node => node.scrollIntoView({ block: "center", inline: "center" }));
+  const touchPoint = await editor.evaluate(node => {
+    const rect = node.getBoundingClientRect();
+    return {
+      x: Math.round(Math.max(1, Math.min(window.innerWidth - 2, rect.left + rect.width / 2))),
+      y: Math.round(Math.max(1, Math.min(window.innerHeight - 2, rect.top + rect.height / 2))),
+      visible: rect.width > 100 && rect.height > 100
+        && rect.bottom > 0 && rect.top < window.innerHeight
+        && rect.right > 0 && rect.left < window.innerWidth,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight
+    };
+  });
+  assert.ok(touchPoint.visible, "the code editor must have a visible, usable touch area");
+  assert.ok(touchPoint.x > 0 && touchPoint.x < touchPoint.viewportWidth
+    && touchPoint.y > 0 && touchPoint.y < touchPoint.viewportHeight,
+  "the synthesized touch point must be inside the viewport");
+  const dimensions = await editor.evaluate(node => ({
+    scrollHeight: node.scrollHeight,
+    clientHeight: node.clientHeight,
+    scrollWidth: node.scrollWidth,
+    clientWidth: node.clientWidth
+  }));
+  assert.ok(dimensions.scrollHeight > dimensions.clientHeight,
+    "test fixture must overflow vertically");
+  assert.ok(dimensions.scrollWidth > dimensions.clientWidth,
+    "test fixture must overflow horizontally");
+
+  const cdp = await context.newCDPSession(page);
+  const touch = async (startX, startY, endX, endY) => {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: startX, y: startY, id: 1 }]
+    });
+    for (let step = 1; step <= 8; step++) {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{
+          x: startX + ((endX - startX) * step) / 8,
+          y: startY + ((endY - startY) * step) / 8,
+          id: 1
+        }]
+      });
+      await delay(20);
+    }
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: []
+    });
+  };
+
+  // Move the finger up and left inside the textarea, as a user would.
+  await touch(touchPoint.x, touchPoint.y + 90, touchPoint.x, touchPoint.y - 90);
+  await page.waitForFunction(
+    () => document.querySelector("#source").scrollTop > 20,
+    null,
+    { timeout: 5000 }
+  );
+  const verticalOffset = await editor.evaluate(node => node.scrollTop);
+  assert.ok(verticalOffset > 20, "an upward finger swipe must scroll code down");
+
+  await touch(touchPoint.x + 90, touchPoint.y, touchPoint.x - 90, touchPoint.y);
+  await page.waitForFunction(
+    () => document.querySelector("#source").scrollLeft > 20,
+    null,
+    { timeout: 5000 }
+  );
+  const horizontalOffset = await editor.evaluate(node => node.scrollLeft);
+  assert.ok(horizontalOffset > 20, "a leftward finger swipe must scroll code right");
+
+  const touchStyles = await editor.evaluate(node => ({
+    touchAction: getComputedStyle(node).touchAction,
+    overscrollBehavior: getComputedStyle(node).overscrollBehavior,
+    overflowX: getComputedStyle(node).overflowX,
+    overflowY: getComputedStyle(node).overflowY
+  }));
+  assert.equal(touchStyles.touchAction, "pan-x pan-y");
+  assert.equal(touchStyles.overscrollBehavior, "contain");
+  assert.equal(touchStyles.overflowX, "auto");
+  assert.equal(touchStyles.overflowY, "auto");
+  await context.close();
+});
+
 test("desktop mouse wheel scrolls the document independently of touch emulation", async () => {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 900 }
