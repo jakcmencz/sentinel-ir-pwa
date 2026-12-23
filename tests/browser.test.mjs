@@ -684,3 +684,27 @@ test("WASM startup failure releases the pending analysis UI", async () => {
   assert.match(state.error, /Simulated WASM startup failure/);
   await context.close();
 });
+
+
+
+test("Ctrl+Enter analyzes without inserting a newline into the source", async () => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(appUrl, { waitUntil: "networkidle" });
+
+  const source = "const shortcutWorks = true;";
+  await page.locator("#source").fill(source);
+  await page.locator("#language-select").selectOption("javascript");
+  await page.locator("#source").focus();
+  await page.keyboard.press("Control+Enter");
+
+  await page.waitForFunction(
+    () => document.querySelector("#result-panel")?.dataset.state === "done"
+      && document.querySelector("#result-meta")?.textContent?.startsWith("JAVASCRIPT"),
+    null,
+    { timeout: 15000 }
+  );
+  assert.equal(await page.locator("#source").inputValue(), source,
+    "Ctrl+Enter must trigger analysis without adding a newline to the textarea");
+  await context.close();
+});
