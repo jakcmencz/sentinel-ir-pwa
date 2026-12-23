@@ -632,6 +632,7 @@ h1 span { color: var(--mint); }
   .button-file { flex: 1 1 42%; justify-content: center; }
   #source { height: 310px; padding: 12px; font-size: 12px; }
   .editor-footer { font-size: .61rem; }
+  .editor-footer span:last-child { display: none; }
   .tabs { gap: 0; justify-content: space-between; }
   .tab-button { padding-inline: 7px; font-size: .68rem; }
   .signal-heading { align-items: flex-start; }
