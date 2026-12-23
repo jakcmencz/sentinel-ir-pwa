@@ -1,5 +1,5 @@
 import { build } from "esbuild";
-import { cp, mkdir } from "node:fs/promises";
+import { cp, mkdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -65,3 +65,19 @@ for (const [name, source] of Object.entries(licenseFiles)) {
 }
 
 console.log("Prepared browser worker with sentinel-ir " + version + " and 5 WebAssembly grammars.");
+
+await writeFile(path.join(licensesDir, "index.html"), `<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Sentinel-IR third-party notices</title>
+<style>body{max-width:760px;margin:3rem auto;padding:0 1rem;font:16px/1.6 system-ui;background:#0b1117;color:#e8f0f3}a{color:#72f3cc}li{margin:.5rem 0}</style>
+<h1>Third-party notices</h1>
+<p>Licenses for the browser app and the parser components bundled with it.</p>
+<ul>
+<li><a href="sentinel-ir-LICENSE.txt">Sentinel-IR license</a></li>
+<li><a href="sentinel-ir-NOTICE.txt">Sentinel-IR notice</a></li>
+<li><a href="web-tree-sitter-LICENSE.txt">web-tree-sitter license</a></li>
+<li><a href="tree-sitter-typescript-LICENSE.txt">tree-sitter-typescript license</a></li>
+<li><a href="tree-sitter-python-LICENSE.txt">tree-sitter-python license</a></li>
+<li><a href="tree-sitter-rust-LICENSE.txt">tree-sitter-rust license</a></li>
+<li><a href="sentinel-ir-pwa-LICENSE.txt">Sentinel-IR PWA license</a></li>
+</ul></html>`);
