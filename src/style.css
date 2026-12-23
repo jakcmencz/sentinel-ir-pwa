@@ -651,31 +651,22 @@ h1 span { color: var(--mint); }
 
 
 /*
- * Touch browsers can resize the visual viewport while their browser chrome
- * expands and collapses. Keep the document stationary and make the app shell
- * the only page-level scroller, so the bottom of the app remains reachable.
+ * Keep the document stationary on touch devices and scroll the app itself.
+ * This is the same model used by Sentinel-IR Playground. Avoid position:fixed:
+ * fixed layers tied to the layout viewport can drift against the visual
+ * viewport after pinch-zoom and browser-toolbar changes.
  */
-@media (pointer: coarse) and (hover: none) {
+@media (pointer: coarse) {
   html,
   body {
-    width: 100%;
     height: 100%;
     min-height: 0;
     overflow: hidden;
   }
 
-  body {
-    position: fixed;
-    inset: 0;
-  }
-
   .app-shell {
-    position: fixed;
-    inset: 0;
-    width: min(1420px, 100%);
     height: 100%;
     min-height: 0;
-    margin: 0 auto;
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior-y: contain;
