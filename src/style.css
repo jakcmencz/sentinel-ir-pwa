@@ -292,8 +292,8 @@ h1 span { color: var(--mint); }
   caret-color: var(--mint);
 }
 #source.is-zoomed {
-  /* Keep native one-finger panning available after page pinch zoom. */
-  touch-action: pan-x pan-y pinch-zoom;
+  /* JavaScript pans one finger; the browser retains pinch zoom. */
+  touch-action: pinch-zoom;
 }
 #source {
   font: 13px/1.65 "SFMono-Regular", Consolas, "Liberation Mono", monospace;
@@ -385,8 +385,8 @@ h1 span { color: var(--mint); }
   outline: none;
 }
 #source-fullscreen-content.is-zoomed {
-  /* Keep native one-finger panning available after page pinch zoom. */
-  touch-action: pan-x pan-y pinch-zoom;
+  /* JavaScript pans one finger; the browser retains pinch zoom. */
+  touch-action: pinch-zoom;
 }
 .source-fullscreen-hint {
   flex: 0 0 auto;

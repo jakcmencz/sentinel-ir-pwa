@@ -743,23 +743,96 @@ function setupNetworkAndUpdates(): void {
   window.setTimeout(() => { void refreshOfflineStatus(); }, 1200);
 }
 
+type TouchPanState = {
+  identifier: number;
+  x: number;
+  y: number;
+  startedAt: number;
+  dragging: boolean;
+};
+
+/**
+ * Translate a one-finger drag into scrolling only while the page is zoomed.
+ * Pinch zoom remains browser-owned; multi-touch sequences are never consumed.
+ */
+function enableZoomedTouchPan(
+  target: HTMLElement,
+  isEnabled: () => boolean
+): void {
+  let activeTouch: TouchPanState | null = null;
+
+  target.addEventListener("touchstart", event => {
+    if (!isEnabled() || event.touches.length !== 1) {
+      activeTouch = null;
+      return;
+    }
+    const touch = event.touches.item(0);
+    if (!touch) return;
+    activeTouch = {
+      identifier: touch.identifier,
+      x: touch.clientX,
+      y: touch.clientY,
+      startedAt: Date.now(),
+      dragging: false
+    };
+  }, { passive: true });
+
+  target.addEventListener("touchmove", event => {
+    if (!activeTouch || !isEnabled()) return;
+    if (event.touches.length !== 1) {
+      activeTouch = null;
+      return;
+    }
+
+    const touch = Array.from(event.touches).find(
+      item => item.identifier === activeTouch!.identifier
+    );
+    if (!touch) {
+      activeTouch = null;
+      return;
+    }
+
+    const deltaX = activeTouch.x - touch.clientX;
+    const deltaY = activeTouch.y - touch.clientY;
+    if (!activeTouch.dragging) {
+      // Leave long-press selection and ordinary taps to the browser/editor.
+      if (Date.now() - activeTouch.startedAt > 450) {
+        activeTouch = null;
+        return;
+      }
+      if (Math.hypot(deltaX, deltaY) < 6) return;
+      activeTouch.dragging = true;
+    }
+
+    if (event.cancelable) event.preventDefault();
+    target.scrollTop += deltaY;
+    target.scrollLeft += deltaX;
+    activeTouch.x = touch.clientX;
+    activeTouch.y = touch.clientY;
+  }, { passive: false });
+
+  const reset = (): void => { activeTouch = null; };
+  target.addEventListener("touchend", event => {
+    if (event.touches.length === 0 || event.touches.length > 1) reset();
+  }, { passive: true });
+  target.addEventListener("touchcancel", reset, { passive: true });
+}
+
 function setupZoomedEditorTouchScrolling(): void {
   const viewport = window.visualViewport;
   if (!viewport) return;
 
+  const isEditorZoomed = (): boolean =>
+    viewport.scale > 1.01 && document.activeElement === sourceArea;
+
   const syncZoomedTouchMode = (): void => {
-    sourceArea.classList.toggle(
-      "is-zoomed",
-      viewport.scale > 1.01 && document.activeElement === sourceArea
-    );
+    sourceArea.classList.toggle("is-zoomed", isEditorZoomed());
   };
 
+  enableZoomedTouchPan(sourceArea, isEditorZoomed);
   sourceArea.addEventListener("focus", syncZoomedTouchMode);
   sourceArea.addEventListener("blur", syncZoomedTouchMode);
   viewport.addEventListener("resize", syncZoomedTouchMode);
-
-  // Let the browser own native scrolling and pinch gestures. Intercepting
-  // pointer drags on a textarea can compete with its native caret/touch model.
   syncZoomedTouchMode();
 }
 
@@ -775,6 +848,10 @@ function setupFullscreenSourceViewer(): void {
     content.classList.toggle("is-zoomed", Boolean(viewport && viewport.scale > 1.01));
   };
 
+  enableZoomedTouchPan(
+    content,
+    () => Boolean(viewport && viewport.scale > 1.01 && dialog.open)
+  );
   viewport?.addEventListener("resize", syncZoomedViewerMode);
   const refreshViewer = (): void => {
     const source = sourceArea.value;
