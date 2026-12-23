@@ -10,7 +10,7 @@ self.fetch = (input, init) => {
   if (url.origin !== origin) {
     return Promise.reject(new TypeError("Blocked a cross-origin request from the analysis worker."));
   }
-  return nativeFetch(input, init);
+  return nativeFetch(input, { ...init, redirect: "error" });
 };
 
 for (const name of ["XMLHttpRequest", "WebSocket", "EventSource", "WebTransport"]) {
