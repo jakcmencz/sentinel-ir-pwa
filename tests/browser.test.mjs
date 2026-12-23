@@ -465,7 +465,7 @@ test("Firefox for Windows receives current web-app installation instructions", a
 
 
 
-test("mobile code editor supports native vertical and horizontal touch scrolling", async () => {
+test("focused mobile code editor scrolls large pasted source vertically and horizontally", async () => {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     isMobile: true,
@@ -476,7 +476,8 @@ test("mobile code editor supports native vertical and horizontal touch scrolling
 
   const editor = page.locator("#source");
   await editor.evaluate(node => {
-    node.value = Array.from({ length: 90 }, (_, row) =>
+    // Keep the fixture below the 2 MiB limit while exercising a large source file.
+    node.value = Array.from({ length: 1800 }, (_, row) =>
       `const row_${row} = "${"x".repeat(180)}";`
     ).join("\n");
     node.dispatchEvent(new Event("input", { bubbles: true }));
@@ -785,7 +786,7 @@ test("focused code editor scrolls vertically and horizontally after pinch zoom",
 
   const editor = page.locator("#source");
   await editor.evaluate(node => {
-    node.value = Array.from({ length: 90 }, (_, row) =>
+    node.value = Array.from({ length: 1800 }, (_, row) =>
       `const row_${row} = "${"x".repeat(180)}";`
     ).join("\n");
     node.dispatchEvent(new Event("input", { bubbles: true }));
