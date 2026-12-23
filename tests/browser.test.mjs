@@ -684,3 +684,50 @@ test("WASM startup failure releases the pending analysis UI", async () => {
   assert.match(state.error, /Simulated WASM startup failure/);
   await context.close();
 });
+
+
+
+test("mobile editor controls avoid sub-16px text and reserve safe areas", async () => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true
+  });
+  const page = await context.newPage();
+  await page.goto(appUrl, { waitUntil: "networkidle" });
+
+  for (const width of [320, 360, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    const metrics = await page.evaluate(() => {
+      const editor = document.querySelector("#source");
+      const select = document.querySelector("#language-select");
+      const shellRule = Array.from(document.styleSheets)
+        .flatMap(sheet => {
+          try { return Array.from(sheet.cssRules); } catch { return []; }
+        })
+        .find(rule => rule.selectorText === ".app-shell");
+      return {
+        editorFont: Number.parseFloat(getComputedStyle(editor).fontSize),
+        selectFont: Number.parseFloat(getComputedStyle(select).fontSize),
+        safeTop: shellRule?.style.getPropertyValue("padding-top") || "",
+        safeRight: shellRule?.style.getPropertyValue("padding-right") || "",
+        safeBottom: shellRule?.style.getPropertyValue("padding-bottom") || "",
+        safeLeft: shellRule?.style.getPropertyValue("padding-left") || "",
+        viewport: document.querySelector('meta[name="viewport"]')?.content || ""
+      };
+    });
+
+    assert.ok(metrics.editorFont >= 16,
+      "the source editor must use at least 16px text on iOS-sized viewports");
+    assert.ok(metrics.selectFont >= 16,
+      "language and example selects must use at least 16px text on iOS-sized viewports");
+    for (const side of ["safeTop", "safeRight", "safeBottom", "safeLeft"]) {
+      assert.match(metrics[side], /safe-area-inset-/,
+        side + " must account for the corresponding device safe-area inset");
+    }
+    assert.match(metrics.viewport, /viewport-fit=cover/,
+      "the viewport must expose the full display area so safe-area insets can be applied");
+  }
+
+  await context.close();
+});
