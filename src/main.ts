@@ -172,12 +172,12 @@ function languageFromFileName(name: string | null): string | null {
 
 function detectLanguage(source: string): string {
   const trimmed = source.trim();
-  const pythonImport = /^import\\s+[\\w.]+(?:\\s+as\\s+\\w+)?(?:\\s*,\\s*[\\w.]+(?:\\s+as\\s+\\w+)?)*\\s*$/m;
-  if (/^\\s*(?:from\\s+[\\w.]+\\s+import|def\\s+\\w+\\s*\\(|class\\s+\\w+\\s*:|if\\s+__name__\\s*==)/m.test(source)
+  const pythonImport = /^import\s+[\w.]+(?:\s+as\s+\w+)?(?:\s*,\s*[\w.]+(?:\s+as\s+\w+)?)*\s*$/m;
+  if (/^\s*(?:from\s+[\w.]+\s+import|def\s+\w+\s*\(|class\s+\w+\s*:|if\s+__name__\s*==)/m.test(source)
     || pythonImport.test(trimmed)) return "python";
-  if (/^\\s*(?:use\\s+[\\w:]+|fn\\s+\\w+\\s*\\()/m.test(source)) return "rust";
-  if (/<\\/?[A-Za-z][\\w.]*(?:\\s|>|\\/)/.test(source) || /return\\s*\\(?\\s*<[A-Za-z]/.test(source)) return "tsx";
-  if (/\\b(?:interface|type)\\s+\\w+\\s*(?:=|{)|:\\s*(?:string|number|boolean|unknown|any|void|Promise|Record)\\b/.test(source)) return "typescript";
+  if (/^\s*(?:use\s+[\w:]+|fn\s+\w+\s*\()/m.test(source)) return "rust";
+  if (/<\/?[A-Za-z][\w.]*(?:\s|>|\/)/.test(source) || /return\s*\(?\s*<[A-Za-z]/.test(source)) return "tsx";
+  if (/\b(?:interface|type)\s+\w+\s*(?:=|{)|:\s*(?:string|number|boolean|unknown|any|void|Promise|Record)\b/.test(source)) return "typescript";
   return "javascript";
 }
 
