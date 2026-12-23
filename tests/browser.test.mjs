@@ -1149,7 +1149,7 @@ test("mobile offline readiness stays visible without changing header height", as
     update.textContent = "Update ready";
   });
 
-  for (const width of [320, 360, 390, 430]) {
+  for (const width of [320, 360, 390, 430, 768, 980]) {
     await page.setViewportSize({ width, height: 844 });
     const metrics = await page.evaluate(() => {
       const topbar = document.querySelector(".topbar");
