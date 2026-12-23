@@ -164,6 +164,25 @@ test("all five language grammars work offline and requests stay on this origin",
   await page.keyboard.press("Home");
   assert.equal(await page.locator("#tab-button-signals").getAttribute("aria-selected"), "true");
 
+  // Simulate the browser's one-shot install event to verify the in-app button
+  // invokes the native prompt only after the browser says it is available.
+  const promptPrevented = await page.evaluate(() => {
+    (window as Window & { installPromptCalled?: boolean }).installPromptCalled = false;
+    const event = new Event("beforeinstallprompt", { cancelable: true });
+    Object.defineProperties(event, {
+      prompt: { value: async () => {
+        (window as Window & { installPromptCalled?: boolean }).installPromptCalled = true;
+      } },
+      userChoice: { value: Promise.resolve({ outcome: "accepted", platform: "webapp" }) }
+    });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  assert.equal(promptPrevented, true);
+  await page.locator("#install-button").click();
+  assert.equal(await page.locator("#install-button").textContent(), "Installed");
+  assert.equal(await page.evaluate(() => (window as Window & { installPromptCalled?: boolean }).installPromptCalled), true);
+
   assert.deepEqual(externalRequests, [], "the page and analysis worker must not contact external origins");
   assert.deepEqual(pageErrors, [], "the browser should not report uncaught page errors");
   await context.close();
