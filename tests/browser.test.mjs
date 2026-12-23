@@ -1086,7 +1086,7 @@ test("fullscreen source viewer allows copying selected source text", async () =>
     selection.addRange(range);
     return selection.toString();
   });
-  assert.equal(selectedText, "const copyMe = 'se",
+  assert.equal(selectedText, "const copyMe = 'sele",
     "a visitor must be able to select a source fragment in the fullscreen reader");
   await context.close();
 });
@@ -1563,9 +1563,11 @@ test("warns before leaving when a visitor has unsaved source changes", async () 
   const page = await context.newPage();
   await page.goto(appUrl, { waitUntil: "networkidle" });
 
-  const dispatchBeforeUnload = () => window.dispatchEvent(
-    new Event("beforeunload", { cancelable: true })
-  );
+  const dispatchBeforeUnload = () => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
 
   assert.equal(await page.evaluate(dispatchBeforeUnload), false,
     "the built-in example should not trigger an unsaved-changes warning");
