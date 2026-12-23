@@ -738,7 +738,32 @@ test("focused code editor scrolls vertically and horizontally after pinch zoom",
   });
 
   const cdp = await context.newCDPSession(page);
-  await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 2 });
+  const pinchCenter = await editor.evaluate(node => {
+    const rect = node.getBoundingClientRect();
+    return {
+      x: Math.round(rect.left + rect.width / 2),
+      y: Math.round(rect.top + rect.height / 2)
+    };
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [
+      { x: pinchCenter.x - 40, y: pinchCenter.y, id: 1 },
+      { x: pinchCenter.x + 40, y: pinchCenter.y, id: 2 }
+    ]
+  });
+  for (let step = 1; step <= 8; step++) {
+    const spread = 40 + step * 5;
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [
+        { x: pinchCenter.x - spread, y: pinchCenter.y, id: 1 },
+        { x: pinchCenter.x + spread, y: pinchCenter.y, id: 2 }
+      ]
+    });
+    await delay(20);
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await page.waitForFunction(
     () => visualViewport.scale > 1.2
       && document.querySelector("#source").classList.contains("is-zoomed"),
@@ -748,9 +773,14 @@ test("focused code editor scrolls vertically and horizontally after pinch zoom",
 
   const touchPoint = await editor.evaluate(node => {
     const rect = node.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const left = Math.max(rect.left, 0);
+    const top = Math.max(rect.top, 0);
+    const right = Math.min(rect.right, viewport.width);
+    const bottom = Math.min(rect.bottom, viewport.height);
     return {
-      x: Math.round(rect.left + rect.width / 2),
-      y: Math.round(rect.top + rect.height / 2)
+      x: Math.round((left + right) / 2),
+      y: Math.round((top + bottom) / 2)
     };
   });
 
