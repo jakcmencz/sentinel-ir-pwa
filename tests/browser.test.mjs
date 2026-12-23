@@ -409,3 +409,48 @@ test("Firefox for Windows receives current web-app installation instructions", a
   assert.match(instructions, /Web apps button/);
   await context.close();
 });
+
+
+test("touch browsers scroll inside the app shell without moving the document", async () => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true
+  });
+  const page = await context.newPage();
+  await page.goto(appUrl, { waitUntil: "networkidle" });
+
+  const before = await page.evaluate(() => ({
+    coarse: matchMedia("(pointer: coarse) and (hover: none)").matches,
+    documentOverflow: getComputedStyle(document.documentElement).overflowY,
+    bodyOverflow: getComputedStyle(document.body).overflowY,
+    shellOverflow: getComputedStyle(document.querySelector(".app-shell")).overflowY,
+    shellClientHeight: document.querySelector(".app-shell").clientHeight,
+    shellScrollHeight: document.querySelector(".app-shell").scrollHeight
+  }));
+  assert.equal(before.coarse, true, "the test must exercise the touch layout");
+  assert.equal(before.documentOverflow, "hidden");
+  assert.equal(before.bodyOverflow, "hidden");
+  assert.equal(before.shellOverflow, "auto");
+  assert.ok(before.shellScrollHeight > before.shellClientHeight,
+    "the app shell must own the vertical overflow");
+
+  const after = await page.evaluate(() => {
+    const shell = document.querySelector(".app-shell");
+    shell.scrollTop = shell.scrollHeight;
+    const footer = document.querySelector(".footer").getBoundingClientRect();
+    return {
+      documentScrollY: window.scrollY,
+      shellScrollTop: shell.scrollTop,
+      footerBottom: footer.bottom,
+      viewportHeight: window.innerHeight
+    };
+  });
+  assert.equal(after.documentScrollY, 0,
+    "the browser document must remain stationary while the app scrolls");
+  assert.ok(after.shellScrollTop > 0, "the app shell must scroll to its end");
+  assert.ok(after.footerBottom <= after.viewportHeight + 1,
+    "the footer must be reachable inside the touch viewport");
+
+  await context.close();
+});
