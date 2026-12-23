@@ -65,4 +65,4 @@ Sentinel-IR is static analysis. It does not prove that code is safe, execute sou
 
 ## Licensing
 
-The app is Apache-2.0. The build copies the Sentinel-IR, web-tree-sitter and grammar notices into the generated site's licenses directory. See the repository LICENSE and the generated third-party notices for exact attributions.
+The app is Apache-2.0. The build copies the Sentinel-IR, web-tree-sitter, all five grammar and Workbox notices into the generated site's licenses directory. Build-time tools are not shipped to the browser. See the repository LICENSE and generated third-party notices for exact attributions.
