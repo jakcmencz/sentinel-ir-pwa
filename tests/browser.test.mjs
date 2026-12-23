@@ -110,12 +110,74 @@ test("all five language grammars work offline and requests stay on this origin",
     assert.equal(await page.locator("#incomplete-warning").isVisible(), false, language + " must produce a complete AST-backed analysis");
   }
 
-  const layout = await page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    clientWidth: document.documentElement.clientWidth
-  }));
-  assert.ok(layout.scrollWidth <= layout.clientWidth + 1, "mobile layout must not scroll horizontally");
+  // Editing source invalidates the previous result and disables stale IR copying.
+  await page.locator("#source").fill("const currentValue = 42;");
+  assert.equal(await page.locator("#stale-warning").isVisible(), true,
+    "editing source should visibly mark the previous result as stale");
+  assert.equal(await page.locator("#copy-ir").isDisabled(), true,
+    "stale IR must not be copied as though it matched the current source");
+  assert.equal(await page.locator("#result-panel").getAttribute("data-state"), "stale");
+
+  // A Python file containing only an import is still Python, not JavaScript.
+  await page.locator("#language-select").selectOption("auto");
+  await page.waitForFunction(
+    () => document.querySelector("#result-panel")?.dataset.state === "done"
+      && document.querySelector("#result-meta")?.textContent?.startsWith("PYTHON"),
+    null,
+    { timeout: 45000 }
+  );
+  assert.equal(await page.locator("#incomplete-warning").isVisible(), false,
+    "import-only Python should be parsed completely");
+  assert.equal(await page.locator("#stale-warning").isVisible(), false,
+    "a fresh analysis should clear the stale-result warning");
+
+  // Pasted text must obey the same 2 MiB cap as an uploaded file.
+  await page.locator("#source").evaluate((node, source) => {
+    node.value = source;
+    node.dispatchEvent(new Event("input", { bubbles: true }));
+  }, "x".repeat(2 * 1024 * 1024 + 1));
+  assert.equal(await page.locator("#source-limit-warning").isVisible(), true);
+  assert.equal(await page.locator("#analyze-button").isDisabled(), true);
+  await page.locator("#source").press("Control+Enter");
+  assert.match(await page.locator("#result-meta").textContent(), /too large/i);
+  assert.notEqual(await page.locator("#result-panel").getAttribute("data-state"), "running");
+
+  // Check responsive widths, keyboard-operable tabs and the live cache indicator.
+  for (const width of [320, 360, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const layout = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth
+    }));
+    assert.ok(layout.scrollWidth <= layout.clientWidth + 1,
+      "layout must not overflow horizontally at " + width + "px");
+  }
+  assert.equal(await page.locator("#offline-status").isVisible(), true,
+    "the offline-ready indicator should remain visible on mobile");
+
+  const tabList = page.getByRole("tablist", { name: "Analysis output" });
+  assert.equal(await tabList.count(), 1);
+  await page.locator("#tab-button-signals").focus();
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await page.locator("#tab-button-facts").getAttribute("aria-selected"), "true");
+  assert.equal(await page.locator("#tab-facts").isVisible(), true);
+  await page.keyboard.press("Home");
+  assert.equal(await page.locator("#tab-button-signals").getAttribute("aria-selected"), "true");
+
   assert.deepEqual(externalRequests, [], "the page and analysis worker must not contact external origins");
   assert.deepEqual(pageErrors, [], "the browser should not report uncaught page errors");
   await context.close();
+
+  // The iOS-specific guide can be checked in Chromium with an iPhone user agent.
+  const iosContext = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
+  });
+  const iosPage = await iosContext.newPage();
+  await iosPage.goto(appUrl, { waitUntil: "networkidle" });
+  await iosPage.locator("#install-button").click();
+  assert.equal(await iosPage.locator("#install-dialog").isVisible(), true);
+  assert.equal(await iosPage.locator("#install-title").textContent(), "Add to your Home Screen");
+  assert.match(await iosPage.locator("#install-steps").textContent(), /Share/i);
+  await iosContext.close();
 });
