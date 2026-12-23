@@ -464,6 +464,7 @@ test("mobile code editor supports native vertical and horizontal touch scrolling
     "test fixture must overflow horizontally");
 
   const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
   const touch = async (startX, startY, endX, endY) => {
     await cdp.send("Input.dispatchTouchEvent", {
       type: "touchStart",
@@ -582,6 +583,7 @@ test("document scrolling remains available during and after pinch zoom", async (
   const page = await context.newPage();
   await page.goto(appUrl, { waitUntil: "networkidle" });
   const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
 
   const layout = await page.evaluate(() => {
     const shell = document.querySelector(".app-shell");
@@ -738,6 +740,7 @@ test("focused code editor scrolls vertically and horizontally after pinch zoom",
   });
 
   const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
   const pinchCenter = await editor.evaluate(node => {
     const rect = node.getBoundingClientRect();
     return {
@@ -908,6 +911,7 @@ test("fullscreen source viewer scrolls a 3000-line repository on touch", async (
     "long source lines must remain horizontally scrollable");
 
   const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
   const pinchCenter = await viewer.evaluate(node => {
     const rect = node.getBoundingClientRect();
     return {
@@ -1014,6 +1018,7 @@ test("fullscreen source viewer remains scrollable when opened after page pinch z
   });
 
   const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
   const center = await editor.evaluate(node => {
     const rect = node.getBoundingClientRect();
     const left = Math.max(rect.left, 0);
