@@ -1,6 +1,7 @@
 import "./style.css";
 import { examples } from "./examples";
 import { registerSW } from "virtual:pwa-register";
+import { attemptServiceWorkerUpdate } from "./update.js";
 
 type RiskSignal = { signal: string; line: number; evidence?: string };
 type CompactIr = {
@@ -715,6 +716,9 @@ function setupNetworkAndUpdates(): void {
     immediate: true,
     onOfflineReady() { void refreshOfflineStatus(); },
     onNeedRefresh() { $("update-button").hidden = false; },
+    onRegisterError(error) {
+      showError("Service worker registration failed: " + (error instanceof Error ? error.message : String(error)));
+    },
     onRegisteredSW() {
       window.setTimeout(() => { void refreshOfflineStatus(); }, 500);
     }
@@ -726,7 +730,14 @@ function setupNetworkAndUpdates(): void {
     if (hasUserSource && sourceArea.value.trim() && !window.confirm("Update and reload Sentinel-IR now? Your current source code is not saved and will be lost.")) return;
     button.disabled = true;
     button.textContent = "Updating…";
-    await updateServiceWorker(true);
+    await attemptServiceWorkerUpdate(
+      () => updateServiceWorker!(true),
+      error => {
+        button.disabled = false;
+        button.textContent = "Retry update";
+        showError("Update failed: " + (error instanceof Error ? error.message : String(error)));
+      }
+    );
   });
 
   window.setTimeout(() => { void refreshOfflineStatus(); }, 1200);
@@ -868,7 +879,10 @@ function initialize(): void {
     markAnalysisStale();
   });
   sourceArea.addEventListener("keydown", event => {
-    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) void runAnalysis();
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      void runAnalysis();
+    }
   });
   analyzeButton.addEventListener("click", () => { void runAnalysis(); });
   $("copy-ir").addEventListener("click", () => { void copyCompactIr(); });
