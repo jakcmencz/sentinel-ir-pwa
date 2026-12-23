@@ -114,7 +114,11 @@ function createWorker(): Worker {
     }
     if (message.type === "engine-error") {
       document.documentElement.dataset.engine = "error";
-      showError("The WebAssembly parser could not start: " + (message.error || "unknown error"));
+      const startupError = "The WebAssembly parser could not start: " + (message.error || "unknown error");
+      instance.terminate();
+      if (worker === instance) worker = null;
+      if (pending.size > 0) rejectPending(startupError);
+      else showError(startupError);
       return;
     }
     if (typeof message.id !== "number") return;
