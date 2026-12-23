@@ -81,6 +81,7 @@ test("all five language grammars work offline and requests stay on this origin",
       state, pageErrors, consoleErrors, failedRequests, waitError: error.message
     }));
   });
+  assert.match(await page.locator(".source-note").textContent(), /not saved automatically/i);
   assert.match(await page.locator("#source-count").textContent(), /^5 lines\b/,
     "the default example should contain real source lines, not escaped newline text");
   await page.waitForFunction(() => document.querySelector("#offline-status")?.dataset.cache === "ready", null, { timeout: 60000 });
