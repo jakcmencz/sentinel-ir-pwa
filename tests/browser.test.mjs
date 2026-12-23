@@ -307,3 +307,27 @@ test("missing risk metadata is shown as unknown, never low", async () => {
   assert.ok((await page.locator("#risk-pill").getAttribute("class")).includes("risk-idle"));
   await context.close();
 });
+
+
+test("Firefox for Windows receives current web-app installation instructions", async () => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:143.0) Gecko/20100101 Firefox/143.0"
+  });
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    window.addEventListener("beforeinstallprompt", event => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
+  });
+  await page.goto(appUrl, { waitUntil: "networkidle" });
+  await page.locator("#install-button").click();
+  assert.equal(await page.locator("#install-dialog").isVisible(), true);
+  assert.equal(await page.locator("#install-title").textContent(), "Install this site as a Firefox web app");
+  const instructions = await page.locator("#install-steps").textContent();
+  assert.match(instructions, /Firefox 143/);
+  assert.match(instructions, /Firefox 150/);
+  assert.match(instructions, /Web apps button/);
+  await context.close();
+});
