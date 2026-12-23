@@ -414,7 +414,7 @@ test("Firefox for Windows receives current web-app installation instructions", a
 
 
 
-test("mobile code editor supports native vertical and horizontal touch scrolling", async () => {
+test("focused mobile code editor scrolls large pasted source vertically and horizontally", async () => {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     isMobile: true,
@@ -425,7 +425,9 @@ test("mobile code editor supports native vertical and horizontal touch scrolling
 
   const editor = page.locator("#source");
   await editor.evaluate(node => {
-    node.value = Array.from({ length: 90 }, (_, row) =>
+    // Keep the fixture comfortably below the 2 MiB input cap while making
+    // both scroll axes substantial, like a pasted repository source file.
+    node.value = Array.from({ length: 1800 }, (_, row) =>
       `const row_${row} = "${"x".repeat(180)}";`
     ).join("\n");
     node.dispatchEvent(new Event("input", { bubbles: true }));
@@ -436,6 +438,11 @@ test("mobile code editor supports native vertical and horizontal touch scrolling
   // CDP gestures use viewport coordinates. The editor sits below the intro
   // on narrow screens, so bring it into view before measuring the touch point.
   await editor.evaluate(node => node.scrollIntoView({ block: "center", inline: "center" }));
+  // The caret-focused state is the important regression case: browser-native
+  // textarea handling can differ from an unfocused, read-only scroll region.
+  await editor.focus();
+  assert.equal(await editor.evaluate(node => document.activeElement === node), true,
+    "the editor must be focused before touch scrolling is exercised");
   const touchPoint = await editor.evaluate(node => {
     const rect = node.getBoundingClientRect();
     return {
