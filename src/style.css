@@ -281,7 +281,7 @@ h1 span { color: var(--mint); }
   tab-size: 4;
   white-space: pre;
   overflow: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: auto;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-x pan-y;
   color: #d3e2e8;
