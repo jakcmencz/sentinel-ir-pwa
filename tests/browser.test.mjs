@@ -1572,6 +1572,17 @@ test("warns before leaving when a visitor has unsaved source changes", async () 
   assert.equal(await page.evaluate(dispatchBeforeUnload), false,
     "the built-in example should not trigger an unsaved-changes warning");
 
+  await page.locator("#file-input").setInputFiles({
+    name: "already-saved.js",
+    mimeType: "text/javascript",
+    buffer: Buffer.from("const imported = true;")
+  });
+  await page.waitForFunction(
+    () => document.querySelector("#file-name")?.textContent === "already-saved.js"
+  );
+  assert.equal(await page.evaluate(dispatchBeforeUnload), false,
+    "loading an existing local file without editing it should not trigger a dirty-form warning");
+
   await page.locator("#source").fill("const unsaved = true;");
   assert.equal(await page.evaluate(dispatchBeforeUnload), true,
     "user-edited source must prevent silent navigation");
