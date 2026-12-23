@@ -303,6 +303,12 @@ h1 span { color: var(--mint); }
   color: #718692;
   font-size: .67rem;
 }
+.source-note {
+  margin: -4px 1px 12px;
+  color: #8ca0aa;
+  font-size: .67rem;
+}
+
 .button-primary {
   min-height: 44px;
   padding: 0 16px;
