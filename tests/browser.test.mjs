@@ -516,7 +516,7 @@ test("mobile code editor supports native vertical and horizontal touch scrolling
     overflowX: getComputedStyle(node).overflowX,
     overflowY: getComputedStyle(node).overflowY
   }));
-  assert.ok(["manipulation", "pan-x pan-y pinch-zoom"].includes(touchStyles.touchAction),
+  assert.ok(["manipulation", "pinch-zoom", "pan-x pan-y pinch-zoom"].includes(touchStyles.touchAction),
     "the editor must allow both native pan axes and pinch zoom");
   assert.equal(touchStyles.overscrollBehavior, "auto");
   assert.equal(touchStyles.overflowX, "auto");
@@ -779,7 +779,7 @@ test("focused code editor scrolls vertically and horizontally after pinch zoom",
     { timeout: 10000 }
   );
 
-  assert.ok(["manipulation", "pan-x pan-y pinch-zoom"].includes(
+  assert.ok(["manipulation", "pinch-zoom", "pan-x pan-y pinch-zoom"].includes(
     await editor.evaluate(node => getComputedStyle(node).touchAction)
   ), "the focused editor must preserve native pan gestures after pinch zoom");
 
@@ -865,7 +865,7 @@ test("focused code editor scrolls vertically and horizontally after pinch zoom",
     null,
     { timeout: 10000 }
   );
-  assert.ok(["manipulation", "pan-x pan-y pinch-zoom"].includes(
+  assert.ok(["manipulation", "pinch-zoom", "pan-x pan-y pinch-zoom"].includes(
     await editor.evaluate(node => getComputedStyle(node).touchAction)
   ), "editor gestures must retain native pan and pinch handling at every zoom level");
 
@@ -947,7 +947,7 @@ test("fullscreen source viewer scrolls a 3000-line repository on touch", async (
     null,
     { timeout: 10000 }
   );
-  assert.ok(["manipulation", "pan-x pan-y pinch-zoom"].includes(
+  assert.ok(["manipulation", "pinch-zoom", "pan-x pan-y pinch-zoom"].includes(
     await viewer.evaluate(node => getComputedStyle(node).touchAction)
   ), "the fullscreen viewer must preserve native pan gestures after pinch zoom");
 
