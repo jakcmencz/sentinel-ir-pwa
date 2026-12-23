@@ -55,7 +55,7 @@
             <label class="button button-file" for="file-input"><span aria-hidden="true">↥</span> Open file<input id="file-input" type="file" accept=".js,.mjs,.cjs,.jsx,.ts,.mts,.cts,.tsx,.py,.pyi,.rs"></label>
           </div>
           <div class="editor-wrap" id="editor-wrap">
-            <div class="editor-topline"><span class="editor-dots"><i></i><i></i><i></i></span><span id="file-name">example.js</span><span class="editor-language" id="editor-language">AUTO</span></div>
+            <div class="editor-topline"><button class="editor-fullscreen-button" id="editor-fullscreen-button" type="button" aria-haspopup="dialog" aria-controls="source-fullscreen-dialog"><span aria-hidden="true">⛶</span> Full screen</button><span class="editor-dots"><i></i><i></i><i></i></span><span id="file-name">example.js</span><span class="editor-language" id="editor-language">AUTO</span></div>
             <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Source code" aria-describedby="source-count source-limit-warning source-note" placeholder="Paste code here, or open a source file…" wrap="off"></textarea>
             <div class="drop-overlay" id="drop-overlay" hidden>Drop a source file to inspect it</div>
           </div>
@@ -107,6 +107,23 @@
     <div class="dialog-icon">↓</div><span class="panel-kicker">KEEP IT CLOSE</span>
     <h2 id="install-title">Install Sentinel-IR</h2><p id="install-intro"></p><ol id="install-steps"></ol><p class="dialog-footnote" id="install-footnote"></p>
     <button class="button button-primary dialog-done" id="install-done" type="button">Got it</button>
+  </dialog>
+  <dialog class="source-fullscreen-dialog" id="source-fullscreen-dialog" aria-label="Fullscreen source viewer">
+    <div class="source-fullscreen-shell">
+      <header class="source-fullscreen-toolbar">
+        <div class="source-fullscreen-heading">
+          <span class="panel-kicker">FULLSCREEN SOURCE</span>
+          <strong id="source-fullscreen-name">example.js</strong>
+          <span class="source-fullscreen-count" id="source-fullscreen-count">0 lines</span>
+        </div>
+        <div class="source-fullscreen-actions">
+          <button class="button button-quiet" id="source-fullscreen-edit" type="button">Back to editor</button>
+          <button class="button button-quiet source-fullscreen-close" id="source-fullscreen-close" type="button" aria-label="Close fullscreen source viewer">×</button>
+        </div>
+      </header>
+      <pre id="source-fullscreen-content" tabindex="0" aria-label="Scrollable source code"></pre>
+      <p class="source-fullscreen-hint">Swipe to scroll · Swipe sideways for long lines · Esc to close</p>
+    </div>
   </dialog>
   <script type="module" src="/src/main.ts"></script>
 </body>
