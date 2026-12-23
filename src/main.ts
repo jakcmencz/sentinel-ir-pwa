@@ -54,6 +54,7 @@ let activeRun = 0;
 let fileName: string | null = null;
 let currentCompact: CompactIr | null = null;
 let hasUserSource = false;
+let hasUnsavedChanges = false;
 let deferredInstallPrompt: BeforeInstallPromptEvent | null = null;
 let updateServiceWorker: ((reloadPage?: boolean) => Promise<void>) | null = null;
 
@@ -455,6 +456,7 @@ function loadExample(id: string): void {
   }
   sourceArea.value = sample.source;
   hasUserSource = false;
+  hasUnsavedChanges = false;
   languageSelect.value = "auto";
   setFileName(sample.fileName);
   clearError();
@@ -475,6 +477,7 @@ async function loadFile(file?: File): Promise<void> {
   try {
     sourceArea.value = await file.text();
     hasUserSource = true;
+    hasUnsavedChanges = false;
     exampleSelect.value = "";
     languageSelect.value = "auto";
     setFileName(file.name);
@@ -705,12 +708,16 @@ function setupNetworkAndUpdates(): void {
     network.lastElementChild!.textContent = online ? "Online" : "Offline";
   };
 
-  window.addEventListener("online", refreshNetwork);
-  window.addEventListener("offline", refreshNetwork);
+  const refreshConnection = () => {
+    refreshNetwork();
+    void refreshOfflineStatus();
+  };
+
+  window.addEventListener("online", refreshConnection);
+  window.addEventListener("offline", refreshConnection);
   refreshNetwork();
 
   window.addEventListener("load", () => { void refreshOfflineStatus(); });
-  window.addEventListener("online", () => { void refreshOfflineStatus(); });
   navigator.serviceWorker?.addEventListener("controllerchange", () => { void refreshOfflineStatus(); });
 
   updateServiceWorker = registerSW({
@@ -882,6 +889,14 @@ function setupFullscreenSourceViewer(): void {
   });
 }
 
+function setupUnsavedChangesWarning(): void {
+  window.addEventListener("beforeunload", (event: BeforeUnloadEvent) => {
+    if (!hasUnsavedChanges || sourceArea.value.length === 0) return;
+    event.preventDefault();
+    event.returnValue = "";
+  });
+}
+
 function setupMcpIntegration(): void {
   const button = $("copy-mcp-command") as HTMLButtonElement;
   const status = $("mcp-copy-status");
@@ -916,6 +931,7 @@ function initialize(): void {
   });
   sourceArea.addEventListener("input", () => {
     hasUserSource = true;
+    hasUnsavedChanges = true;
     fileName = null;
     exampleSelect.value = "";
     $("file-name").textContent = "untitled";
@@ -934,6 +950,7 @@ function initialize(): void {
   setupFileLoading();
   setupInstallExperience();
   setupNetworkAndUpdates();
+  setupUnsavedChangesWarning();
   setupMcpIntegration();
 
   exampleSelect.value = examples[0].id;
