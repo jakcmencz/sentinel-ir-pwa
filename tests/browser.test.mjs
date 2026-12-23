@@ -63,6 +63,16 @@ test("all five language grammars work offline and requests stay on this origin",
   ];
 
   await context.setOffline(true);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForFunction(
+    () => document.documentElement.dataset.engine === "ready"
+      && document.querySelector("#result-panel")?.dataset.state === "done",
+    null,
+    { timeout: 45000 }
+  );
+  assert.equal(await page.locator("#offline-status").getAttribute("data-cache"), "ready",
+    "the complete app and parser cache should still be available after an offline reload");
+
   for (const [language, code] of examples) {
     await page.locator("#source").fill(code);
     await page.locator("#language-select").selectOption(language);
