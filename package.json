@@ -18,7 +18,7 @@
     "sentinel-ir": "0.5.30"
   },
   "devDependencies": {
-    "esbuild": "0.25.12",
+    "esbuild": "0.28.2",
     "playwright": "1.66.1",
     "typescript": "5.9.3",
     "vite": "8.4.5",
