@@ -436,32 +436,25 @@ test("mobile code editor supports native vertical and horizontal touch scrolling
   const bounds = await editor.boundingBox();
   assert.ok(bounds && bounds.width > 100 && bounds.height > 100,
     "the code editor must have a usable touch area");
-  const cdp = await context.newCDPSession(page);
-  const touch = async (startX, startY, endX, endY) => {
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [{ x: startX, y: startY, id: 1 }]
-    });
-    for (let step = 1; step <= 6; step++) {
-      await cdp.send("Input.dispatchTouchEvent", {
-        type: "touchMove",
-        touchPoints: [{
-          x: startX + ((endX - startX) * step) / 6,
-          y: startY + ((endY - startY) * step) / 6,
-          id: 1
-        }]
-      });
-      await delay(20);
-    }
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchEnd",
-      touchPoints: []
-    });
-  };
+  const dimensions = await editor.evaluate(node => ({
+    scrollHeight: node.scrollHeight,
+    clientHeight: node.clientHeight,
+    scrollWidth: node.scrollWidth,
+    clientWidth: node.clientWidth
+  }));
+  assert.ok(dimensions.scrollHeight > dimensions.clientHeight,
+    "test fixture must overflow vertically");
+  assert.ok(dimensions.scrollWidth > dimensions.clientWidth,
+    "test fixture must overflow horizontally");
 
-  const centerX = Math.round(bounds.x + bounds.width / 2);
-  const centerY = Math.round(bounds.y + bounds.height / 2);
-  await touch(centerX, centerY + 95, centerX, centerY - 95);
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Input.synthesizeScrollGesture", {
+    x: Math.round(bounds.x + bounds.width / 2),
+    y: Math.round(bounds.y + bounds.height / 2),
+    yDistance: -180,
+    speed: 800,
+    gestureSourceType: "touch"
+  });
   await page.waitForFunction(
     () => document.querySelector("#source").scrollTop > 20,
     null,
@@ -470,7 +463,13 @@ test("mobile code editor supports native vertical and horizontal touch scrolling
   const verticalOffset = await editor.evaluate(node => node.scrollTop);
   assert.ok(verticalOffset > 20, "an upward finger swipe must scroll code down");
 
-  await touch(bounds.x + bounds.width - 20, centerY, bounds.x + 20, centerY);
+  await cdp.send("Input.synthesizeScrollGesture", {
+    x: Math.round(bounds.x + bounds.width / 2),
+    y: Math.round(bounds.y + bounds.height / 2),
+    xDistance: -180,
+    speed: 800,
+    gestureSourceType: "touch"
+  });
   await page.waitForFunction(
     () => document.querySelector("#source").scrollLeft > 20,
     null,
