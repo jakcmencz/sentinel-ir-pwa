@@ -810,6 +810,7 @@ function setupFullscreenSourceViewer(): void {
 
 function initialize(): void {
   setupZoomedEditorTouchScrolling();
+  setupFullscreenSourceViewer();
   for (const sample of examples) {
     const option = element("option", "", sample.title);
     option.value = sample.id;
