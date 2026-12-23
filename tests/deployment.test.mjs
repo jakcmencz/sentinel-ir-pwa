@@ -32,3 +32,17 @@ testCase("Pages deployment only follows a successful build and publishes its URL
   assert.match(workflow, /name: github-pages\s*\n\s*url: \$\{\{ steps\.deployment\.outputs\.page_url \}\}/);
   assert.match(workflow, /id: deployment\s*\n\s*uses: actions\/deploy-pages@v5/);
 });
+
+
+testCase("README puts the live app and first-run instructions at the top", async () => {
+  const readme = await readFile("README.md", "utf8");
+  const firstSection = readme.split(/^## What it does$/m, 1)[0];
+
+  assert.ok(firstSection.startsWith("# Sentinel-IR PWA"));
+  assert.match(firstSection, /\[🚀 \*\*Launch the live app\*\*\]\(https:\/\/jakcmencz\.github\.io\/sentinel-ir-pwa\/\)/);
+  assert.match(firstSection, /\[Install on a device\]\(#install-on-your-device\)/);
+  assert.match(firstSection, /\[Browse the source code\]\(https:\/\/github\.com\/jakcmencz\/sentinel-ir-pwa\)/);
+  assert.match(firstSection, /No installation, account, or API key is required/i);
+  assert.match(firstSection, /Offline ready/);
+  assert.match(firstSection, /not saved automatically/i);
+});
