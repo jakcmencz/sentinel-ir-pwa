@@ -741,7 +741,7 @@ test("focused code editor scrolls vertically and horizontally after pinch zoom",
 
   const editor = page.locator("#source");
   await editor.evaluate(node => {
-    node.value = Array.from({ length: 90 }, (_, row) =>
+    node.value = Array.from({ length: 1800 }, (_, row) =>
       `const row_${row} = "${"x".repeat(180)}";`
     ).join("\n");
     node.dispatchEvent(new Event("input", { bubbles: true }));
