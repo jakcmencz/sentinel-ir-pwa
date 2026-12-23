@@ -283,10 +283,16 @@ h1 span { color: var(--mint); }
   overflow: auto;
   overscroll-behavior: auto;
   -webkit-overflow-scrolling: touch;
-  touch-action: pan-x pan-y;
+  touch-action: manipulation;
   color: #d3e2e8;
   background: transparent;
   caret-color: var(--mint);
+}
+#source.is-zoomed {
+  /* Keep pinch zoom available, while one-finger drags are handled by the editor. */
+  touch-action: pinch-zoom;
+}
+#source {
   font: 13px/1.65 "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 }
 #source:focus-visible { outline: none; }
