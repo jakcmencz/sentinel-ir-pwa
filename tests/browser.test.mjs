@@ -618,3 +618,54 @@ test("mobile header remains stable while offline cache status changes", async ()
 
   await context.close();
 });
+
+
+
+test("WASM startup failure releases the pending analysis UI", async () => {
+  const context = await browser.newContext();
+  await context.addInitScript(() => {
+    class StartupFailureWorker {
+      onmessage = null;
+      onerror = null;
+
+      constructor() {
+        queueMicrotask(() => this.onmessage?.({
+          data: {
+            type: "engine-error",
+            error: "Simulated WASM startup failure"
+          }
+        }));
+      }
+
+      postMessage() {}
+      terminate() {}
+    }
+
+    Object.defineProperty(window, "Worker", {
+      configurable: true,
+      value: StartupFailureWorker
+    });
+  });
+
+  const page = await context.newPage();
+  await page.goto(appUrl, { waitUntil: "networkidle" });
+  await page.waitForFunction(
+    () => document.querySelector("#result-panel")?.dataset.state === "error",
+    null,
+    { timeout: 10000 }
+  );
+
+  const state = await page.evaluate(() => ({
+    engine: document.documentElement.dataset.engine,
+    analyzeDisabled: document.querySelector("#analyze-button").disabled,
+    analyzeText: document.querySelector("#analyze-button span:first-child").textContent,
+    error: document.querySelector("#error-message").textContent
+  }));
+
+  assert.equal(state.engine, "error");
+  assert.equal(state.analyzeDisabled, false,
+    "the user must be able to retry after a parser startup failure");
+  assert.equal(state.analyzeText, "Analyze locally");
+  assert.match(state.error, /Simulated WASM startup failure/);
+  await context.close();
+});
