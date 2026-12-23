@@ -386,7 +386,7 @@ async function runAnalysis(): Promise<void> {
       : "unknown";
     const pill = $("risk-pill");
     pill.textContent = risk;
-    pill.className = "risk-pill risk-" + risk;
+    pill.className = "risk-pill " + (risk === "unknown" ? "risk-idle" : "risk-" + risk);
 
     renderSignals(result.full.facts?.riskSignals || []);
     renderFacts(result.compact);
