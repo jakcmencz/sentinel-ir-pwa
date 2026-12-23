@@ -258,6 +258,8 @@ function renderSignals(signals: RiskSignal[]): void {
   list.replaceChildren();
   $("signal-count").textContent = String(signals.length);
   $("no-signals").hidden = signals.length > 0;
+  $("no-signals").querySelector("strong")!.textContent = "No risk signals reported";
+  $("no-signals").querySelector("p")!.textContent = "This is static analysis, not proof that the code is safe.";
   const sourceLines = sourceArea.value.split("\n");
 
   for (const signal of signals) {
@@ -356,6 +358,20 @@ async function runAnalysis(): Promise<void> {
   analyzeButton.querySelector("span:first-child")!.textContent = "Analyzing locally…";
   resultPanel.dataset.state = "running";
   $("result-meta").textContent = "Parsing source with WebAssembly…";
+  const riskPill = $("risk-pill");
+  riskPill.textContent = "Analyzing";
+  riskPill.className = "risk-pill risk-idle";
+  $("no-signals").hidden = false;
+  $("no-signals").querySelector("strong")!.textContent = "Analysis in progress";
+  $("no-signals").querySelector("p")!.textContent = "Your source is being parsed locally. It is not executed.";
+  $("signals-list").replaceChildren();
+  $("signal-count").textContent = "0";
+  $("facts-list").replaceChildren(element("div", "empty-facts", "Extracting facts…"));
+  $("ir-output").textContent = "Analysis in progress…";
+  $("source-bytes").textContent = bytes.toLocaleString() + " bytes";
+  $("ir-bytes").textContent = "—";
+  $("size-note").textContent = "The compact representation will appear when analysis finishes.";
+  $("incomplete-warning").hidden = true;
 
   const language = chooseLanguage();
   updateSourceMeta();
@@ -393,6 +409,16 @@ async function runAnalysis(): Promise<void> {
     currentCompact = null;
     ($("copy-ir") as HTMLButtonElement).disabled = true;
     resultPanel.dataset.state = "error";
+    const failedPill = $("risk-pill");
+    failedPill.textContent = "Unknown";
+    failedPill.className = "risk-pill risk-idle";
+    $("no-signals").hidden = false;
+    $("no-signals").querySelector("strong")!.textContent = "Analysis did not finish";
+    $("no-signals").querySelector("p")!.textContent = "No findings are available because the parser failed.";
+    $("facts-list").replaceChildren(element("div", "empty-facts", "Facts are unavailable."));
+    $("ir-output").textContent = "No compact IR is available because analysis did not finish.";
+    $("ir-bytes").textContent = "—";
+    $("incomplete-warning").hidden = true;
     showError("Analysis failed: " + (error instanceof Error ? error.message : String(error)));
     $("result-meta").textContent = "The analysis did not complete.";
   } finally {
