@@ -145,7 +145,9 @@ function createWorker(): Worker {
 }
 
 function cancelPreviousAnalysis(): void {
-  if (!worker) return;
+  // A completed worker can keep its initialized WASM parser for the next run.
+  // Replace it only when an analysis request is still in flight.
+  if (!worker || pending.size === 0) return;
   worker.terminate();
   worker = null;
   rejectPending("Analysis was replaced by a newer request.");
