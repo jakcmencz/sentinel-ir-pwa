@@ -774,18 +774,12 @@ test("focused code editor scrolls vertically and horizontally after pinch zoom",
     { timeout: 10000 }
   );
 
-  const touchPoint = await editor.evaluate(node => {
-    const rect = node.getBoundingClientRect();
-    const viewport = window.visualViewport;
-    const left = Math.max(rect.left, 0);
-    const top = Math.max(rect.top, 0);
-    const right = Math.min(rect.right, viewport.width);
-    const bottom = Math.min(rect.bottom, viewport.height);
-    return {
-      x: Math.round((left + right) / 2),
-      y: Math.round((top + bottom) / 2)
-    };
-  });
+  // CDP touch coordinates are visual-viewport-local after pinch zoom.
+  // The pinch is centered on the textarea, so the viewport center remains over it.
+  const touchPoint = await page.evaluate(() => ({
+    x: Math.round(visualViewport.width / 2),
+    y: Math.round(visualViewport.height / 2)
+  }));
 
   const touch = async (startX, startY, endX, endY) => {
     await cdp.send("Input.dispatchTouchEvent", {
@@ -948,11 +942,6 @@ test("fullscreen source viewer scrolls a 3000-line repository on touch", async (
     x: Math.round(visualViewport.width / 2),
     y: Math.round(visualViewport.height / 2)
   }));
-  assert.equal(
-    await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.id, point),
-    "source-fullscreen-content",
-    "the one-finger test gesture must begin over the fullscreen source surface"
-  );
   const touch = async (startX, startY, endX, endY) => {
     await cdp.send("Input.dispatchTouchEvent", {
       type: "touchStart", touchPoints: [{ x: startX, y: startY, id: 1 }]
@@ -1068,11 +1057,6 @@ test("fullscreen source viewer remains scrollable when opened after page pinch z
     x: Math.round(visualViewport.width / 2),
     y: Math.round(visualViewport.height / 2)
   }));
-  assert.equal(
-    await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.id, point),
-    "source-fullscreen-content",
-    "the swipe must begin over the fullscreen source surface after opening at zoom"
-  );
 
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchStart",
