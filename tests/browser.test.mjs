@@ -727,6 +727,12 @@ test("mobile editor controls avoid sub-16px text and reserve safe areas", async 
     }
     assert.match(metrics.viewport, /viewport-fit=cover/,
       "the viewport must expose the full display area so safe-area insets can be applied");
+    const widthMetrics = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth
+    }));
+    assert.ok(widthMetrics.scrollWidth <= widthMetrics.clientWidth + 1,
+      "safe-area padding must not introduce horizontal overflow at " + width + "px");
   }
 
   await context.close();
