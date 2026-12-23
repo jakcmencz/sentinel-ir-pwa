@@ -625,7 +625,7 @@ h1 span { color: var(--mint); }
   .brand img { width: 30px; height: 30px; }
   .topbar-actions { gap: 6px; }
   .status-chip { min-height: 25px; padding-inline: 7px; font-size: .62rem; }
-  .cache-chip { display: inline-flex; min-height: 25px; padding-inline: 7px; font-size: .58rem; }
+  .cache-chip { display: none; }
   .button-install { min-height: 33px; padding-inline: 10px; font-size: .7rem; }
   .button-quiet { min-height: 33px; padding-inline: 9px; font-size: .68rem; }
   .intro { padding: 44px 0 25px; }
