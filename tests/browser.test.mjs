@@ -411,6 +411,24 @@ test("Firefox for Windows receives current web-app installation instructions", a
 });
 
 
+test("desktop mouse wheel scrolls the document independently of touch emulation", async () => {
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 900 }
+  });
+  const page = await context.newPage();
+  await page.goto(appUrl, { waitUntil: "networkidle" });
+
+  // Keep the pointer in the page gutter, away from the editor and IR scrollers.
+  await page.mouse.move(5, 420);
+  await page.mouse.wheel(0, 600);
+  await page.waitForFunction(() => window.scrollY > 0, null, { timeout: 5000 });
+
+  const scrollY = await page.evaluate(() => window.scrollY);
+  assert.ok(scrollY > 0, "desktop mouse wheel input must scroll the root document");
+  await context.close();
+});
+
+
 test("document scrolling remains available during and after pinch zoom", async () => {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -448,15 +466,6 @@ test("document scrolling remains available during and after pinch zoom", async (
     "the page must preserve the browser's native touch-pan behavior");
   assert.ok(layout.rootScrollHeight > layout.rootClientHeight,
     "the document itself must own the vertical overflow");
-
-  // Verify wheel input reaches the document in the browser test environment.
-  await page.mouse.move(5, 420);
-  await page.mouse.wheel(0, 520);
-  await page.waitForFunction(() => window.scrollY > 0, null, { timeout: 5000 });
-  const wheelScrollY = await page.evaluate(() => window.scrollY);
-  assert.ok(wheelScrollY > 0, "mouse wheel input must scroll the document");
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await page.waitForFunction(() => window.scrollY === 0);
 
   // Enter a real visual-viewport page-scale state, then test both directions
   // with touch input. pageTop accounts for layout scrolling and viewport panning.
@@ -514,11 +523,20 @@ test("document scrolling remains available during and after pinch zoom", async (
     null,
     { timeout: 10000 }
   );
-  await page.mouse.move(5, 420);
-  await page.mouse.wheel(0, 420);
-  await page.waitForFunction(() => window.scrollY > 0, null, { timeout: 5000 });
+  // At normal scale, verify that touch input still scrolls the root document.
+  // Keep this a touch gesture: mouse-wheel behavior is covered in its own desktop test.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForFunction(() => window.scrollY === 0);
+  const postZoomTop = await page.evaluate(() => window.scrollY);
+  await swipe(720, 180);
+  await page.waitForFunction(
+    previous => window.scrollY > previous + 20,
+    postZoomTop,
+    { timeout: 10000 }
+  );
   const postZoomScrollY = await page.evaluate(() => window.scrollY);
-  assert.ok(postZoomScrollY > 0, "the document must remain scrollable after zooming back out");
+  assert.ok(postZoomScrollY > postZoomTop + 20,
+    "the document must remain touch-scrollable after zooming back out");
 
   // Browser toolbar changes must not turn the page into a fixed-height scroller.
   for (const height of [720, 844, 760, 844]) {
