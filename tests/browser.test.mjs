@@ -43,14 +43,37 @@ test("all five language grammars work offline and requests stay on this origin",
   const page = await context.newPage();
   const externalRequests = [];
   const pageErrors = [];
+  const consoleErrors = [];
+  const failedRequests = [];
 
   context.on("request", request => {
     if (new URL(request.url()).origin !== origin) externalRequests.push(request.url());
   });
   page.on("pageerror", error => pageErrors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error") consoleErrors.push(message.text());
+  });
+  page.on("requestfailed", request => failedRequests.push({
+    url: request.url(),
+    error: request.failure()?.errorText
+  }));
 
   await page.goto(appUrl, { waitUntil: "networkidle" });
-  await page.waitForFunction(() => document.querySelector("#result-panel")?.dataset.state === "done", null, { timeout: 45000 });
+  await page.waitForFunction(
+    () => document.querySelector("#result-panel")?.dataset.state === "done",
+    null,
+    { timeout: 45000 }
+  ).catch(async error => {
+    const state = await page.evaluate(() => ({
+      result: document.querySelector("#result-panel")?.getAttribute("data-state"),
+      engine: document.documentElement.dataset.engine || null,
+      error: document.querySelector("#error-message")?.textContent,
+      meta: document.querySelector("#result-meta")?.textContent
+    }));
+    throw new Error("Initial browser analysis did not finish: " + JSON.stringify({
+      state, pageErrors, consoleErrors, failedRequests, waitError: error.message
+    }));
+  });
   await page.waitForFunction(() => document.querySelector("#offline-status")?.dataset.cache === "ready", null, { timeout: 60000 });
   await page.waitForFunction(() => Boolean(navigator.serviceWorker?.controller), null, { timeout: 30000 });
 
