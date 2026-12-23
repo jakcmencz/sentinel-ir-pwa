@@ -10,7 +10,7 @@
   --line-soft: rgba(130, 166, 182, .16);
   --text: #e8f0f3;
   --muted: #91a5b1;
-  --subtle: #607783;
+  --subtle: #8599a3;
   --mint: #72f3cc;
   --amber: #ffcb82;
   --red: #ff7d89;
@@ -261,7 +261,7 @@ h1 span { color: var(--mint); }
 .editor-dots i:nth-child(2) { background: #e3b46b; }
 .editor-dots i:nth-child(3) { background: #73c89f; }
 #file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.editor-language { margin-left: auto; color: #62827d; font-size: .6rem; letter-spacing: .1em; }
+.editor-language { margin-left: auto; color: #8cafa5; font-size: .6rem; letter-spacing: .1em; }
 #source {
   display: block;
   width: 100%;
@@ -280,7 +280,7 @@ h1 span { color: var(--mint); }
   font: 13px/1.65 "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 }
 #source:focus-visible { outline: none; }
-#source::placeholder { color: #526873; }
+#source::placeholder { color: #80939d; opacity: 1; }
 .drop-overlay {
   position: absolute;
   inset: 36px 0 0;
