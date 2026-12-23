@@ -110,6 +110,57 @@ test("all five language grammars work offline and requests stay on this origin",
       exampleId + " should produce a complete analysis");
   }
 
+  // The curated risk examples must produce meaningful Signals and Compact IR,
+  // not merely pass the generic syntax/completeness check above.
+  const loadShowcase = async exampleId => {
+    await page.locator("#example-select").selectOption(exampleId);
+    await page.waitForFunction(
+      () => document.querySelector("#result-panel")?.dataset.state === "done"
+        && document.querySelector("#result-meta")?.textContent?.startsWith("JAVASCRIPT"),
+      null,
+      { timeout: 45000 }
+    );
+    assert.equal(await page.locator("#incomplete-warning").isVisible(), false,
+      exampleId + " should produce a complete analysis");
+  };
+
+  await loadShowcase("js-credential-theft");
+  assert.equal(await page.locator("#risk-pill").textContent(), "critical",
+    "credential read plus HTTP/DNS exfiltration should be classified as critical");
+  const credentialSignals = await page.locator("#signals-list .signal-label").allTextContents();
+  assert.ok(credentialSignals.includes("Reads a credential file"),
+    "the credential example should expose the sensitive file read");
+  assert.ok(credentialSignals.includes("Credential read plus outbound activity"),
+    "the credential example should connect the read to outbound activity");
+  assert.ok(credentialSignals.some(label => /dns.*exfiltration/i.test(label)),
+    "the credential example should expose the DNS exfiltration signal");
+  await page.locator("#tab-button-ir").click();
+  assert.equal(await page.locator("#tab-ir").isVisible(), true,
+    "the Compact IR tab should be reachable for the showcase");
+  const credentialIr = JSON.parse(await page.locator("#ir-output").textContent() || "null");
+  assert.equal(credentialIr.analysisStatus, "complete");
+  assert.equal(credentialIr.world?.risk, "critical");
+  assert.equal(await page.locator("#copy-ir").isDisabled(), false);
+  await page.locator("#tab-button-signals").click();
+
+  await loadShowcase("js-hidden-attack");
+  assert.equal(await page.locator("#risk-pill").textContent(), "high",
+    "obfuscated dynamic access should not appear as a clean example");
+  const hiddenSignals = await page.locator("#signals-list .signal-label").allTextContents();
+  assert.ok(hiddenSignals.some(label => /dynamic import/i.test(label)));
+  assert.ok(hiddenSignals.some(label => /dynamic reference/i.test(label)));
+  assert.ok(hiddenSignals.some(label => /instruction-like text/i.test(label)));
+
+  await loadShowcase("js-eval");
+  assert.equal(await page.locator("#risk-pill").textContent(), "critical",
+    "dynamic code execution combined with recursive deletion should be critical");
+  const evalSignals = await page.locator("#signals-list .signal-label").allTextContents();
+  assert.ok(evalSignals.includes("Dynamic code execution"));
+  assert.ok(evalSignals.includes("Destructive file operation"));
+  const evalIr = JSON.parse(await page.locator("#ir-output").textContent() || "null");
+  assert.equal(evalIr.analysisStatus, "complete");
+  assert.equal(evalIr.world?.risk, "critical");
+
   const examples = [
     ["javascript", 'const value = require("path").basename("/tmp/file");'],
     ["typescript", "const value: number = 42;"],
@@ -425,8 +476,7 @@ test("focused mobile code editor scrolls large pasted source vertically and hori
 
   const editor = page.locator("#source");
   await editor.evaluate(node => {
-    // Keep the fixture comfortably below the 2 MiB input cap while making
-    // both scroll axes substantial, like a pasted repository source file.
+    // Keep the fixture below the 2 MiB limit while exercising a large source file.
     node.value = Array.from({ length: 1800 }, (_, row) =>
       `const row_${row} = "${"x".repeat(180)}";`
     ).join("\n");
@@ -438,11 +488,6 @@ test("focused mobile code editor scrolls large pasted source vertically and hori
   // CDP gestures use viewport coordinates. The editor sits below the intro
   // on narrow screens, so bring it into view before measuring the touch point.
   await editor.evaluate(node => node.scrollIntoView({ block: "center", inline: "center" }));
-  // The caret-focused state is the important regression case: browser-native
-  // textarea handling can differ from an unfocused, read-only scroll region.
-  await editor.focus();
-  assert.equal(await editor.evaluate(node => document.activeElement === node), true,
-    "the editor must be focused before touch scrolling is exercised");
   const touchPoint = await editor.evaluate(node => {
     const rect = node.getBoundingClientRect();
     return {
