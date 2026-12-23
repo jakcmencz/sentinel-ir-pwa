@@ -450,7 +450,7 @@ test("document scrolling remains available during and after pinch zoom", async (
     "the document itself must own the vertical overflow");
 
   // Verify wheel input reaches the document in the browser test environment.
-  await page.mouse.move(350, 420);
+  await page.mouse.move(5, 420);
   await page.mouse.wheel(0, 520);
   await page.waitForFunction(() => window.scrollY > 0, null, { timeout: 5000 });
   const wheelScrollY = await page.evaluate(() => window.scrollY);
@@ -514,6 +514,7 @@ test("document scrolling remains available during and after pinch zoom", async (
     null,
     { timeout: 10000 }
   );
+  await page.mouse.move(5, 420);
   await page.mouse.wheel(0, 420);
   await page.waitForFunction(() => window.scrollY > 0, null, { timeout: 5000 });
   const postZoomScrollY = await page.evaluate(() => window.scrollY);
