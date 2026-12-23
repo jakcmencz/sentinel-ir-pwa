@@ -553,7 +553,9 @@ function setupInstallExperience(): void {
   const footnote = $("install-footnote");
   const isAppleTouch = /iPhone|iPad|iPod/i.test(navigator.userAgent)
     || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  const isFirefoxDesktop = /Firefox\//i.test(navigator.userAgent) && !/Android|Mobile/i.test(navigator.userAgent) && !isAppleTouch;
+  const isFirefoxWindows = /Firefox\//i.test(navigator.userAgent) && /Windows NT/i.test(navigator.userAgent);
+  const isFirefoxDesktop = /Firefox\//i.test(navigator.userAgent)
+    && !/Android|Mobile/i.test(navigator.userAgent) && !isAppleTouch && !isFirefoxWindows;
   const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches
     || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
@@ -607,6 +609,12 @@ function setupInstallExperience(): void {
         "Tap the Share button in the browser toolbar.",
         "Choose Add to Home Screen, then confirm Add."
       ], "Apple controls this final step. A website cannot force an iOS installation dialog.");
+    } else if (isFirefoxWindows) {
+      showGuide("Install this site as a Firefox web app", [
+        "Use Firefox 143 or later, or Firefox 150 or later if it was installed from the Microsoft Store.",
+        "Select the Web apps button in the Firefox address bar to install this site.",
+        "Pin the app to your Windows taskbar if Firefox offers that option."
+      ], "Firefox for Windows uses its own web-app feature. This is separate from the standard manifest-based install prompt. Sentinel-IR also works in a normal Firefox tab.");
     } else if (isFirefoxDesktop) {
       showGuide("Open in an installable browser", [
         "Firefox desktop does not currently install web apps from a manifest.",
@@ -624,6 +632,7 @@ function setupInstallExperience(): void {
 
   $("install-done").addEventListener("click", () => dialog.close());
   if (isAppleTouch) button.textContent = "Add to Home Screen";
+  else if (isFirefoxWindows) button.textContent = "Firefox web app help";
   else if (isFirefoxDesktop) button.textContent = "Install help";
   else button.textContent = "Install options";
   refreshVisibility();
