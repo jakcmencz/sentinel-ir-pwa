@@ -464,13 +464,30 @@ test("mobile code editor supports native vertical and horizontal touch scrolling
     "test fixture must overflow horizontally");
 
   const cdp = await context.newCDPSession(page);
-  await cdp.send("Input.synthesizeScrollGesture", {
-    x: touchPoint.x,
-    y: touchPoint.y,
-    yDistance: 180,
-    speed: 800,
-    gestureSourceType: "touch"
-  });
+  const touch = async (startX, startY, endX, endY) => {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: startX, y: startY, id: 1 }]
+    });
+    for (let step = 1; step <= 8; step++) {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{
+          x: startX + ((endX - startX) * step) / 8,
+          y: startY + ((endY - startY) * step) / 8,
+          id: 1
+        }]
+      });
+      await delay(20);
+    }
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: []
+    });
+  };
+
+  // Move the finger up and left inside the textarea, as a user would.
+  await touch(touchPoint.x, touchPoint.y + 90, touchPoint.x, touchPoint.y - 90);
   await page.waitForFunction(
     () => document.querySelector("#source").scrollTop > 20,
     null,
@@ -479,13 +496,7 @@ test("mobile code editor supports native vertical and horizontal touch scrolling
   const verticalOffset = await editor.evaluate(node => node.scrollTop);
   assert.ok(verticalOffset > 20, "an upward finger swipe must scroll code down");
 
-  await cdp.send("Input.synthesizeScrollGesture", {
-    x: touchPoint.x,
-    y: touchPoint.y,
-    xDistance: -180,
-    speed: 800,
-    gestureSourceType: "touch"
-  });
+  await touch(touchPoint.x + 90, touchPoint.y, touchPoint.x - 90, touchPoint.y);
   await page.waitForFunction(
     () => document.querySelector("#source").scrollLeft > 20,
     null,
