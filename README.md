@@ -6,6 +6,8 @@ An installable, offline-first browser app for [sentinel-ir](https://www.npmjs.co
 
 **Your source code stays in the browser. It is not uploaded and is never executed by this app.** There is no API, server-side parser, AI model, API key, account or analytics script.
 
+The editor is session-only: source is not saved automatically and is lost when you close or reload the page. Copy or save your work elsewhere before leaving.
+
 ## What it does
 
 - Start with a harmless JavaScript example, paste code, open a supported source file, or drag and drop one.
