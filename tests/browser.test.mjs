@@ -837,6 +837,96 @@ test("focused code editor scrolls vertically and horizontally after pinch zoom",
 });
 
 
+test("fullscreen source viewer scrolls a 3000-line repository on touch", async () => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true
+  });
+  const page = await context.newPage();
+  await page.goto(appUrl, { waitUntil: "networkidle" });
+
+  const editor = page.locator("#source");
+  await editor.evaluate(node => {
+    node.value = Array.from({ length: 3000 }, (_, row) =>
+      `const repository_line_${row + 1} = "${"x".repeat(160)}";`
+    ).join("\n");
+    node.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+  await page.locator("#editor-fullscreen-button").click();
+  const dialog = page.locator("#source-fullscreen-dialog");
+  const viewer = page.locator("#source-fullscreen-content");
+  await assert.doesNotReject(() => dialog.waitFor({ state: "visible" }));
+
+  const initial = await viewer.evaluate(node => ({
+    lines: node.textContent.split("\n").length,
+    overflowY: getComputedStyle(node).overflowY,
+    overflowX: getComputedStyle(node).overflowX,
+    touchAction: getComputedStyle(node).touchAction,
+    clientHeight: node.clientHeight,
+    scrollHeight: node.scrollHeight,
+    clientWidth: node.clientWidth,
+    scrollWidth: node.scrollWidth
+  }));
+  assert.equal(initial.lines, 3000);
+  assert.equal(initial.overflowY, "auto");
+  assert.equal(initial.overflowX, "auto");
+  assert.ok(initial.scrollHeight > initial.clientHeight * 10,
+    "the fullscreen surface must contain the complete long source file");
+  assert.ok(initial.scrollWidth > initial.clientWidth,
+    "long source lines must remain horizontally scrollable");
+
+  const cdp = await context.newCDPSession(page);
+  const point = await viewer.evaluate(node => {
+    const rect = node.getBoundingClientRect();
+    return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
+  });
+  const touch = async (startX, startY, endX, endY) => {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart", touchPoints: [{ x: startX, y: startY, id: 1 }]
+    });
+    for (let step = 1; step <= 8; step++) {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{
+          x: startX + ((endX - startX) * step) / 8,
+          y: startY + ((endY - startY) * step) / 8,
+          id: 1
+        }]
+      });
+      await delay(20);
+    }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+
+  await touch(point.x, point.y + 90, point.x, point.y - 90);
+  await page.waitForFunction(
+    () => document.querySelector("#source-fullscreen-content").scrollTop > 30,
+    null,
+    { timeout: 5000 }
+  );
+  const vertical = await viewer.evaluate(node => node.scrollTop);
+  assert.ok(vertical > 30, "one-finger vertical swipe must scroll the fullscreen source");
+
+  await touch(point.x + 90, point.y, point.x - 90, point.y);
+  await page.waitForFunction(
+    () => document.querySelector("#source-fullscreen-content").scrollLeft > 30,
+    null,
+    { timeout: 5000 }
+  );
+  const horizontal = await viewer.evaluate(node => node.scrollLeft);
+  assert.ok(horizontal > 30, "one-finger horizontal swipe must scroll long source lines");
+
+  await page.locator("#source-fullscreen-edit").click();
+  assert.equal(await dialog.evaluate(node => node.open), false,
+    "Back to editor must close the fullscreen reader");
+  assert.equal(await editor.evaluate(node => document.activeElement === node), true,
+    "Back to editor must return focus to the editable source field");
+  await context.close();
+});
+
+
 test("mobile offline readiness stays visible without changing header height", async () => {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
