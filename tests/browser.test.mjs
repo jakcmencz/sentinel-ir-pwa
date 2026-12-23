@@ -419,7 +419,7 @@ test("document scrolling remains available during and after pinch zoom", async (
   });
   const page = await context.newPage();
   await page.goto(appUrl, { waitUntil: "networkidle" });
-  const cdp = await page.createCDPSession(page);
+  const cdp = await context.newCDPSession(page);
 
   const layout = await page.evaluate(() => {
     const shell = document.querySelector(".app-shell");
@@ -468,13 +468,13 @@ test("document scrolling remains available during and after pinch zoom", async (
   const swipe = async (startY, endY) => {
     await cdp.send("Input.dispatchTouchEvent", {
       type: "touchStart",
-      touchPoints: [{ x: 350, y: startY, id: 1 }]
+      touchPoints: [{ x: 385, y: startY, id: 1 }]
     });
     for (let step = 1; step <= 5; step++) {
       const y = startY + ((endY - startY) * step) / 5;
       await cdp.send("Input.dispatchTouchEvent", {
         type: "touchMove",
-        touchPoints: [{ x: 350, y, id: 1 }]
+        touchPoints: [{ x: 385, y, id: 1 }]
       });
       await delay(20);
     }
