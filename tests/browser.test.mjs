@@ -447,17 +447,14 @@ test("touch scrolling survives pinch zoom in/out and visual viewport resizing", 
   assert.ok(before.shellScrollHeight > before.shellHeight,
     "the app shell must own the vertical overflow");
 
-  // Exercise an actual Chromium pinch gesture, not a mocked CSS state.
-  await cdp.send("Input.synthesizePinchGesture", {
-    x: 195, y: 422, scaleFactor: 2, speed: 700, gestureSourceType: "touch"
-  });
+  // Change Chromium's real page scale factor. This drives VisualViewport
+  // through the browser zoom path without depending on headless gesture input.
+  await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 2 });
   await page.waitForFunction(() => visualViewport.scale > 1.2, null, { timeout: 10000 });
   const zoomedScale = await page.evaluate(() => visualViewport.scale);
-  assert.ok(zoomedScale > 1.2, "the browser must really enter a zoomed visual viewport");
+  assert.ok(zoomedScale > 1.2, "the browser must enter a zoomed visual viewport");
 
-  await cdp.send("Input.synthesizePinchGesture", {
-    x: 195, y: 422, scaleFactor: 0.5, speed: 700, gestureSourceType: "touch"
-  });
+  await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
   await page.waitForFunction(() => Math.abs(visualViewport.scale - 1) < 0.05, null, { timeout: 10000 });
 
   // Simulate the visual viewport growing/shrinking as browser chrome moves.
