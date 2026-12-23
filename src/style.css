@@ -736,8 +736,73 @@ h1 span { color: var(--mint); }
 .install-dialog .dialog-footnote { color: #8097a2; font-size: .71rem; }
 .dialog-done { width: 100%; justify-content: center; margin-top: 7px; }
 
+.mcp-integration {
+  display: grid;
+  grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr);
+  align-items: center;
+  gap: clamp(18px, 3vw, 32px);
+  margin-top: 18px;
+  padding: clamp(17px, 2.4vw, 25px);
+}
+.mcp-integration h2 {
+  margin: 6px 0 8px;
+  font-size: 1.16rem;
+  letter-spacing: -.025em;
+}
+.mcp-integration-copy > p {
+  margin: 0 0 13px;
+  color: #a8bbc5;
+  font-size: .78rem;
+}
+.mcp-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 16px;
+}
+.mcp-links a {
+  color: var(--mint);
+  font-size: .72rem;
+  text-decoration: none;
+}
+.mcp-links a:hover { text-decoration: underline; }
+.mcp-requirement {
+  color: #91a5b1;
+  font-size: .69rem;
+}
+.mcp-command-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 8px;
+}
+.mcp-install-command {
+  display: block;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 11px 12px;
+  overflow-x: auto;
+  border: 1px solid #304650;
+  border-radius: 8px;
+  color: #c8f7e9;
+  background: #091117;
+  font: 11px/1.5 "SFMono-Regular", Consolas, monospace;
+  white-space: pre;
+}
+.mcp-copy-button {
+  align-self: stretch;
+  flex: 0 0 auto;
+  min-height: 42px;
+  white-space: nowrap;
+}
+.mcp-copy-status {
+  margin: 8px 0 0;
+  color: #8197a1;
+  font-size: .68rem;
+  line-height: 1.5;
+}
 @media (max-width: 980px) {
-  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .workspace, .mcp-integration { grid-template-columns: minmax(0, 1fr); }
   #source { height: 330px; }
   .tab-panel { min-height: 250px; }
   .results-panel { min-height: 410px; }
@@ -747,10 +812,22 @@ h1 span { color: var(--mint); }
     padding-left: max(13px, env(safe-area-inset-left, 0px));
     padding-right: max(13px, env(safe-area-inset-right, 0px));
   }
-  .topbar { min-height: 66px; align-items: flex-start; padding-top: 13px; }
-  .brand { margin-top: 2px; font-size: .76rem; }
+  .topbar {
+    min-height: 0;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 12px 0;
+  }
+  .brand { margin-top: 0; font-size: .76rem; }
   .brand img { width: 30px; height: 30px; }
-  .topbar-actions { gap: 6px; }
+  .topbar-actions {
+    width: 100%;
+    justify-content: flex-start;
+    column-gap: 6px;
+    row-gap: 6px;
+  }
   .status-chip { min-height: 25px; padding-inline: 7px; font-size: .62rem; }
   .cache-status-row { justify-content: flex-start; }
   .button-install { min-height: 33px; padding-inline: 10px; font-size: .7rem; }
@@ -758,7 +835,10 @@ h1 span { color: var(--mint); }
   .intro { padding: 44px 0 25px; }
   h1 { font-size: clamp(2.7rem, 14vw, 4.1rem); }
   .trust-row { gap: 8px 15px; font-size: .7rem; }
-  .editor-panel, .results-panel { padding: 14px; }
+  .editor-panel, .results-panel, .mcp-integration { padding: 14px; }
+  .mcp-command-row { flex-wrap: wrap; }
+  .mcp-install-command { flex-basis: 100%; }
+  .mcp-copy-button { width: 100%; }
   .toolbar { gap: 7px; }
   .select-wrap { flex: 1 1 100%; }
   .language-wrap { flex: 1 1 42%; }
