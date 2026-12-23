@@ -730,12 +730,52 @@ function setupNetworkAndUpdates(): void {
   window.setTimeout(() => { void refreshOfflineStatus(); }, 1200);
 }
 
+function setupZoomAwarePointerScroll(
+  element: HTMLElement,
+  isEnabled: () => boolean
+): void {
+  let activePointerId: number | null = null;
+  let lastX = 0;
+  let lastY = 0;
+
+  element.addEventListener("pointerdown", event => {
+    if (event.pointerType !== "touch" || !isEnabled()) return;
+
+    activePointerId = event.pointerId;
+    lastX = event.clientX;
+    lastY = event.clientY;
+
+    try {
+      element.setPointerCapture(event.pointerId);
+    } catch {
+      activePointerId = null;
+    }
+  });
+
+  element.addEventListener("pointermove", event => {
+    if (activePointerId !== event.pointerId) return;
+
+    const deltaX = lastX - event.clientX;
+    const deltaY = lastY - event.clientY;
+    lastX = event.clientX;
+    lastY = event.clientY;
+
+    element.scrollLeft += deltaX;
+    element.scrollTop += deltaY;
+  });
+
+  const stopDragging = (event: PointerEvent): void => {
+    if (activePointerId === event.pointerId) activePointerId = null;
+  };
+
+  element.addEventListener("pointerup", stopDragging);
+  element.addEventListener("pointercancel", stopDragging);
+  element.addEventListener("lostpointercapture", stopDragging);
+}
+
 function setupZoomedEditorTouchScrolling(): void {
   const viewport = window.visualViewport;
   if (!viewport) return;
-
-  let lastTouchX = 0;
-  let lastTouchY = 0;
 
   const syncZoomedTouchMode = (): void => {
     sourceArea.classList.toggle(
@@ -748,28 +788,13 @@ function setupZoomedEditorTouchScrolling(): void {
   sourceArea.addEventListener("blur", syncZoomedTouchMode);
   viewport.addEventListener("resize", syncZoomedTouchMode);
 
-  // On Android browsers, a focused textarea can treat a one-finger drag as
-  // caret/selection interaction instead of scrolling its own overflow. While
-  // the page is pinch-zoomed, reserve one-finger drags for editor scrolling.
-  sourceArea.addEventListener("touchstart", event => {
-    if (!sourceArea.classList.contains("is-zoomed") || event.touches.length !== 1) return;
-    lastTouchX = event.touches[0].clientX;
-    lastTouchY = event.touches[0].clientY;
-  }, { passive: true });
-
-  sourceArea.addEventListener("touchmove", event => {
-    if (!sourceArea.classList.contains("is-zoomed") || event.touches.length !== 1) return;
-
-    const touch = event.touches[0];
-    const deltaX = lastTouchX - touch.clientX;
-    const deltaY = lastTouchY - touch.clientY;
-    lastTouchX = touch.clientX;
-    lastTouchY = touch.clientY;
-
-    if (event.cancelable) event.preventDefault();
-    sourceArea.scrollLeft += deltaX;
-    sourceArea.scrollTop += deltaY;
-  }, { passive: false });
+  // Native textarea dragging can become caret manipulation on mobile. When
+  // zoomed, use Pointer Events for one-finger scrolling while leaving
+  // multi-touch pinch zoom to the browser.
+  setupZoomAwarePointerScroll(
+    sourceArea,
+    () => sourceArea.classList.contains("is-zoomed")
+  );
 
   syncZoomedTouchMode();
 }
@@ -780,6 +805,17 @@ function setupFullscreenSourceViewer(): void {
   const openButton = $("editor-fullscreen-button") as HTMLButtonElement;
   const closeButton = $("source-fullscreen-close") as HTMLButtonElement;
   const editButton = $("source-fullscreen-edit") as HTMLButtonElement;
+  const viewport = window.visualViewport;
+
+  const syncZoomedViewerMode = (): void => {
+    content.classList.toggle("is-zoomed", Boolean(viewport && viewport.scale > 1.01));
+  };
+
+  viewport?.addEventListener("resize", syncZoomedViewerMode);
+  setupZoomAwarePointerScroll(
+    content,
+    () => content.classList.contains("is-zoomed")
+  );
 
   const refreshViewer = (): void => {
     const source = sourceArea.value;
@@ -795,6 +831,7 @@ function setupFullscreenSourceViewer(): void {
     content.scrollTop = 0;
     content.scrollLeft = 0;
     if (!dialog.open) dialog.showModal();
+    syncZoomedViewerMode();
     content.focus({ preventScroll: true });
   });
 

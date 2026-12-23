@@ -464,6 +464,7 @@ test("mobile code editor supports native vertical and horizontal touch scrolling
     "test fixture must overflow horizontally");
 
   const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
   const touch = async (startX, startY, endX, endY) => {
     await cdp.send("Input.dispatchTouchEvent", {
       type: "touchStart",
@@ -582,6 +583,7 @@ test("document scrolling remains available during and after pinch zoom", async (
   const page = await context.newPage();
   await page.goto(appUrl, { waitUntil: "networkidle" });
   const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
 
   const layout = await page.evaluate(() => {
     const shell = document.querySelector(".app-shell");
@@ -738,7 +740,33 @@ test("focused code editor scrolls vertically and horizontally after pinch zoom",
   });
 
   const cdp = await context.newCDPSession(page);
-  await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 2 });
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
+  const pinchCenter = await editor.evaluate(node => {
+    const rect = node.getBoundingClientRect();
+    return {
+      x: Math.round(rect.left + rect.width / 2),
+      y: Math.round(rect.top + rect.height / 2)
+    };
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [
+      { x: pinchCenter.x - 40, y: pinchCenter.y, id: 1 },
+      { x: pinchCenter.x + 40, y: pinchCenter.y, id: 2 }
+    ]
+  });
+  for (let step = 1; step <= 8; step++) {
+    const spread = 40 + step * 5;
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [
+        { x: pinchCenter.x - spread, y: pinchCenter.y, id: 1 },
+        { x: pinchCenter.x + spread, y: pinchCenter.y, id: 2 }
+      ]
+    });
+    await delay(20);
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await page.waitForFunction(
     () => visualViewport.scale > 1.2
       && document.querySelector("#source").classList.contains("is-zoomed"),
@@ -746,13 +774,12 @@ test("focused code editor scrolls vertically and horizontally after pinch zoom",
     { timeout: 10000 }
   );
 
-  const touchPoint = await editor.evaluate(node => {
-    const rect = node.getBoundingClientRect();
-    return {
-      x: Math.round(rect.left + rect.width / 2),
-      y: Math.round(rect.top + rect.height / 2)
-    };
-  });
+  // CDP touch coordinates are visual-viewport-local after pinch zoom.
+  // The pinch is centered on the textarea, so the viewport center remains over it.
+  const touchPoint = await page.evaluate(() => ({
+    x: Math.round(visualViewport.width / 2),
+    y: Math.round(visualViewport.height / 2)
+  }));
 
   const touch = async (startX, startY, endX, endY) => {
     await cdp.send("Input.dispatchTouchEvent", {
@@ -878,20 +905,43 @@ test("fullscreen source viewer scrolls a 3000-line repository on touch", async (
     "long source lines must remain horizontally scrollable");
 
   const cdp = await context.newCDPSession(page);
-  await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 2 });
-  await page.waitForFunction(() => visualViewport.scale > 1.2, null, { timeout: 5000 });
-  const point = await viewer.evaluate(node => {
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
+  const pinchCenter = await viewer.evaluate(node => {
     const rect = node.getBoundingClientRect();
-    const viewport = window.visualViewport;
-    const left = Math.max(rect.left, 0);
-    const top = Math.max(rect.top, 0);
-    const right = Math.min(rect.right, viewport.width);
-    const bottom = Math.min(rect.bottom, viewport.height);
     return {
-      x: Math.round((left + right) / 2),
-      y: Math.round((top + bottom) / 2)
+      x: Math.round(rect.left + rect.width / 2),
+      y: Math.round(Math.max(rect.top + 100, Math.min(rect.bottom - 100, window.innerHeight / 2)))
     };
   });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [
+      { x: pinchCenter.x - 40, y: pinchCenter.y, id: 1 },
+      { x: pinchCenter.x + 40, y: pinchCenter.y, id: 2 }
+    ]
+  });
+  for (let step = 1; step <= 8; step++) {
+    const spread = 40 + step * 5;
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [
+        { x: pinchCenter.x - spread, y: pinchCenter.y, id: 1 },
+        { x: pinchCenter.x + spread, y: pinchCenter.y, id: 2 }
+      ]
+    });
+    await delay(20);
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await page.waitForFunction(
+    () => visualViewport.scale > 1.2
+      && document.querySelector("#source-fullscreen-content").classList.contains("is-zoomed"),
+    null,
+    { timeout: 10000 }
+  );
+  const point = await page.evaluate(() => ({
+    x: Math.round(visualViewport.width / 2),
+    y: Math.round(visualViewport.height / 2)
+  }));
   const touch = async (startX, startY, endX, endY) => {
     await cdp.send("Input.dispatchTouchEvent", {
       type: "touchStart", touchPoints: [{ x: startX, y: startY, id: 1 }]
@@ -935,6 +985,100 @@ test("fullscreen source viewer scrolls a 3000-line repository on touch", async (
     "Back to editor must close the fullscreen reader");
   assert.equal(await editor.evaluate(node => document.activeElement === node), true,
     "Back to editor must return focus to the editable source field");
+  await context.close();
+});
+
+
+test("fullscreen source viewer remains scrollable when opened after page pinch zoom", async () => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true
+  });
+  const page = await context.newPage();
+  await page.goto(appUrl, { waitUntil: "networkidle" });
+
+  const editor = page.locator("#source");
+  await editor.evaluate(node => {
+    node.value = Array.from({ length: 3000 }, (_, row) =>
+      `const already_zoomed_line_${row + 1} = "${"x".repeat(160)}";`
+    ).join("\n");
+    node.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
+  const center = await editor.evaluate(node => {
+    const rect = node.getBoundingClientRect();
+    const left = Math.max(rect.left, 0);
+    const top = Math.max(rect.top, 0);
+    const right = Math.min(rect.right, window.innerWidth);
+    const bottom = Math.min(rect.bottom, window.innerHeight);
+    return {
+      x: Math.round((left + right) / 2),
+      y: Math.round((top + bottom) / 2)
+    };
+  });
+
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [
+      { x: center.x - 40, y: center.y, id: 1 },
+      { x: center.x + 40, y: center.y, id: 2 }
+    ]
+  });
+  for (let step = 1; step <= 8; step++) {
+    const spread = 40 + step * 5;
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [
+        { x: center.x - spread, y: center.y, id: 1 },
+        { x: center.x + spread, y: center.y, id: 2 }
+      ]
+    });
+    await delay(20);
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await page.waitForFunction(() => visualViewport.scale > 1.2, null, { timeout: 10000 });
+
+  // Open the reader after the page is already zoomed, matching the alternate
+  // real-device sequence rather than only zooming after the dialog is open.
+  await page.evaluate(() => document.querySelector("#editor-fullscreen-button").click());
+  const dialog = page.locator("#source-fullscreen-dialog");
+  const viewer = page.locator("#source-fullscreen-content");
+  await dialog.waitFor({ state: "visible" });
+  await page.waitForFunction(
+    () => document.querySelector("#source-fullscreen-content").classList.contains("is-zoomed"),
+    null,
+    { timeout: 5000 }
+  );
+
+  const point = await page.evaluate(() => ({
+    x: Math.round(visualViewport.width / 2),
+    y: Math.round(visualViewport.height / 2)
+  }));
+
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: point.x, y: point.y + 55, id: 1 }]
+  });
+  for (let step = 1; step <= 8; step++) {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: point.x, y: point.y + 55 - step * 110 / 8, id: 1 }]
+    });
+    await delay(20);
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+
+  await page.waitForFunction(
+    () => document.querySelector("#source-fullscreen-content").scrollTop > 30,
+    null,
+    { timeout: 5000 }
+  );
+  assert.ok(await viewer.evaluate(node => node.scrollTop > 30),
+    "one-finger dragging must scroll the viewer opened after pinch zoom");
+
   await context.close();
 });
 
