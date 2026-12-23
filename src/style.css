@@ -44,7 +44,10 @@ button:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visi
   width: min(1420px, 100%);
   min-height: 100vh;
   margin: 0 auto;
-  padding: 0 clamp(16px, 3.2vw, 46px);
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-right: max(clamp(16px, 3.2vw, 46px), env(safe-area-inset-right, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: max(clamp(16px, 3.2vw, 46px), env(safe-area-inset-left, 0px));
   display: flex;
   flex-direction: column;
 }
@@ -740,7 +743,10 @@ h1 span { color: var(--mint); }
   .results-panel { min-height: 410px; }
 }
 @media (max-width: 620px) {
-  .app-shell { padding-inline: 13px; }
+  .app-shell {
+    padding-left: max(13px, env(safe-area-inset-left, 0px));
+    padding-right: max(13px, env(safe-area-inset-right, 0px));
+  }
   .topbar { min-height: 66px; align-items: flex-start; padding-top: 13px; }
   .brand { margin-top: 2px; font-size: .76rem; }
   .brand img { width: 30px; height: 30px; }
@@ -757,7 +763,8 @@ h1 span { color: var(--mint); }
   .select-wrap { flex: 1 1 100%; }
   .language-wrap { flex: 1 1 42%; }
   .button-file { flex: 1 1 42%; justify-content: center; }
-  #source { height: 310px; padding: 12px; font-size: 12px; }
+  #source { height: 310px; padding: 12px; font-size: 16px; }
+  .select-wrap select { font-size: 16px; }
   .editor-footer { font-size: .61rem; }
   .editor-footer span:last-child { display: none; }
   .tabs { gap: 0; justify-content: space-between; }
