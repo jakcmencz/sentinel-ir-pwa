@@ -427,7 +427,7 @@ test("mobile code editor supports native vertical and horizontal touch scrolling
   await editor.evaluate(node => {
     node.value = Array.from({ length: 90 }, (_, row) =>
       `const row_${row} = "${"x".repeat(180)}";`
-    ).join("\\n");
+    ).join("\n");
     node.dispatchEvent(new Event("input", { bubbles: true }));
     node.scrollTop = 0;
     node.scrollLeft = 0;
