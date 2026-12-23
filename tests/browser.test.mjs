@@ -1193,3 +1193,129 @@ test("WASM startup failure releases the pending analysis UI", async () => {
   assert.match(state.error, /Simulated WASM startup failure/);
   await context.close();
 });
+
+
+
+test("completed analyses reuse the initialized parser worker", async () => {
+  const context = await browser.newContext();
+  await context.addInitScript(() => {
+    window.workerStats = { created: 0, terminated: 0, messages: 0 };
+
+    class ReusableWorker {
+      onmessage = null;
+      onerror = null;
+
+      constructor() {
+        window.workerStats.created++;
+        queueMicrotask(() => {
+          this.onmessage?.({ data: { type: "worker-started", version: "0.5.30" } });
+          this.onmessage?.({ data: { type: "engine-ready" } });
+        });
+      }
+
+      postMessage(message) {
+        if (message?.type !== "analyze") return;
+        window.workerStats.messages++;
+        queueMicrotask(() => this.onmessage?.({
+          data: {
+            type: "analysis-result",
+            id: message.id,
+            full: { facts: { riskSignals: [] } },
+            compact: { analysisStatus: "complete", world: { risk: "low" }, facts: {} }
+          }
+        }));
+      }
+
+      terminate() {
+        window.workerStats.terminated++;
+      }
+    }
+
+    Object.defineProperty(window, "Worker", {
+      configurable: true,
+      value: ReusableWorker
+    });
+  });
+
+  const page = await context.newPage();
+  await page.goto(appUrl, { waitUntil: "networkidle" });
+  await page.waitForFunction(
+    () => document.querySelector("#result-panel")?.dataset.state === "done"
+      && window.workerStats?.messages === 1,
+    null,
+    { timeout: 10000 }
+  );
+
+  await page.locator("#analyze-button").click();
+  await page.waitForFunction(
+    () => document.querySelector("#result-panel")?.dataset.state === "done"
+      && window.workerStats?.messages === 2,
+    null,
+    { timeout: 10000 }
+  );
+
+  const stats = await page.evaluate(() => window.workerStats);
+  assert.deepEqual(stats, { created: 1, terminated: 0, messages: 2 },
+    "sequential completed analyses should reuse one initialized parser worker");
+
+  await context.close();
+});
+
+
+
+test("replacing source cancels an in-flight worker before starting a fresh one", async () => {
+  const context = await browser.newContext();
+  await context.addInitScript(() => {
+    window.workerStats = { created: 0, terminated: 0, messages: 0 };
+
+    class PendingWorker {
+      onmessage = null;
+      onerror = null;
+
+      constructor() {
+        window.workerStats.created++;
+        queueMicrotask(() => {
+          this.onmessage?.({ data: { type: "worker-started", version: "0.5.30" } });
+          this.onmessage?.({ data: { type: "engine-ready" } });
+        });
+      }
+
+      postMessage(message) {
+        if (message?.type === "analyze") window.workerStats.messages++;
+      }
+
+      terminate() {
+        window.workerStats.terminated++;
+      }
+    }
+
+    Object.defineProperty(window, "Worker", {
+      configurable: true,
+      value: PendingWorker
+    });
+  });
+
+  const page = await context.newPage();
+  await page.goto(appUrl, { waitUntil: "networkidle" });
+  await page.waitForFunction(
+    () => document.querySelector("#result-panel")?.dataset.state === "running"
+      && window.workerStats?.messages === 1,
+    null,
+    { timeout: 10000 }
+  );
+
+  await page.locator("#source").fill("const replacement = true;");
+  await page.locator("#analyze-button").click();
+  await page.waitForFunction(
+    () => document.querySelector("#result-panel")?.dataset.state === "running"
+      && window.workerStats?.messages === 2,
+    null,
+    { timeout: 10000 }
+  );
+
+  const stats = await page.evaluate(() => window.workerStats);
+  assert.deepEqual(stats, { created: 2, terminated: 1, messages: 2 },
+    "a pending analysis must be cancelled and replaced, not reused");
+
+  await context.close();
+});
