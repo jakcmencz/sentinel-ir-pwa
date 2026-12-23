@@ -878,20 +878,47 @@ test("fullscreen source viewer scrolls a 3000-line repository on touch", async (
     "long source lines must remain horizontally scrollable");
 
   const cdp = await context.newCDPSession(page);
-  await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 2 });
-  await page.waitForFunction(() => visualViewport.scale > 1.2, null, { timeout: 5000 });
-  const point = await viewer.evaluate(node => {
+  const pinchCenter = await viewer.evaluate(node => {
     const rect = node.getBoundingClientRect();
-    const viewport = window.visualViewport;
-    const left = Math.max(rect.left, 0);
-    const top = Math.max(rect.top, 0);
-    const right = Math.min(rect.right, viewport.width);
-    const bottom = Math.min(rect.bottom, viewport.height);
     return {
-      x: Math.round((left + right) / 2),
-      y: Math.round((top + bottom) / 2)
+      x: Math.round(rect.left + rect.width / 2),
+      y: Math.round(Math.max(rect.top + 100, Math.min(rect.bottom - 100, window.innerHeight / 2)))
     };
   });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [
+      { x: pinchCenter.x - 40, y: pinchCenter.y, id: 1 },
+      { x: pinchCenter.x + 40, y: pinchCenter.y, id: 2 }
+    ]
+  });
+  for (let step = 1; step <= 8; step++) {
+    const spread = 40 + step * 5;
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [
+        { x: pinchCenter.x - spread, y: pinchCenter.y, id: 1 },
+        { x: pinchCenter.x + spread, y: pinchCenter.y, id: 2 }
+      ]
+    });
+    await delay(20);
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await page.waitForFunction(
+    () => visualViewport.scale > 1.2
+      && document.querySelector("#source-fullscreen-content").classList.contains("is-zoomed"),
+    null,
+    { timeout: 10000 }
+  );
+  const point = await page.evaluate(() => ({
+    x: Math.round(visualViewport.width / 2),
+    y: Math.round(visualViewport.height / 2)
+  }));
+  assert.equal(
+    await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.id, point),
+    "source-fullscreen-content",
+    "the one-finger test gesture must begin over the fullscreen source surface"
+  );
   const touch = async (startX, startY, endX, endY) => {
     await cdp.send("Input.dispatchTouchEvent", {
       type: "touchStart", touchPoints: [{ x: startX, y: startY, id: 1 }]
