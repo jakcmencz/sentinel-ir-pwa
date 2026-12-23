@@ -524,7 +524,7 @@ function setupInstallExperience(): void {
   const footnote = $("install-footnote");
   const isAppleTouch = /iPhone|iPad|iPod/i.test(navigator.userAgent)
     || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  const isFirefoxDesktop = /Firefox\//i.test(navigator.userAgent) && !isAppleTouch;
+  const isFirefoxDesktop = /Firefox\//i.test(navigator.userAgent) && !/Android|Mobile/i.test(navigator.userAgent) && !isAppleTouch;
   const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches
     || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
