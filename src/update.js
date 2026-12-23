@@ -1,7 +1,4 @@
-export async function attemptServiceWorkerUpdate(
-  update: () => Promise<void>,
-  onFailure: (error: unknown) => void
-): Promise<boolean> {
+export async function attemptServiceWorkerUpdate(update, onFailure) {
   try {
     await update();
     return true;
