@@ -286,14 +286,14 @@ h1 span { color: var(--mint); }
   overflow: auto;
   overscroll-behavior: auto;
   -webkit-overflow-scrolling: touch;
-  touch-action: manipulation;
+  touch-action: pan-x pan-y pinch-zoom;
   color: #d3e2e8;
   background: transparent;
   caret-color: var(--mint);
 }
 #source.is-zoomed {
-  /* The editor handles one-finger drags; the browser still handles pinch zoom. */
-  touch-action: pinch-zoom;
+  /* Keep native one-finger panning available after page pinch zoom. */
+  touch-action: pan-x pan-y pinch-zoom;
 }
 #source {
   font: 13px/1.65 "SFMono-Regular", Consolas, "Liberation Mono", monospace;
@@ -385,8 +385,8 @@ h1 span { color: var(--mint); }
   outline: none;
 }
 #source-fullscreen-content.is-zoomed {
-  /* Avoid handing a one-finger drag to the page's visual viewport. */
-  touch-action: pinch-zoom;
+  /* Keep native one-finger panning available after page pinch zoom. */
+  touch-action: pan-x pan-y pinch-zoom;
 }
 .source-fullscreen-hint {
   flex: 0 0 auto;

@@ -743,49 +743,6 @@ function setupNetworkAndUpdates(): void {
   window.setTimeout(() => { void refreshOfflineStatus(); }, 1200);
 }
 
-function setupZoomAwarePointerScroll(
-  element: HTMLElement,
-  isEnabled: () => boolean
-): void {
-  let activePointerId: number | null = null;
-  let lastX = 0;
-  let lastY = 0;
-
-  element.addEventListener("pointerdown", event => {
-    if (event.pointerType !== "touch" || !isEnabled()) return;
-
-    activePointerId = event.pointerId;
-    lastX = event.clientX;
-    lastY = event.clientY;
-
-    try {
-      element.setPointerCapture(event.pointerId);
-    } catch {
-      activePointerId = null;
-    }
-  });
-
-  element.addEventListener("pointermove", event => {
-    if (activePointerId !== event.pointerId) return;
-
-    const deltaX = lastX - event.clientX;
-    const deltaY = lastY - event.clientY;
-    lastX = event.clientX;
-    lastY = event.clientY;
-
-    element.scrollLeft += deltaX;
-    element.scrollTop += deltaY;
-  });
-
-  const stopDragging = (event: PointerEvent): void => {
-    if (activePointerId === event.pointerId) activePointerId = null;
-  };
-
-  element.addEventListener("pointerup", stopDragging);
-  element.addEventListener("pointercancel", stopDragging);
-  element.addEventListener("lostpointercapture", stopDragging);
-}
-
 function setupZoomedEditorTouchScrolling(): void {
   const viewport = window.visualViewport;
   if (!viewport) return;
@@ -801,14 +758,8 @@ function setupZoomedEditorTouchScrolling(): void {
   sourceArea.addEventListener("blur", syncZoomedTouchMode);
   viewport.addEventListener("resize", syncZoomedTouchMode);
 
-  // Native textarea dragging can become caret manipulation on mobile. When
-  // zoomed, use Pointer Events for one-finger scrolling while leaving
-  // multi-touch pinch zoom to the browser.
-  setupZoomAwarePointerScroll(
-    sourceArea,
-    () => sourceArea.classList.contains("is-zoomed")
-  );
-
+  // Let the browser own native scrolling and pinch gestures. Intercepting
+  // pointer drags on a textarea can compete with its native caret/touch model.
   syncZoomedTouchMode();
 }
 
@@ -825,11 +776,6 @@ function setupFullscreenSourceViewer(): void {
   };
 
   viewport?.addEventListener("resize", syncZoomedViewerMode);
-  setupZoomAwarePointerScroll(
-    content,
-    () => content.classList.contains("is-zoomed")
-  );
-
   const refreshViewer = (): void => {
     const source = sourceArea.value;
     content.textContent = source || "// No source code loaded.";
