@@ -465,16 +465,18 @@ test("document scrolling remains available during and after pinch zoom", async (
   const scale = await page.evaluate(() => visualViewport.scale);
   assert.ok(scale > 1.2, "the browser must enter a zoomed visual viewport");
 
+  const touchX = Math.round(await page.evaluate(() => window.innerWidth / 2));
+
   const swipe = async (startY, endY) => {
     await cdp.send("Input.dispatchTouchEvent", {
       type: "touchStart",
-      touchPoints: [{ x: 385, y: startY, id: 1 }]
+      touchPoints: [{ x: touchX, y: startY, id: 1 }]
     });
     for (let step = 1; step <= 5; step++) {
       const y = startY + ((endY - startY) * step) / 5;
       await cdp.send("Input.dispatchTouchEvent", {
         type: "touchMove",
-        touchPoints: [{ x: 385, y, id: 1 }]
+        touchPoints: [{ x: touchX, y, id: 1 }]
       });
       await delay(20);
     }
@@ -547,5 +549,53 @@ test("document scrolling remains available during and after pinch zoom", async (
     null,
     { timeout: 5000 }
   );
+  await context.close();
+});
+
+
+test("mobile header remains stable while offline cache status changes", async () => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true
+  });
+  const page = await context.newPage();
+  await page.goto(appUrl, { waitUntil: "networkidle" });
+
+  for (const width of [360, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    const readHeaderMetrics = () => page.evaluate(() => {
+      const topbar = document.querySelector(".topbar");
+      const actions = document.querySelector(".topbar-actions");
+      return {
+        topbarHeight: Math.round(topbar.getBoundingClientRect().height),
+        actionsHeight: Math.round(actions.getBoundingClientRect().height),
+        cacheChipDisplay: getComputedStyle(document.querySelector(".cache-chip")).display
+      };
+    });
+
+    const before = await readHeaderMetrics();
+    assert.equal(before.cacheChipDisplay, "none",
+      "the offline cache chip should stay hidden on narrow mobile screens");
+
+    await page.evaluate(() => {
+      const status = document.querySelector("#offline-status");
+      status.dataset.cache = "ready";
+      status.querySelector("span:last-child").textContent = "Offline ready";
+    });
+    const after = await readHeaderMetrics();
+
+    assert.equal(after.topbarHeight, before.topbarHeight,
+      "the top bar must not grow when the asynchronous cache status changes");
+    assert.equal(after.actionsHeight, before.actionsHeight,
+      "the action row must not wrap differently when the cache status changes");
+
+    await page.evaluate(() => {
+      const status = document.querySelector("#offline-status");
+      status.dataset.cache = "checking";
+      status.querySelector("span:last-child").textContent = "Preparing offline cache";
+    });
+  }
+
   await context.close();
 });
