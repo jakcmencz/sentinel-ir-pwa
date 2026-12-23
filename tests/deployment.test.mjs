@@ -48,8 +48,10 @@ testCase("README puts the live app and first-run instructions at the top", async
 });
 
 testCase("pull request checks are isolated from Pages deployment concurrency", () => {
-  assert.match(workflow,
-    /group: \\$\\{\\{ github\\.event_name == 'pull_request' && format\\('pr-\\{0\\}', github\\.event\\.pull_request\\.number\\) \\|\\| 'pages' \\}\\}/);
-  assert.match(workflow,
-    /cancel-in-progress: \\$\\{\\{ github\\.event_name == 'pull_request' \\}\\}/);
+  assert.ok(workflow.includes(
+    "group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'pages' }}"
+  ));
+  assert.ok(workflow.includes(
+    "cancel-in-progress: ${{ github.event_name == 'pull_request' }}"
+  ));
 });
