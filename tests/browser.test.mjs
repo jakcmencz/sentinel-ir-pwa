@@ -281,7 +281,7 @@ test("all five language grammars work offline and requests stay on this origin",
       "offline readiness must remain visible at " + width + "px");
   }
   assert.equal(await page.locator("#offline-status").isVisible(), true,
-    "the offline-ready indicator should remain visible on mobile");
+    "offline readiness should remain visible at desktop width too");
 
   const tabList = page.getByRole("tablist", { name: "Analysis output" });
   assert.equal(await tabList.count(), 1);
