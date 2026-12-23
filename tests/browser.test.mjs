@@ -1054,6 +1054,44 @@ test("fullscreen source viewer scrolls a 3000-line repository on touch", async (
 });
 
 
+test("fullscreen source viewer allows copying selected source text", async () => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true
+  });
+  const page = await context.newPage();
+  await page.goto(appUrl, { waitUntil: "networkidle" });
+  await page.locator("#source").fill("const copyMe = 'selectable source';");
+  await page.locator("#editor-fullscreen-button").click();
+
+  const viewer = page.locator("#source-fullscreen-content");
+  const selectionStyle = await viewer.evaluate(node => ({
+    userSelect: getComputedStyle(node).userSelect,
+    webkitUserSelect: getComputedStyle(node).webkitUserSelect
+  }));
+  assert.notEqual(selectionStyle.userSelect, "none",
+    "fullscreen source must remain selectable for ordinary copy/paste");
+  assert.notEqual(selectionStyle.webkitUserSelect, "none",
+    "WebKit must not disable source text selection");
+
+  const selectedText = await viewer.evaluate(node => {
+    const text = node.firstChild;
+    const selection = window.getSelection();
+    if (!text || !selection) return "";
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(text, Math.min(20, text.textContent.length));
+    selection.removeAllRanges();
+    selection.addRange(range);
+    return selection.toString();
+  });
+  assert.equal(selectedText, "const copyMe = 'se",
+    "a visitor must be able to select a source fragment in the fullscreen reader");
+  await context.close();
+});
+
+
 test("fullscreen source viewer remains scrollable when opened after page pinch zoom", async () => {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -1516,5 +1554,67 @@ test("mobile editor controls avoid sub-16px text and reserve safe areas", async 
       "safe-area padding must not introduce horizontal overflow at " + width + "px");
   }
 
+  await context.close();
+});
+
+
+test("warns before leaving when a visitor has unsaved source changes", async () => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(appUrl, { waitUntil: "networkidle" });
+
+  const dispatchBeforeUnload = () => window.dispatchEvent(
+    new Event("beforeunload", { cancelable: true })
+  );
+
+  assert.equal(await page.evaluate(dispatchBeforeUnload), false,
+    "the built-in example should not trigger an unsaved-changes warning");
+
+  await page.locator("#source").fill("const unsaved = true;");
+  assert.equal(await page.evaluate(dispatchBeforeUnload), true,
+    "user-edited source must prevent silent navigation");
+
+  await page.locator("#source").fill("");
+  assert.equal(await page.evaluate(dispatchBeforeUnload), false,
+    "an empty editor has no source content to protect");
+
+  await context.close();
+});
+
+
+test("offline status rechecks cache completeness when the connection drops", async () => {
+  const context = await browser.newContext({ serviceWorkers: "allow" });
+  const page = await context.newPage();
+  await page.goto(appUrl, { waitUntil: "networkidle" });
+  await page.waitForFunction(
+    () => document.querySelector("#offline-status")?.dataset.cache === "ready"
+      && Boolean(navigator.serviceWorker?.controller),
+    null,
+    { timeout: 60000 }
+  );
+
+  const removed = await page.evaluate(async () => {
+    const targetPath = "/sentinel-ir-pwa/wasm/tree-sitter-rust.wasm";
+    let count = 0;
+    for (const cacheName of await caches.keys()) {
+      const cache = await caches.open(cacheName);
+      for (const request of await cache.keys()) {
+        if (new URL(request.url).pathname === targetPath) {
+          if (await cache.delete(request)) count++;
+        }
+      }
+    }
+    return count;
+  });
+  assert.ok(removed > 0, "the test must remove a cached parser asset");
+
+  await context.setOffline(true);
+  await page.waitForFunction(
+    () => document.querySelector("#offline-status")?.textContent?.includes("Offline cache incomplete"),
+    null,
+    { timeout: 10000 }
+  );
+  assert.equal(await page.locator("#offline-status").getAttribute("data-cache"), "checking",
+    "the cache indicator must not claim offline readiness when a required parser is missing");
   await context.close();
 });
