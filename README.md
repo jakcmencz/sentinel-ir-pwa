@@ -1,5 +1,18 @@
 # Sentinel-IR PWA
 
+[🚀 **Launch the live app**](https://jakcmencz.github.io/sentinel-ir-pwa/) · [Install on a device](#install-on-your-device) · [Browse the source code](https://github.com/jakcmencz/sentinel-ir-pwa)
+
+**No installation, account, or API key is required.** Open the app directly in your browser.
+
+## Start here
+
+1. **[Open Sentinel-IR PWA](https://jakcmencz.github.io/sentinel-ir-pwa/).** The first visit needs an internet connection.
+2. **Wait for the `Offline ready` status.** This confirms that the app shell and parser files are cached for offline use.
+3. **Start with the example already loaded**, or paste code, choose **Open file**, or drag a supported source file into the editor.
+4. **Select `Analyze locally`.** Review the signals, facts and compact IR. No source code is uploaded or executed by the app.
+
+**Important:** your source is not saved automatically. Copy or save your work somewhere safe before closing or reloading the page. Offline support does not mean automatic document storage.
+
 **Application version: 0.2.0 (development).**
 
 An installable, offline-first browser app for [sentinel-ir](https://www.npmjs.com/package/sentinel-ir). It analyzes JavaScript, TypeScript, TSX, Python and Rust in a Web Worker using WebAssembly.
@@ -62,9 +75,7 @@ For the first deployment, open [repository Pages settings](https://github.com/ja
 
 The deploy job checks the Pages API before attempting deployment. If Pages is disabled, or the publishing source is not set to GitHub Actions, the job stops with an explicit error and the exact setting to change. After enabling Pages, open **Actions → Build, test and deploy Sentinel-IR PWA → Run workflow** and run it against `main`, or rerun the failed deployment job from the latest main-branch run.
 
-The deployed site URL is attached to the `github-pages` environment after a successful deployment:
-
-https://jakcmencz.github.io/sentinel-ir-pwa/
+The deployed site is available here: [Launch Sentinel-IR PWA](https://jakcmencz.github.io/sentinel-ir-pwa/). The same URL is attached to the `github-pages` environment after a successful deployment.
 
 ## Limits
 
