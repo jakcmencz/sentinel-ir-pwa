@@ -11,6 +11,7 @@ test("production build contains the PWA shell, worker and all parser assets", as
   const serviceWorker = await readFile(path.join(dist, "sw.js"), "utf8");
 
   assert.match(html, /apple-touch-icon\.png/);
+  assert.match(html, /rel="manifest"/, "the install manifest must be linked from the page");
   assert.equal(manifest.name, "Sentinel-IR");
   assert.equal(manifest.display, "standalone");
   assert.ok(manifest.icons.some(icon => icon.sizes === "192x192"));
@@ -33,4 +34,6 @@ test("production build contains the PWA shell, worker and all parser assets", as
   const licenses = await readdir(path.join(dist, "licenses"));
   assert.ok(licenses.includes("sentinel-ir-LICENSE.txt"));
   assert.ok(licenses.includes("web-tree-sitter-LICENSE.txt"));
+  assert.ok(licenses.includes("tree-sitter-javascript-LICENSE.txt"));
+  assert.ok(licenses.includes("workbox-LICENSE.txt"));
 });
