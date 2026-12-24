@@ -2000,6 +2000,12 @@ test("offline status rechecks cache completeness when the connection drops", asy
   });
   assert.ok(removed > 0, "the test must remove a cached parser asset");
 
+  // A URL match from another cache is not proof that the active worker can
+  // serve the required revision of that parser.
+  await page.evaluate(async () => {
+    const stale = await caches.open("sentinel-stale-cache-test");
+    await stale.put("./wasm/tree-sitter-rust.wasm", new Response("wrong revision"));
+  });
   await context.setOffline(true);
   await page.waitForFunction(
     () => document.querySelector("#offline-status")?.textContent?.includes("Offline cache incomplete"),
@@ -2008,6 +2014,22 @@ test("offline status rechecks cache completeness when the connection drops", asy
   );
   assert.equal(await page.locator("#offline-status").getAttribute("data-cache"), "checking",
     "the cache indicator must not claim offline readiness when a required parser is missing");
+  await page.selectOption("#example-select", "rust-command");
+  await page.waitForSelector('#result-panel[data-state="error"]');
+
+  await context.setOffline(false);
+  await page.waitForSelector('#offline-status[data-cache="ready"]', { timeout: 30000 });
+  await page.locator("#analyze-button").click();
+  await page.waitForSelector('#result-panel[data-state="done"]');
+  assert.equal(JSON.parse(await page.locator("#ir-output").textContent()).analysisStatus, "complete");
+
+  // Force a new worker instance, not a parser already held in memory.
+  await context.setOffline(true);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForSelector('#offline-status[data-cache="ready"]');
+  await page.selectOption("#example-select", "rust-command");
+  await page.waitForSelector('#result-panel[data-state="done"]');
+  assert.equal(JSON.parse(await page.locator("#ir-output").textContent()).analysisStatus, "complete");
   await context.close();
 });
 

@@ -97,6 +97,19 @@ test("cross-browser smoke test", { skip: !browserSelected }, async () => {
     { timeout: 60000 }
   );
 
+  // Verify a cold parser request after an offline reload on Firefox/WebKit,
+  // not just the Chromium CI path. Clear only the synthetic edit first.
+  await page.waitForSelector('#offline-status[data-cache="ready"]', {timeout: 60000});
+  await page.locator("#source").fill("");
+  await context.setOffline(true);
+  await page.reload({waitUntil:"networkidle"});
+  await page.waitForSelector('#offline-status[data-cache="ready"]', {timeout: 30000});
+  await page.waitForSelector('#result-panel[data-state="done"]');
+  await page.selectOption("#example-select", "rust-command");
+  await page.waitForSelector('#result-panel[data-state="done"]');
+  assert.equal(JSON.parse(await page.locator("#ir-output").textContent()).analysisStatus, "complete");
+  await context.setOffline(false);
+
   const layout = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
     clientWidth: document.documentElement.clientWidth,

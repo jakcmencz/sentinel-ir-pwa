@@ -826,43 +826,68 @@ function setupInstallExperience(): void {
   window.matchMedia("(display-mode: standalone)").addEventListener("change", refreshVisibility);
 }
 
+type OfflineStatusReply = { build: string; total: number; missing: number };
+let offlineCheckRevision = 0;
+let offlineRegistrationFailed = false;
+
+function checkActiveWorkerCache(controller: ServiceWorker, repair: boolean): Promise<OfflineStatusReply> {
+  return new Promise((resolve, reject) => {
+    const channel = new MessageChannel();
+    const timeout = window.setTimeout(() => {
+      channel.port1.close();
+      reject(new Error("Offline cache check timed out"));
+    }, 12000);
+    channel.port1.onmessage = event => {
+      window.clearTimeout(timeout);
+      channel.port1.close();
+      resolve(event.data as OfflineStatusReply);
+    };
+    controller.postMessage({ type: "SENTINEL_OFFLINE_STATUS", repair }, [channel.port2]);
+  });
+}
+
 async function refreshOfflineStatus(): Promise<void> {
+  const revision = ++offlineCheckRevision;
   const badge = $("offline-status");
+  const label = badge.lastElementChild!;
   if (!("serviceWorker" in navigator) || !("caches" in window)) {
     badge.dataset.cache = "unsupported";
-    badge.lastElementChild!.textContent = "Offline cache unavailable";
+    label.textContent = "Offline cache unavailable";
+    return;
+  }
+  const controller = navigator.serviceWorker.controller;
+  if (!controller) {
+    badge.dataset.cache = offlineRegistrationFailed ? "unsupported" : "checking";
+    label.textContent = offlineRegistrationFailed ? "Offline cache unavailable" : "Preparing offline cache";
     return;
   }
 
-  const assets = [
-    "index.html", "manifest.webmanifest", "worker.js", "tree-sitter.wasm",
-    "icon.svg", "icon-maskable.svg", "icon-192.png", "icon-512.png", "apple-touch-icon.png",
-    "licenses/index.html",
-    "wasm/tree-sitter-javascript.wasm",
-    "wasm/tree-sitter-typescript.wasm",
-    "wasm/tree-sitter-tsx.wasm",
-    "wasm/tree-sitter-python.wasm",
-    "wasm/tree-sitter-rust.wasm"
-  ];
-  const appShellAssets = [
-    document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.getAttribute("src"),
-    ...Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"][href]')).map(link => link.getAttribute("href"))
-  ].filter((value): value is string => Boolean(value));
-
   try {
-    const requiredUrls = [
-      ...assets.map(asset => new URL(BASE_URL + asset, window.location.origin)),
-      ...appShellAssets.map(asset => new URL(asset, window.location.href))
-    ];
-    const checks = await Promise.all(requiredUrls.map(url => caches.match(url, { ignoreSearch: true })));
-    const ready = Boolean(navigator.serviceWorker.controller) && checks.every(Boolean);
+    // Check the active worker's exact revision keys first; a complete cache
+    // needs no network. A connected browser can restore missing assets,
+    // with an integrity check inside the worker.
+    let result = await checkActiveWorkerCache(controller, false);
+    if (revision !== offlineCheckRevision) return;
+    const build = import.meta.env.VITE_APP_BUILD_SHA || "local";
+    if (result.build !== build || controller !== navigator.serviceWorker.controller) {
+      badge.dataset.cache = "checking";
+      label.textContent = "Reload to verify offline cache";
+      return;
+    }
+    if (result.missing > 0 && navigator.onLine) {
+      badge.dataset.cache = "checking";
+      label.textContent = "Repairing offline cache";
+      result = await checkActiveWorkerCache(controller, true);
+    }
+    if (revision !== offlineCheckRevision) return;
+    const ready = result.build === build && result.total > 0 && result.missing === 0
+      && controller === navigator.serviceWorker.controller;
     badge.dataset.cache = ready ? "ready" : "checking";
-    badge.lastElementChild!.textContent = ready
-      ? "Offline ready"
-      : navigator.onLine ? "Caching offline files" : "Offline cache incomplete";
+    label.textContent = ready ? "Offline ready" : "Offline cache incomplete";
   } catch {
+    if (revision !== offlineCheckRevision) return;
     badge.dataset.cache = "checking";
-    badge.lastElementChild!.textContent = "Preparing offline cache";
+    label.textContent = "Offline cache not verified";
   }
 }
 
@@ -871,7 +896,8 @@ function setupNetworkAndUpdates(): void {
   const refreshNetwork = () => {
     const online = navigator.onLine;
     network.dataset.state = online ? "online" : "offline";
-    network.lastElementChild!.textContent = online ? "Online" : "Offline";
+    network.lastElementChild!.textContent = online ? "Network detected" : "Offline";
+    network.title = "Browser network status; does not prove internet reachability.";
   };
 
   const refreshConnection = () => {
@@ -881,6 +907,11 @@ function setupNetworkAndUpdates(): void {
 
   window.addEventListener("online", refreshConnection);
   window.addEventListener("offline", refreshConnection);
+  // Mobile operating systems can evict cache data while the app is in
+  // the background, without a network transition.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") refreshConnection();
+  });
   refreshNetwork();
 
   window.addEventListener("load", () => { void refreshOfflineStatus(); });
@@ -923,6 +954,9 @@ function setupNetworkAndUpdates(): void {
     onNeedRefresh() { button.hidden = false; },
     onNeedReload: handleActivation,
     onRegisterError(error) {
+      offlineRegistrationFailed = true;
+      $("offline-status").dataset.cache = "unsupported";
+      $("offline-status").lastElementChild!.textContent = "Offline cache unavailable";
       showError("Service worker registration failed: " + (error instanceof Error ? error.message : String(error)));
     },
     onRegisteredSW() {
