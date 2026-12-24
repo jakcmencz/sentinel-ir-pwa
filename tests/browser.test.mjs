@@ -91,23 +91,42 @@ test("all five language grammars work offline and requests stay on this origin",
   await page.waitForFunction(() => document.querySelector("#offline-status")?.dataset.cache === "ready", null, { timeout: 60000 });
   await page.waitForFunction(() => Boolean(navigator.serviceWorker?.controller), null, { timeout: 30000 });
 
-  // Every example shown to an ordinary user must be syntactically complete.
-  // This catches broken catalog snippets even when the worker itself starts.
-  assert.equal(await page.locator("#incomplete-warning").isVisible(), false,
-    "the default example should produce a complete analysis");
-  const exampleIds = await page.locator("#example-select option").evaluateAll(options =>
+  // Check the whole catalog against the real worker, disconnected. Only the
+  // deliberately broken lesson may produce a partial parse.
+  await context.setOffline(true);
+  const expected = {
+    "js-basic": [], harmless: [],
+    "js-credential-theft": ["credential_read", "credential_exfiltration", "dns_exfiltration"],
+    "js-hidden-attack": ["dynamic_import", "dynamic_reference", "suspicious_text"],
+    "js-eval": ["dynamic_code", "destructive_fs"],
+    "js-process": ["process_spawn"],
+    "js-aliases": ["outbound_http", "disk_write"],
+    "ts-route": ["process_spawn"],
+    "tsx-component": ["outbound_http"],
+    "python-pickle": ["unsafe_deserialization", "process_spawn"],
+    pytorch: ["unsafe_deserialization"],
+    "python-ctypes": ["native_code"],
+    "rust-command": ["process_spawn"],
+    "rust-ffi": ["native_code"],
+    "rust-build": ["build_script", "disk_write"],
+    broken: []
+  };
+  const ids = await page.locator("#example-select option").evaluateAll(options =>
     options.map(option => option.value).filter(Boolean)
   );
-  assert.ok(exampleIds.length >= 5, "the example catalog should contain useful coverage");
-  for (const exampleId of exampleIds.slice(1)) {
-    await page.locator("#example-select").selectOption(exampleId);
-    await page.waitForFunction(
-      () => document.querySelector("#result-panel")?.dataset.state === "done",
-      null,
-      { timeout: 45000 }
-    );
-    assert.equal(await page.locator("#incomplete-warning").isVisible(), false,
-      exampleId + " should produce a complete analysis");
+  assert.deepEqual([...ids].sort(), Object.keys(expected).sort());
+  for (const id of ids) {
+    await page.selectOption("#example-select", id);
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    const ir = JSON.parse(await page.textContent("#ir-output"));
+    assert.equal(ir.analysisStatus, id === "broken" ? "incomplete" : "complete", id);
+    assert.equal(await page.isVisible("#incomplete-warning"), id === "broken", id);
+    assert.equal(await page.isVisible("#review-guide"), true, id);
+    const rules = (ir.facts.riskSignals || []).map(signal => signal.split(":")[0]);
+    for (const rule of expected[id]) assert.ok(rules.includes(rule), id + " must report " + rule);
+    if (!expected[id].length) assert.deepEqual(rules, [], id);
+    if (id === "pytorch") assert.deepEqual(await page.locator(".signal-line").allTextContents(), ["Line 4"]);
+    if (id === "ts-route") assert.deepEqual(ir.facts.routes, ["GET /convert"]);
   }
 
   // The curated risk examples must produce meaningful Signals and Compact IR,
@@ -134,6 +153,11 @@ test("all five language grammars work offline and requests stay on this origin",
     "the credential example should connect the read to outbound activity");
   assert.ok(credentialSignals.some(label => /dns.*exfiltration/i.test(label)),
     "the credential example should expose the DNS exfiltration signal");
+  const dns = page.locator(".signal-button").filter({ hasText: "dns.resolve" });
+  assert.doesNotMatch((await dns.allTextContents()).join(" "), /outbound HTTP request/i);
+  await page.locator("#tab-button-facts").click();
+  assert.match(await page.innerText("#facts-list"), /Network calls/);
+  assert.match(await page.innerText("#facts-list"), /dns\.resolve/);
   await page.locator("#tab-button-ir").click();
   assert.equal(await page.locator("#tab-ir").isVisible(), true,
     "the Compact IR tab should be reachable for the showcase");
@@ -169,7 +193,6 @@ test("all five language grammars work offline and requests stay on this origin",
     ["rust", "fn answer() -> i32 {\n    42\n}\n"]
   ];
 
-  await context.setOffline(true);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForFunction(
     () => document.documentElement.dataset.engine === "ready"
@@ -400,6 +423,132 @@ test("cancelled source replacement preserves the user's editor contents", async 
   assert.equal(await page.locator("#source").inputValue(), "const unsaved = 123;");
   assert.equal(await page.locator("#example-select").inputValue(), "");
   await context.close();
+});
+
+test("quick examples, line jumps and edits stay in sync on a touch screen", async () => {
+  const page = await browser.newPage({ viewport: { width: 320, height: 660 }, isMobile: true, hasTouch: true });
+  const done = () => page.waitForSelector('#result-panel[data-state="done"]');
+  await page.goto(appUrl);
+  await done();
+  await page.tap("#tab-button-ir");
+  await page.tap('[data-example="js-credential-theft"]');
+  await done();
+  assert.equal(await page.inputValue("#example-select"), "js-credential-theft");
+  assert.equal(await page.isVisible("#tab-signals"), true);
+  assert.equal(await page.evaluate(() => document.activeElement.id), "result-title");
+  const heading = await page.locator("#result-title").boundingBox();
+  assert.ok(heading.y > 0 && heading.y < 160, "the findings should be in view");
+  await page.tap("#back-to-code");
+  await page.tap("#view-results");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "result-title");
+  await page.locator(".signal-button").first().tap();
+  const selectedLine = () => page.locator("#source").evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd));
+  assert.match(await selectedLine(), /readFileSync/);
+
+  await page.tap('[data-example="pytorch"]');
+  await done();
+  assert.equal(await page.textContent("#risk-pill"), "critical");
+  await page.tap('[data-example="broken"]');
+  await done();
+  assert.equal(await page.textContent("#risk-pill"), "Incomplete");
+  assert.match(await page.innerText("#incomplete-warning"), /Line 1, column 20/);
+  assert.doesNotMatch(await page.innerText("#no-signals"), /✓|No risk signals reported/);
+  await page.tap(".parse-location");
+  assert.equal(await selectedLine(), "function greet(name {");
+  const top = () => page.locator("#source").evaluate(el => el.getBoundingClientRect().top + scrollY);
+  const before = await top();
+  await page.keyboard.insertText("function greet(name) {");
+  assert.equal(await top(), before, "the first edit must not move the editor");
+  assert.equal(await page.isVisible("#review-guide"), false);
+  assert.equal(await page.locator(".parse-location").count(), 0);
+  await page.tap("#view-results");
+  await done();
+  assert.equal(await page.isVisible("#incomplete-warning"), false);
+  assert.equal(await page.textContent("#risk-pill"), "low");
+  assert.equal(await page.isVisible("#review-guide"), false, "example advice must not follow edits");
+  await page.close();
+});
+
+test("in-place edits retain build.rs context, replacements clear findings and redetect the language", async () => {
+  const page = await browser.newPage();
+  const done = () => page.waitForSelector('#result-panel[data-state="done"]');
+  await page.goto(appUrl);
+  await done();
+  await page.selectOption("#example-select", "rust-build");
+  await done();
+  await page.locator("#source").press("Control+End");
+  await page.keyboard.insertText("\n// updated");
+  assert.equal(await page.textContent("#file-name"), "build.rs");
+  assert.equal(await page.locator(".signal-button").count(), 0);
+  assert.equal(await page.isVisible("#review-guide"), false);
+  assert.equal(await page.isDisabled("#copy-ir"), true);
+  assert.doesNotMatch(await page.textContent("#ir-output"), /build_script/);
+  await page.locator("#source").press("Control+Enter");
+  await done();
+  assert.match(await page.textContent("#ir-output"), /build_script/);
+  await page.fill("#source", "pub fn answer() -> u32 { 42 }");
+  assert.equal(await page.textContent("#file-name"), "untitled");
+  assert.equal(await page.textContent("#editor-language"), "RUST");
+  await page.click("#analyze-button");
+  await done();
+  assert.doesNotMatch(await page.textContent("#ir-output"), /build_script/);
+  await page.fill("#source", "   \n ");
+  await page.locator("#source").press("Control+Enter");
+  assert.equal(await page.isDisabled("#analyze-button"), true);
+  assert.equal(await page.isDisabled("#copy-ir"), true);
+  assert.equal(await page.textContent("#risk-pill"), "Waiting");
+  assert.match(await page.textContent("#error-message"), /add some code/i);
+  await page.close();
+});
+
+test("large lists page through every signal and retain original source lines", async () => {
+  const page = await browser.newPage({ viewport: { width: 320, height: 680 } });
+  await page.goto(appUrl);
+  await page.waitForSelector('#result-panel[data-state="done"]');
+  const source = Array.from({ length: 23 }, (_, i) => 'fetch("/demo/' + (i + 1) + '");').join("\n");
+  await page.fill("#source", source);
+  await page.locator("#source").press("Control+Enter");
+  await page.waitForSelector('#result-panel[data-state="done"]');
+  assert.equal(await page.textContent("#signal-count"), "23");
+  assert.equal(await page.locator(".signal-button").count(), 10);
+  assert.equal(JSON.parse(await page.textContent("#ir-output")).facts.riskSignals.length, 23);
+  await page.locator("#signal-pages-end").getByRole("button", { name: "Next page of signals" }).click();
+  assert.equal(await page.locator(".signal-line").first().innerText(), "Line 11");
+  await page.locator("#signal-pages").getByRole("button", { name: "Last page of signals" }).click();
+  assert.equal(await page.locator(".signal-button").count(), 3);
+  assert.ok(await page.locator("#signal-pages").evaluate(el => el.scrollWidth <= el.clientWidth));
+  await page.locator(".signal-button").last().click();
+  assert.equal(await page.locator("#source").evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd)),
+    'fetch("/demo/23");');
+  await page.fill("#source", "const changed = true;");
+  assert.equal(await page.locator(".signal-pages button").count(), 0);
+  assert.equal(await page.locator(".signal-button").count(), 0);
+  await page.close();
+});
+
+test("slow file reads cannot overwrite a newer edit or example", async () => {
+  const page = await browser.newPage();
+  await page.addInitScript(() => {
+    File.prototype.text = () => new Promise(resolve => { window.completeRead = resolve; });
+  });
+  await page.goto(appUrl);
+  await page.waitForSelector('#result-panel[data-state="done"]');
+  const startRead = () => page.setInputFiles("#file-input", {
+    name: "earlier.js", mimeType: "text/javascript", buffer: Buffer.from("old")
+  });
+  await startRead();
+  await page.click('[data-example="pytorch"]');
+  await page.evaluate(() => window.completeRead("const old = 1;"));
+  assert.equal(await page.textContent("#file-name"), "model.py");
+  await startRead();
+  await page.fill("#source", "const typed = 2;");
+  await page.evaluate(() => window.completeRead("const old = 1;"));
+  assert.equal(await page.inputValue("#source"), "const typed = 2;");
+  page.once("dialog", dialog => dialog.dismiss());
+  await page.click('[data-example="broken"]');
+  assert.equal(await page.inputValue("#source"), "const typed = 2;");
+  assert.equal(await page.locator("[data-example][aria-current]").count(), 0);
+  await page.close();
 });
 
 test("missing risk metadata is shown as unknown, never low", async () => {
@@ -835,12 +984,27 @@ test("focused code editor scrolls vertically and horizontally after pinch zoom",
     await editor.evaluate(node => getComputedStyle(node).touchAction)
   ), "the focused editor must preserve native pan gestures after pinch zoom");
 
-  // CDP touch coordinates are visual-viewport-local after pinch zoom.
-  // The pinch is centered on the textarea, so the viewport center remains over it.
-  const touchPoint = await page.evaluate(() => ({
-    x: Math.round(visualViewport.width / 2),
-    y: Math.round(visualViewport.height / 2)
-  }));
+  // Wait for the browser to finish the pinch before measuring page drift.
+  // Place the next gesture inside the visible part of the actual editor.
+  const touchPoint = await editor.evaluate(async node => {
+    const view = visualViewport;
+    let stable = 0;
+    let previous;
+    for (let frame = 0; frame < 60 && stable < 3; frame++) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const position = [view.scale, view.pageTop, view.pageLeft].join("/");
+      stable = position === previous ? stable + 1 : 0;
+      previous = position;
+    }
+    const rect = node.getBoundingClientRect();
+    const top = Math.max(0, rect.top - view.offsetTop);
+    const bottom = Math.min(view.height, rect.bottom - view.offsetTop);
+    const left = Math.max(0, rect.left - view.offsetLeft);
+    const right = Math.min(view.width, rect.right - view.offsetLeft);
+    return { x: (left + right) / 2, y: (top + bottom) / 2, width: right - left, height: bottom - top, stable };
+  });
+  assert.equal(touchPoint.stable, 3, "the viewport must settle after the pinch gesture");
+  assert.ok(touchPoint.width > 145 && touchPoint.height > 145, "the editor must remain visible after zoom");
 
   const touch = async (startX, startY, endX, endY) => {
     await cdp.send("Input.dispatchTouchEvent", {
@@ -1630,4 +1794,39 @@ test("offline status rechecks cache completeness when the connection drops", asy
   assert.equal(await page.locator("#offline-status").getAttribute("data-cache"), "checking",
     "the cache indicator must not claim offline readiness when a required parser is missing");
   await context.close();
+});
+
+test("the first tab can apply a worker update without reloading another editor", async () => {
+  const context = await browser.newContext({ serviceWorkers: "allow" });
+  try {
+    const first = await context.newPage();
+    await first.goto(appUrl);
+    await first.waitForSelector('#offline-status[data-cache="ready"]');
+    const other = await context.newPage();
+    await other.goto(appUrl);
+    await other.waitForSelector('#offline-status[data-cache="ready"]');
+    await other.fill("#source", "const otherTab = 1;");
+    const unexpected = [];
+    other.on("dialog", dialog => { unexpected.push(dialog.type()); void dialog.dismiss(); });
+
+    // A different script URL installs a waiting version using the real built
+    // worker, without rewriting shared build files or contacting another origin.
+    await first.evaluate(() => navigator.serviceWorker.register("./sw.js?next").then(() => undefined));
+    await first.waitForSelector("#update-button:visible", { timeout: 15000 });
+    await first.fill("#source", "const draft = 2;");
+    first.once("dialog", dialog => dialog.dismiss());
+    await first.click("#update-button");
+    assert.equal(await first.inputValue("#source"), "const draft = 2;");
+    first.once("dialog", dialog => dialog.accept());
+    await Promise.all([
+      first.waitForEvent("load", { timeout: 15000 }),
+      first.click("#update-button")
+    ]);
+    await first.waitForSelector('#result-panel[data-state="done"]');
+    await other.getByRole("button", { name: "Reload to update" }).waitFor();
+    assert.equal(await other.inputValue("#source"), "const otherTab = 1;");
+    assert.deepEqual(unexpected, []);
+  } finally {
+    await context.close();
+  }
 });

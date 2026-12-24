@@ -1,4 +1,5 @@
 import "./style.css";
+import type { ParseError } from "sentinel-ir";
 import { examples } from "./examples";
 import { registerSW } from "virtual:pwa-register";
 import { attemptServiceWorkerUpdate } from "./update.js";
@@ -7,7 +8,7 @@ type RiskSignal = { signal: string; line: number; evidence?: string };
 type CompactIr = {
   analysisStatus?: string;
   world?: { risk?: string };
-  facts?: Record<string, unknown>;
+  facts?: Record<string, unknown> & { parseError?: ParseError; calls?: Record<string, string[]> };
   forbidden?: string[];
 };
 type AnalysisResult = {
@@ -45,12 +46,15 @@ const languageSelect = $("language-select") as HTMLSelectElement;
 const exampleSelect = $("example-select") as HTMLSelectElement;
 const analyzeButton = $("analyze-button") as HTMLButtonElement;
 const resultPanel = $("result-panel");
+const resultsJump = $("view-results") as HTMLButtonElement;
+const quickExamples = document.querySelectorAll<HTMLButtonElement>("[data-example]");
 const errorMessage = $("error-message");
 const pending = new Map<number, PendingRequest>();
 
 let worker: Worker | null = null;
 let sequence = 0;
 let activeRun = 0;
+let sourceRevision = 0;
 let fileName: string | null = null;
 let currentCompact: CompactIr | null = null;
 let hasUserSource = false;
@@ -65,7 +69,11 @@ const signalLabels: Record<string, string> = {
   dynamic_code: "Dynamic code execution",
   destructive_fs: "Destructive file operation",
   disk_write: "Writes to disk",
-  outbound_http: "Outbound HTTP request",
+  // The legacy outbound_http rule also covers DNS, sockets and email.
+  outbound_http: "Outbound network request",
+  dynamic_import: "Dynamic import",
+  dynamic_reference: "Dynamic reference",
+  build_script: "Runs during the build",
   outbound_network: "Outbound network activity",
   inbound_http: "Exposes an HTTP route",
   crypto_use: "Cryptography",
@@ -184,7 +192,7 @@ function detectLanguage(source: string): string {
   const pythonImport = /^import\s+[\w.]+(?:\s+as\s+\w+)?(?:\s*,\s*[\w.]+(?:\s+as\s+\w+)?)*\s*$/m;
   if (/^\s*(?:from\s+[\w.]+\s+import|def\s+\w+\s*\(|class\s+\w+\s*:|if\s+__name__\s*==)/m.test(source)
     || pythonImport.test(trimmed)) return "python";
-  if (/^\s*(?:use\s+[\w:]+|fn\s+\w+\s*\()/m.test(source)) return "rust";
+  if (/^\s*(?:pub(?:\([^)]*\))?\s+)?(?:use\s+[\w:]+|(?:(?:async|unsafe|const)\s+)*fn\s+\w+\s*(?:<|\())/m.test(source)) return "rust";
   if (/<\/?[A-Za-z][\w.]*(?:\s|>|\/)/.test(source) || /return\s*\(?\s*<[A-Za-z]/.test(source)) return "tsx";
   if (/\b(?:interface|type)\s+\w+\s*(?:=|{)|:\s*(?:string|number|boolean|unknown|any|void|Promise|Record)\b/.test(source)) return "typescript";
   return "javascript";
@@ -204,7 +212,7 @@ function updateSourceMeta(): void {
   const lineCount = source.length ? source.split("\n").length : 0;
   const bytes = sourceByteLength(source);
   const tooLarge = bytes > MAX_FILE_BYTES;
-  $("source-count").textContent = lineCount + " lines · " + bytes.toLocaleString() + " bytes";
+  $("source-count").textContent = sourceStats(lineCount, bytes);
   $("editor-language").textContent = chooseLanguage().toUpperCase();
 
   const limitWarning = $("source-limit-warning");
@@ -213,32 +221,75 @@ function updateSourceMeta(): void {
     ? "This source is " + bytes.toLocaleString() + " bytes. The analysis limit is 2 MiB. Shorten the source before analyzing."
     : "";
 
+  const blank = !source.trim();
   if (!analyzeButton.classList.contains("is-busy")) {
-    analyzeButton.disabled = tooLarge;
+    analyzeButton.disabled = tooLarge || blank;
+  }
+
+  // Keep the mobile shortcut in place so the editor never shifts under a finger.
+  if (resultPanel.dataset.state !== "done") {
+    resultsJump.disabled = analyzeButton.disabled;
+    resultsJump.textContent = tooLarge ? "Source too large"
+      : blank ? "Add code below"
+      : analyzeButton.disabled ? "Analyzing locally…"
+      : "Analyze changes ↓";
   }
 }
 
+function sourceStats(lines: number, bytes: number): string {
+  return lines.toLocaleString() + (lines === 1 ? " line · " : " lines · ")
+    + bytes.toLocaleString() + (bytes === 1 ? " byte" : " bytes");
+}
+
+function setEmptyState(mark: string, title: string, detail: string): void {
+  const box = $("no-signals");
+  box.hidden = false;
+  box.querySelector(".empty-mark")!.textContent = mark;
+  box.querySelector("strong")!.textContent = title;
+  box.querySelector("p")!.textContent = detail;
+}
+
+function resetOutput(): void {
+  currentCompact = null;
+  delete document.documentElement.dataset.analysis;
+  ($("copy-ir") as HTMLButtonElement).disabled = true;
+  delete resultsJump.dataset.risk;
+  $("incomplete-warning").hidden = true;
+  $("incomplete-warning").replaceChildren();
+  $("review-guide").hidden = true;
+  $("signal-help").hidden = true;
+  $("signals-list").replaceChildren();
+  $("signal-pages").replaceChildren();
+  $("signal-pages-end").replaceChildren();
+  $("signal-count").textContent = "0";
+  $("facts-list").replaceChildren(element("div", "empty-facts", "Facts appear after analysis."));
+  $("ir-output").textContent = "Run an analysis to see the compact IR.";
+  $("source-bytes").textContent = "—";
+  $("ir-bytes").textContent = "—";
+  $("size-note").textContent = "Size comparison appears after analysis.";
+}
+
 function markAnalysisStale(): void {
-  const wasRunning = resultPanel.dataset.state === "running";
-  if (wasRunning) {
+  const previous = resultPanel.dataset.state;
+  if (previous === "running") {
     activeRun++;
     cancelPreviousAnalysis();
-    analyzeButton.disabled = false;
     analyzeButton.classList.remove("is-busy");
     analyzeButton.querySelector("span:first-child")!.textContent = "Analyze locally";
   }
-
-  if (currentCompact || wasRunning || resultPanel.dataset.state === "stale") {
-    currentCompact = null;
-    ($("copy-ir") as HTMLButtonElement).disabled = true;
-    $("stale-warning").hidden = false;
-    $("result-meta").textContent = "Source changed · run analysis again to refresh these results.";
+  const empty = !sourceArea.value.trim();
+  const next = empty ? "idle" : "stale";
+  if (previous !== next) {
+    resetOutput();
+    $("stale-warning").hidden = empty;
+    $("result-meta").textContent = empty ? "Waiting for source code" : "Source changed";
     const pill = $("risk-pill");
-    pill.textContent = "Out of date";
-    pill.className = "risk-pill";
-    resultPanel.dataset.state = "stale";
+    pill.textContent = empty ? "Waiting" : "Out of date";
+    pill.className = "risk-pill risk-idle";
+    resultPanel.dataset.state = next;
+    setEmptyState("–", empty ? "No code to analyze" : "Results cleared",
+      empty ? "Choose an example, paste code or open a file." : "Select Analyze locally to review this version.");
   }
-
   updateSourceMeta();
 }
 
@@ -262,39 +313,119 @@ function displaySignalName(signal: string): string {
   return signalLabels[signal] || signal.replace(/[_-]+/g, " ").replace(/\b\w/g, letter => letter.toUpperCase());
 }
 
-function renderSignals(signals: RiskSignal[]): void {
-  const list = $("signals-list");
-  list.replaceChildren();
+function renderSignals(signals: RiskSignal[], incomplete: boolean): void {
+  const list = $("signals-list") as HTMLOListElement;
   $("signal-count").textContent = String(signals.length);
-  $("no-signals").hidden = signals.length > 0;
-  $("no-signals").querySelector("strong")!.textContent = "No risk signals reported";
-  $("no-signals").querySelector("p")!.textContent = "This is static analysis, not proof that the code is safe.";
-  const sourceLines = sourceArea.value.split("\n");
-
-  for (const signal of signals) {
-    const line = Number(signal.line) || 1;
-    const item = element("li", "signal-item");
-    const button = element("button", "signal-button");
-    button.type = "button";
-    button.setAttribute("aria-label", "Jump to line " + line);
-
-    const heading = element("span", "signal-heading");
-    heading.append(
-      element("strong", "signal-label", displaySignalName(signal.signal)),
-      element("span", "signal-line", "Line " + line)
-    );
-    button.append(
-      heading,
-      element("code", "signal-evidence", signal.evidence || signal.signal),
-      element("span", "signal-snippet", (sourceLines[line - 1] || "").trim())
-    );
-    button.addEventListener("click", () => jumpToLine(line));
-    item.append(button);
-    list.append(item);
+  if (!signals.length) {
+    if (incomplete) {
+      setEmptyState("!", "Signals unavailable", "Check the syntax and the selected language, then analyze again.");
+    } else {
+      setEmptyState("–", "No risk signals reported", "This check covers selected patterns. It cannot prove the code is safe.");
+    }
+    return;
   }
+  $("no-signals").hidden = true;
+  $("signal-help").hidden = false;
+  const sourceLines = sourceArea.value.split("\n");
+  // Bound DOM work for repetitive files while keeping the full IR and real lines.
+  const pageSize = 10;
+  const last = Math.floor((signals.length - 1) / pageSize);
+  const showPage = (page: number): void => {
+    const start = page * pageSize;
+    const batch = signals.slice(start, start + pageSize);
+    list.start = start + 1;
+    list.replaceChildren(...batch.map(signal => signalRow(signal, sourceLines)));
+    if (!last) return;
+    for (const controls of [$("signal-pages"), $("signal-pages-end")]) {
+      const go = (text: string, label: string, target: number) => {
+        const button = element("button", "button", text);
+        button.type = "button";
+        button.setAttribute("aria-label", label + " page of signals");
+        button.disabled = target === page || target < 0 || target > last;
+        button.addEventListener("click", () => {
+          showPage(target);
+          $("signal-pages").scrollIntoView({ block: "start" });
+          list.querySelector("button")?.focus({ preventScroll: true });
+        });
+        return button;
+      };
+      controls.replaceChildren(
+        go("«", "First", 0), go("‹", "Previous", page - 1),
+        element("span", "", (start + 1) + "–" + (start + batch.length) + " of " + signals.length),
+        go("›", "Next", page + 1), go("»", "Last", last)
+      );
+    }
+  };
+  showPage(0);
 }
 
-function renderFacts(compact: CompactIr): void {
+function signalRow(signal: RiskSignal, sourceLines: string[]): HTMLLIElement {
+  const line = signal.line;
+  const located = Number.isInteger(line) && line > 0 && line <= sourceLines.length;
+  const item = element("li", "signal-item");
+  const button = element("button", "signal-button");
+  button.type = "button";
+  const label = displaySignalName(signal.signal);
+  const heading = element("span", "signal-heading");
+  heading.append(
+    element("strong", "signal-label", label),
+    element("span", "signal-line", located ? "Line " + line : "No line")
+  );
+  button.append(heading, element("code", "signal-evidence", signal.evidence || signal.signal));
+  if (located) {
+    const excerpt = sourceLines[line - 1].trim();
+    button.append(element("span", "signal-snippet", excerpt.length > 200 ? excerpt.slice(0, 200) + "…" : excerpt));
+    button.setAttribute("aria-describedby", "signal-help");
+    button.addEventListener("click", () => jumpToLine(line));
+  } else {
+    button.disabled = true;
+  }
+  item.append(button);
+  return item;
+}
+
+function renderGuidance(compact: CompactIr, signals: RiskSignal[], language: string): void {
+  const incomplete = compact.analysisStatus !== "complete";
+  const sample = examples.find(item => item.id === exampleSelect.value);
+  const guide = $("review-guide");
+  if (incomplete) {
+    const warning = $("incomplete-warning");
+    warning.hidden = false;
+    const problem = compact.facts?.parseError;
+    const reason = compact.facts?.reason;
+    warning.append(element("strong", "", "Incomplete analysis. "));
+    if (problem && problem.line > 0 && problem.line <= sourceArea.value.split("\n").length) {
+      const jump = element("button", "parse-location",
+        "Line " + problem.line + (problem.column > 0 ? ", column " + problem.column : ""));
+      jump.type = "button";
+      jump.addEventListener("click", () => jumpToLine(problem.line));
+      warning.append(jump, problem.expected ? " Expected “" + problem.expected + "”." : " Check the syntax here.");
+    } else {
+      warning.append(typeof reason === "string" ? reason : "The parser could not read the entire file.");
+    }
+    warning.append(" Some risks may be missing.");
+  }
+  // An example's explanation must never describe a user's edits or another grammar.
+  if (sample && language === languageFromFileName(sample.fileName) && incomplete === (sample.id === "broken")) {
+    guide.textContent = sample.guide;
+  } else if (signals.length && !incomplete) {
+    const rules = new Set(signals.map(signal => signal.signal));
+    const advice = [
+      ["credential_exfiltration", "Check whether private data could leave the device and who controls its destination."],
+      ["unsafe_deserialization", "Loading a file or object can run code. Check who created it before opening it."],
+      ["dynamic_code", "This code may run text as instructions. Trace where the text comes from."],
+      ["destructive_fs", "Check which files could be removed and who sets the path."],
+      ["process_spawn", "Check which program starts and who controls its arguments."],
+      ["native_code", "The code can call a native library. Verify its origin and the data passed to it."],
+      ["outbound_http", "Check where the request goes and what data it may send."],
+      ["disk_write", "Check the destination path and which files could be overwritten."]
+    ].find(([rule]) => rules.has(rule));
+    guide.textContent = advice?.[1] || "Review each highlighted operation and decide whether the program needs it.";
+  } else return;
+  guide.hidden = false;
+}
+
+function renderFacts(compact: CompactIr, signals: RiskSignal[]): void {
   const list = $("facts-list");
   list.replaceChildren();
   const facts = compact.facts || {};
@@ -303,7 +434,14 @@ function renderFacts(compact: CompactIr): void {
     ["Imports", facts.imports],
     ["Exports", facts.exports],
     ["Environment variables", facts.env],
-    ["Operations", facts.operations],
+    ["Operations", Array.isArray(facts.operations) && facts.operations.includes("outboundNetwork")
+      ? facts.operations.filter(name => name !== "outboundHttp") : facts.operations],
+    ["Signal IDs", [...new Set(signals.map(signal => signal.signal))]],
+    ["Network calls", facts.calls?.network],
+    ["File calls", facts.calls?.filesystem],
+    ["Process calls", facts.calls?.process],
+    ["Dynamic calls", facts.calls?.dynamic],
+    ["Cryptography calls", facts.calls?.crypto],
     ["Forbidden capabilities", compact.forbidden]
   ];
 
@@ -317,7 +455,8 @@ function renderFacts(compact: CompactIr): void {
     list.append(group);
   }
 
-  if (!list.childElementCount) list.append(element("div", "empty-facts", "No facts were extracted from this source."));
+  if (!list.childElementCount) list.append(element("div", "empty-facts", compact.analysisStatus === "complete"
+    ? "No facts were extracted from this source." : "Facts are unavailable for this incomplete check."));
 }
 
 function renderSize(source: string, compactJson: string): void {
@@ -331,6 +470,7 @@ function renderSize(source: string, compactJson: string): void {
     const reduction = Math.round((1 - irBytes / sourceBytes) * 100);
     note.textContent = "The compact IR is " + reduction + "% smaller for this input. The reduction depends on the source.";
   } else note.textContent = "For small snippets the fixed IR structure can be larger than the original source.";
+  note.append(" Size uses minified JSON. Copy JSON includes formatting.");
 }
 
 function jumpToLine(line: number): void {
@@ -338,16 +478,28 @@ function jumpToLine(line: number): void {
   if (line < 1 || line > rows.length) return;
   let start = 0;
   for (let index = 0; index < line - 1; index++) start += rows[index].length + 1;
-  sourceArea.focus();
+  sourceArea.focus({ preventScroll: true });
+  sourceArea.scrollIntoView({ block: "center" });
   sourceArea.setSelectionRange(start, start + rows[line - 1].length);
   const lineHeight = Number.parseFloat(getComputedStyle(sourceArea).lineHeight) || 22;
   sourceArea.scrollTop = Math.max(0, (line - 3) * lineHeight);
+  sourceArea.scrollLeft = 0;
 }
 
-async function runAnalysis(): Promise<void> {
+function showResults(): void {
+  $("result-title").focus({ preventScroll: true });
+  resultPanel.scrollIntoView({ block: "start" });
+}
+
+async function runAnalysis(navigate = false): Promise<void> {
   const source = sourceArea.value;
   const bytes = sourceByteLength(source);
   clearError();
+  if (!source.trim()) {
+    markAnalysisStale();
+    showError("Add some code or choose an example before analyzing.");
+    return;
+  }
 
   if (bytes > MAX_FILE_BYTES) {
     showError("Analysis not started. The source exceeds the 2 MiB limit (" + bytes.toLocaleString() + " bytes).");
@@ -359,9 +511,8 @@ async function runAnalysis(): Promise<void> {
 
   const token = ++activeRun;
   cancelPreviousAnalysis();
+  resetOutput();
   $("stale-warning").hidden = true;
-  currentCompact = null;
-  ($("copy-ir") as HTMLButtonElement).disabled = true;
   analyzeButton.disabled = true;
   analyzeButton.classList.add("is-busy");
   analyzeButton.querySelector("span:first-child")!.textContent = "Analyzing locally…";
@@ -370,17 +521,12 @@ async function runAnalysis(): Promise<void> {
   const riskPill = $("risk-pill");
   riskPill.textContent = "Analyzing";
   riskPill.className = "risk-pill risk-idle";
-  $("no-signals").hidden = false;
-  $("no-signals").querySelector("strong")!.textContent = "Analysis in progress";
-  $("no-signals").querySelector("p")!.textContent = "Your source is being parsed locally. It is not executed.";
-  $("signals-list").replaceChildren();
-  $("signal-count").textContent = "0";
+  setEmptyState("…", "Analysis in progress", "Your browser is checking the code locally.");
   $("facts-list").replaceChildren(element("div", "empty-facts", "Extracting facts…"));
   $("ir-output").textContent = "Analysis in progress…";
   $("source-bytes").textContent = bytes.toLocaleString() + " bytes";
-  $("ir-bytes").textContent = "—";
   $("size-note").textContent = "The compact representation will appear when analysis finishes.";
-  $("incomplete-warning").hidden = true;
+  if (navigate) showResults();
 
   const language = chooseLanguage();
   updateSourceMeta();
@@ -393,12 +539,15 @@ async function runAnalysis(): Promise<void> {
     const risk = reportedRisk && ["low", "medium", "high", "critical"].includes(reportedRisk)
       ? reportedRisk
       : "unknown";
+    const incomplete = result.compact.analysisStatus !== "complete";
     const pill = $("risk-pill");
-    pill.textContent = risk;
-    pill.className = "risk-pill " + (risk === "unknown" ? "risk-idle" : "risk-" + risk);
+    pill.textContent = incomplete ? "Incomplete" : risk;
+    pill.className = "risk-pill " + (incomplete ? "risk-incomplete" : risk === "unknown" ? "risk-idle" : "risk-" + risk);
 
-    renderSignals(result.full.facts?.riskSignals || []);
-    renderFacts(result.compact);
+    const signals = result.full.facts?.riskSignals || [];
+    renderSignals(signals, incomplete);
+    renderGuidance(result.compact, signals, language);
+    renderFacts(result.compact, signals);
 
     const compactJson = JSON.stringify(result.compact, null, 2);
     $("ir-output").textContent = compactJson;
@@ -406,27 +555,26 @@ async function runAnalysis(): Promise<void> {
     renderSize(source, JSON.stringify(result.compact));
 
     const lineCount = source.length ? source.split("\n").length : 0;
-    $("result-meta").textContent = language.toUpperCase() + " · " + lineCount + " lines · " + bytes.toLocaleString() + " bytes";
-    const incomplete = result.compact.analysisStatus !== "complete";
-    const warning = $("incomplete-warning");
-    warning.hidden = !incomplete;
-    const reason = result.compact.facts?.reason;
-    warning.textContent = incomplete
-      ? "INCOMPLETE ANALYSIS. " + (typeof reason === "string" ? reason : "The parser could not fully analyze this source.") + " An incomplete result is not proof that the code is safe."
-      : "";
+    const summary = incomplete ? "Incomplete analysis"
+      : (risk === "unknown" ? "Risk unknown" : risk + " risk")
+        + " · " + signals.length + (signals.length === 1 ? " signal" : " signals");
+    $("result-meta").replaceChildren(language.toUpperCase() + " · " + sourceStats(lineCount, bytes),
+      element("span", "sr-only", " · " + summary));
+    resultsJump.textContent = "View results · " + summary + " ↓";
+    resultsJump.dataset.risk = incomplete ? "incomplete" : risk;
+    resultsJump.disabled = false;
     resultPanel.dataset.state = "done";
     document.documentElement.dataset.analysis = "done";
   } catch (error) {
     if (token !== activeRun) return;
-    currentCompact = null;
-    ($("copy-ir") as HTMLButtonElement).disabled = true;
+    resetOutput();
     resultPanel.dataset.state = "error";
     const failedPill = $("risk-pill");
     failedPill.textContent = "Unknown";
     failedPill.className = "risk-pill risk-idle";
-    $("no-signals").hidden = false;
-    $("no-signals").querySelector("strong")!.textContent = "Analysis did not finish";
-    $("no-signals").querySelector("p")!.textContent = "No findings are available because the parser failed.";
+    resultsJump.disabled = false;
+    resultsJump.textContent = "Retry analysis ↓";
+    setEmptyState("!", "Analysis did not finish", "The parser failed. Try analyzing again.");
     $("facts-list").replaceChildren(element("div", "empty-facts", "Facts are unavailable."));
     $("ir-output").textContent = "No compact IR is available because analysis did not finish.";
     $("ir-bytes").textContent = "—";
@@ -447,24 +595,36 @@ function confirmSourceReplacement(): boolean {
   return window.confirm("Replace the source currently in the editor? Unsaved changes will be lost.");
 }
 
-function loadExample(id: string): void {
+function selectExample(id: string): void {
+  exampleSelect.value = id;
+  for (const button of quickExamples) {
+    if (button.dataset.example === id) button.setAttribute("aria-current", "true");
+    else button.removeAttribute("aria-current");
+  }
+}
+
+function loadExample(id: string, navigate = false): void {
   const sample = examples.find(item => item.id === id);
   if (!sample) return;
   if (!confirmSourceReplacement()) {
-    exampleSelect.value = "";
+    selectExample("");
     return;
   }
+  sourceRevision++;
+  selectExample(id);
   sourceArea.value = sample.source;
   hasUserSource = false;
   hasUnsavedChanges = false;
   languageSelect.value = "auto";
   setFileName(sample.fileName);
-  clearError();
-  void runAnalysis();
+  $("tab-button-signals").click();
+  void runAnalysis(navigate);
 }
 
 async function loadFile(file?: File): Promise<void> {
   if (!file) return;
+  // A later file choice, example or edit wins over a slow asynchronous read.
+  const revision = ++sourceRevision;
   if (!languageFromFileName(file.name)) {
     showError("Unsupported file extension. Choose JavaScript, TypeScript, TSX, Python or Rust source.");
     return;
@@ -475,16 +635,22 @@ async function loadFile(file?: File): Promise<void> {
   }
   if (!confirmSourceReplacement()) return;
   try {
-    sourceArea.value = await file.text();
+    const contents = await file.text();
+    if (revision !== sourceRevision) return;
+    if (!contents.trim()) {
+      showError("This file is empty. Choose a file containing code.");
+      return;
+    }
+    sourceArea.value = contents;
     hasUserSource = true;
     hasUnsavedChanges = false;
-    exampleSelect.value = "";
+    selectExample("");
     languageSelect.value = "auto";
     setFileName(file.name);
     clearError();
     void runAnalysis();
   } catch {
-    showError("The selected file could not be read.");
+    if (revision === sourceRevision) showError("The selected file could not be read.");
   }
 }
 
@@ -718,12 +884,44 @@ function setupNetworkAndUpdates(): void {
   refreshNetwork();
 
   window.addEventListener("load", () => { void refreshOfflineStatus(); });
-  navigator.serviceWorker?.addEventListener("controllerchange", () => { void refreshOfflineStatus(); });
+  const button = $("update-button") as HTMLButtonElement;
+  let hadController = Boolean(navigator.serviceWorker?.controller);
+  let activated = false;
+  let requestedRevision: number | null = null;
+  let updateTimer: number | undefined;
+
+  const reloadApprovedSource = (): void => {
+    // The prompt below already covered this version of the editor.
+    hasUnsavedChanges = false;
+    window.location.reload();
+  };
+  const handleActivation = (): void => {
+    if (activated) return;
+    activated = true;
+    window.clearTimeout(updateTimer);
+    if (requestedRevision === sourceRevision) {
+      reloadApprovedSource();
+      return;
+    }
+    // Another tab installed the update, or this editor changed during activation.
+    button.hidden = false;
+    button.disabled = false;
+    button.textContent = "Reload to update";
+  };
+  navigator.serviceWorker?.addEventListener("controllerchange", () => {
+    // A tab opened before its first install can outlive that worker. Workbox
+    // may still consider the next controller change an initial installation.
+    const controlled = Boolean(navigator.serviceWorker.controller);
+    if (hadController && controlled) handleActivation();
+    hadController = controlled;
+    void refreshOfflineStatus();
+  });
 
   updateServiceWorker = registerSW({
     immediate: true,
     onOfflineReady() { void refreshOfflineStatus(); },
-    onNeedRefresh() { $("update-button").hidden = false; },
+    onNeedRefresh() { button.hidden = false; },
+    onNeedReload: handleActivation,
     onRegisterError(error) {
       showError("Service worker registration failed: " + (error instanceof Error ? error.message : String(error)));
     },
@@ -732,20 +930,27 @@ function setupNetworkAndUpdates(): void {
     }
   });
 
-  $("update-button").addEventListener("click", async () => {
+  button.addEventListener("click", async () => {
     if (!updateServiceWorker) return;
-    const button = $("update-button") as HTMLButtonElement;
-    if (hasUserSource && sourceArea.value.trim() && !window.confirm("Update and reload Sentinel-IR now? Your current source code is not saved and will be lost.")) return;
+    if (hasUserSource && sourceArea.value.length && !window.confirm("Update and reload Sentinel-IR now? Your current source code is not saved and will be lost.")) return;
+    if (activated) {
+      reloadApprovedSource();
+      return;
+    }
+    requestedRevision = sourceRevision;
     button.disabled = true;
     button.textContent = "Updating…";
-    await attemptServiceWorkerUpdate(
-      () => updateServiceWorker!(true),
-      error => {
-        button.disabled = false;
-        button.textContent = "Retry update";
-        showError("Update failed: " + (error instanceof Error ? error.message : String(error)));
-      }
-    );
+    const retry = (error: unknown) => {
+      if (activated) return;
+      window.clearTimeout(updateTimer);
+      requestedRevision = null;
+      button.disabled = false;
+      button.textContent = "Retry update";
+      showError("Update failed: " + (error instanceof Error ? error.message : String(error)));
+    };
+    // Sending SKIP_WAITING can succeed without a waiting worker to receive it.
+    updateTimer = window.setTimeout(() => retry("Activation timed out. Try again when online."), 15000);
+    await attemptServiceWorkerUpdate(() => updateServiceWorker!(true), retry);
   });
 
   window.setTimeout(() => { void refreshOfflineStatus(); }, 1200);
@@ -919,22 +1124,53 @@ function setupMcpIntegration(): void {
 function initialize(): void {
   setupZoomedEditorTouchScrolling();
   setupFullscreenSourceViewer();
+  const groups = new Map<string, HTMLOptGroupElement>();
   for (const sample of examples) {
+    let group = groups.get(sample.group);
+    if (!group) {
+      group = element("optgroup");
+      group.label = sample.group;
+      groups.set(sample.group, group);
+      exampleSelect.append(group);
+    }
     const option = element("option", "", sample.title);
     option.value = sample.id;
-    exampleSelect.append(option);
+    group.append(option);
   }
+  for (const button of quickExamples) {
+    button.addEventListener("click", () => loadExample(button.dataset.example!, true));
+  }
+  resultsJump.addEventListener("click", () => {
+    if (resultPanel.dataset.state === "done") showResults();
+    else void runAnalysis(true);
+  });
+  $("back-to-code").addEventListener("click", () => {
+    $("source-title").focus({ preventScroll: true });
+    $("source-title").scrollIntoView({ block: "start" });
+  });
   exampleSelect.addEventListener("change", () => loadExample(exampleSelect.value));
   languageSelect.addEventListener("change", () => {
     updateSourceMeta();
     if (sourceArea.value.trim()) void runAnalysis();
   });
+  let replacingAll = false;
+  sourceArea.addEventListener("beforeinput", () => {
+    replacingAll = sourceArea.selectionStart === 0 && sourceArea.selectionEnd === sourceArea.value.length;
+  });
   sourceArea.addEventListener("input", () => {
+    sourceRevision++;
+    clearError();
     hasUserSource = true;
     hasUnsavedChanges = true;
-    fileName = null;
-    exampleSelect.value = "";
-    $("file-name").textContent = "untitled";
+    // Keep the original file context on in-place edits (notably Cargo build.rs).
+    // If the entire buffer is replaced, start fresh and auto-detect the new text.
+    if (replacingAll || !sourceArea.value) {
+      fileName = null;
+      $("file-name").textContent = "untitled";
+    }
+    // Chromium and WebKit may send two input events for one multiline edit.
+    replacingAll = false;
+    selectExample("");
     markAnalysisStale();
   });
   sourceArea.addEventListener("keydown", event => {
@@ -943,7 +1179,9 @@ function initialize(): void {
       void runAnalysis();
     }
   });
-  analyzeButton.addEventListener("click", () => { void runAnalysis(); });
+  analyzeButton.addEventListener("click", () => {
+    void runAnalysis(window.matchMedia("(max-width: 980px)").matches);
+  });
   $("copy-ir").addEventListener("click", () => { void copyCompactIr(); });
 
   setupTabs();
@@ -953,7 +1191,6 @@ function initialize(): void {
   setupUnsavedChangesWarning();
   setupMcpIntegration();
 
-  exampleSelect.value = examples[0].id;
   loadExample(examples[0].id);
 }
 
