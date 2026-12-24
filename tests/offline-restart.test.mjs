@@ -1,0 +1,207 @@
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { readFile, mkdtemp, rm } from "node:fs/promises";
+import { extname, resolve, relative, join } from "node:path";
+import { tmpdir } from "node:os";
+import { chromium } from "playwright";
+import test from "node:test";
+
+const root = resolve(process.env.PWA_OFFLINE_AUDIT_DIST || "dist");
+const prefix = "/sentinel-ir-pwa/";
+const mimeTypes = {
+  ".html": "text/html", ".js": "text/javascript", ".css": "text/css",
+  ".wasm": "application/wasm", ".png": "image/png", ".svg": "image/svg+xml",
+  ".txt": "text/plain", ".webmanifest": "application/manifest+json"
+};
+
+async function serveBuild(port = 0, corrupt = () => false) {
+  const server = createServer(async (req, res) => {
+    try {
+      const pathname = new URL(req.url, "http://localhost").pathname;
+      if (!pathname.startsWith(prefix)) { res.writeHead(404).end(); return; }
+      const path = resolve(root, decodeURIComponent(pathname.slice(prefix.length) || "index.html"));
+      if (relative(root, path).startsWith("..")) { res.writeHead(404).end(); return; }
+      const bytes = corrupt(pathname) ? Buffer.from("wrong-version bytes") : await readFile(path);
+      res.setHeader("Content-Type", mimeTypes[extname(path)] || "application/octet-stream");
+      res.setHeader("Cache-Control", "no-store");
+      res.end(bytes);
+    } catch { res.writeHead(404).end(); }
+  });
+  await new Promise((ok, fail) => server.once("error", fail).listen(port, "127.0.0.1", ok));
+  return {
+    port: server.address().port,
+    async stop() {
+      server.closeAllConnections();
+      await new Promise(ok => server.close(ok));
+    }
+  };
+}
+
+const ready = page => page.waitForSelector('#offline-status[data-cache="ready"]', { timeout: 60000 });
+const done = page => page.waitForSelector('#result-panel[data-state="done"]', { timeout: 30000 });
+
+test("installed cache survives a browser restart with the host unreachable and airplane-mode emulation", async () => {
+  const profile = await mkdtemp(join(tmpdir(), "sentinel-offline-profile-"));
+  let server = await serveBuild();
+  const url = "http://127.0.0.1:" + server.port + prefix;
+  const opts = { headless: true, viewport: { width:390, height:844 }, isMobile:true,
+    hasTouch:true, serviceWorkers:"allow" };
+  let context;
+  try {
+    context = await chromium.launchPersistentContext(profile, opts);
+    let page = context.pages()[0];
+    await page.goto(url, { waitUntil:"networkidle" });
+    await ready(page);
+    await done(page);
+    const originalBuild = await page.locator("#app-build").textContent();
+    await context.close();
+    context = undefined;
+
+    // Physically stop this test's server. The browser still reports a
+    // network interface, like a connected hotspot with no internet.
+    await server.stop();
+    server = undefined;
+    await assert.rejects(() => fetch(url), "origin must actually be unreachable");
+    context = await chromium.launchPersistentContext(profile, opts);
+    page = context.pages()[0];
+    await page.goto(url, { waitUntil: "networkidle" });
+    await ready(page);
+    await done(page);
+    assert.equal(await page.evaluate(() => navigator.onLine), true);
+    assert.equal(await page.locator("#app-build").textContent(), originalBuild);
+
+    await context.setOffline(true);
+    await page.reload({ waitUntil:"networkidle" });
+    await ready(page);
+    await done(page);
+    assert.equal(await page.evaluate(() => navigator.onLine), false);
+    assert.equal(await page.locator("#network-status").getAttribute("data-state"), "offline");
+    // These are synthetic test buffers; accepting a replacement here only
+    // discards test-created data, just as a visitor would choose to do.
+    page.on("dialog", dialog => { void dialog.accept(); });
+    const samples = [
+      ["offline.js", "const offline = true;", "JAVASCRIPT"],
+      ["offline.ts", "const offline: boolean = true;", "TYPESCRIPT"],
+      ["offline.tsx", "export function Offline(){ return <div>OK</div>; }", "TSX"],
+      ["offline.py", "def offline():\n    return True\n", "PYTHON"],
+      ["offline.rs", "fn main() { let offline = true; }", "RUST"]
+    ];
+    for (const [name, code, language] of samples) {
+      await page.locator("#file-input").setInputFiles({
+        name, mimeType:"text/plain", buffer:Buffer.from(code)
+      });
+      await page.waitForFunction(({name,language}) => document.querySelector("#file-name").textContent === name
+        && document.querySelector("#result-panel").dataset.state === "done"
+        && document.querySelector("#result-meta").textContent.startsWith(language), {name,language});
+      assert.equal(JSON.parse(await page.locator("#ir-output").textContent()).analysisStatus, "complete", name);
+    }
+    await page.locator("#editor-fullscreen-button").tap();
+    await page.locator("#source-fullscreen-keyboard").tap();
+    await page.locator("#source").fill("fn main(){ let edited_offline = 7; }");
+    await page.locator("#source-fullscreen-close").tap();
+    assert.match(await page.locator("#source").inputValue(), /edited_offline/);
+    await page.locator("#analyze-button").tap();
+    await done(page);
+    assert.equal(JSON.parse(await page.locator("#ir-output").textContent()).analysisStatus, "complete");
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(url).origin });
+    await page.getByRole("tab", {name: "Compact IR"}).click();
+    await page.locator("#copy-ir").click();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    assert.match(copied, /analysisStatus/);
+
+    // Return the network interface but leave the server unreachable.
+    await context.setOffline(false);
+    await page.waitForFunction(() => navigator.onLine);
+    await ready(page);
+    await page.locator("#source").fill("");
+    await page.reload({ waitUntil:"networkidle" });
+    await ready(page);
+    await done(page);
+    assert.equal(await page.locator("#app-build").textContent(), originalBuild);
+
+    // A brand new profile has no code or worker to load without the origin.
+    await context.close();
+    context = undefined;
+    const freshBrowser = await chromium.launch({headless:true});
+    try {
+      const fresh = await freshBrowser.newContext({offline:true});
+      const freshPage = await fresh.newPage();
+      await assert.rejects(() => freshPage.goto(url, {timeout:10000}), "a first visit requires a network");
+    } finally { await freshBrowser.close(); }
+  } finally {
+    await context?.close();
+    await server?.stop();
+    await rm(profile, { recursive:true, force:true });
+  }
+});
+
+test("reconnection rejects a wrong-build parser and then safely restores its exact bytes", async () => {
+  const rust = prefix + "wasm/tree-sitter-rust.wasm";
+  let wrongVersion = false;
+  let wrongRequested = 0;
+  const server = await serveBuild(0, path => {
+    if (wrongVersion && path === rust) {
+      wrongRequested++;
+      return true;
+    }
+    return false;
+  });
+  const url = "http://127.0.0.1:" + server.port + prefix;
+  const browser = await chromium.launch({ headless:true });
+  const context = await browser.newContext({serviceWorkers:"allow"});
+  try {
+    const page = await context.newPage();
+    await page.goto(url, {waitUntil:"networkidle"});
+    await ready(page);
+    const removed = await page.evaluate(async () => {
+      let count = 0;
+      for (const name of await caches.keys()) {
+        const cache = await caches.open(name);
+        for (const request of await cache.keys()) {
+          if (new URL(request.url).pathname.endsWith("/tree-sitter-rust.wasm") && await cache.delete(request)) count++;
+        }
+      }
+      return count;
+    });
+    assert.ok(removed > 0);
+    await context.setOffline(true);
+    await page.waitForFunction(() => document.querySelector("#offline-status").textContent.includes("incomplete"));
+    wrongVersion = true;
+    await context.setOffline(false);
+    // Observe the actual deliberately wrong server response, then the
+    // terminal cache status. An intermediate UI frame need not be visible.
+    for (let i=0; i<100 && !wrongRequested; i++) await new Promise(resolve => setTimeout(resolve, 50));
+    assert.ok(wrongRequested > 0, "the repair must attempt to fetch the missing parser");
+    await page.waitForFunction(() => navigator.onLine &&
+      document.querySelector("#offline-status").textContent.includes("incomplete"));
+    assert.equal(await page.evaluate(async () => Boolean(await caches.match("./wasm/tree-sitter-rust.wasm",{ignoreSearch:true}))), false);
+    wrongVersion = false;
+    await context.setOffline(true);
+    await page.waitForFunction(() => !navigator.onLine);
+    await context.setOffline(false);
+    await ready(page);
+    // Simulate storage eviction while the app was backgrounded, with the
+    // network already connected; foregrounding must trigger a repair too.
+    await page.evaluate(async () => {
+      for (const name of await caches.keys()) {
+        const cache = await caches.open(name);
+        for (const request of await cache.keys()) {
+          if (new URL(request.url).pathname.endsWith("/tree-sitter-rust.wasm")) await cache.delete(request);
+        }
+      }
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await page.waitForFunction(async () => Boolean(await caches.match("./wasm/tree-sitter-rust.wasm", {ignoreSearch:true})));
+    await ready(page);
+    await context.setOffline(true);
+    await page.reload({waitUntil:"networkidle"});
+    await ready(page);
+    await page.selectOption("#example-select","rust-command");
+    await done(page);
+    assert.equal(JSON.parse(await page.locator("#ir-output").textContent()).analysisStatus, "complete");
+  } finally {
+    await context.close();
+    await browser.close();
+    await server.stop();
+  }
+});
