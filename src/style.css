@@ -374,33 +374,53 @@ h1 span { color: var(--mint); display: inline-block; }
 .editor-fullscreen-button span { color: var(--mint); font-size: .85rem; margin-right: 3px; }
 .editor-fullscreen-button:hover { border-color: var(--mint); color: var(--text); }
 
-.source-fullscreen-dialog {
-  position: fixed;
-  inset: var(--source-view-top, 0px) auto auto var(--source-view-left, 0px);
-  width: var(--source-view-width, 100vw);
-  max-width: none;
-  height: var(--source-view-height, 100vh);
-  max-height: none;
-  margin: 0;
+/* Fullscreen is an in-page editor mode, not a browser modal or a
+   reparented textarea. That avoids Android top-layer/IME focus races. */
+body.source-editor-mode { min-height: 0; background: #091117; }
+body.source-editor-mode .app-shell {
+  width: 100%;
+  min-height: 0;
   padding: 0;
-  overflow: hidden;
+  margin: 0;
+}
+body.source-editor-mode .app-shell > :not(main),
+body.source-editor-mode main > :not(.workspace),
+body.source-editor-mode .workspace > :not(.editor-panel),
+body.source-editor-mode .editor-panel > :not(.editor-wrap) { display: none; }
+body.source-editor-mode .workspace { display: block; margin: 0; }
+body.source-editor-mode .editor-panel {
+  background: #091117;
   border: 0;
   border-radius: 0;
-  color: var(--text);
-  background: #091117;
+  box-shadow: none;
+  padding: 0;
+  overflow: visible;
 }
-@supports (height: 100dvh) {
-  .source-fullscreen-dialog { height: var(--source-view-height, 100dvh); }
-}
-.source-fullscreen-dialog::backdrop { background: #050b10; }
-.source-fullscreen-shell {
-  width: 100%;
-  height: 100%;
-  min-height: 0;
+.editor-wrap.is-fullscreen {
   display: flex;
   flex-direction: column;
+  position: relative;
+  width: var(--source-view-width, 100%);
+  height: var(--source-view-height, 100vh);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #091117;
   overflow: hidden;
 }
+/* At normal scale, the editor stays in regular document flow so the OS
+   can take care of keyboard focus and layout. Only a genuinely offset
+   visual viewport needs an anchored surface. */
+.editor-wrap.is-fullscreen.is-offset-viewport {
+  position: fixed;
+  inset: var(--source-view-top, 0px) auto auto var(--source-view-left, 0px);
+  z-index: 20;
+}
+@supports (height: 100dvh) {
+  .editor-wrap.is-fullscreen { height: var(--source-view-height, 100dvh); }
+}
+.editor-wrap.is-fullscreen .drop-overlay { pointer-events: none; }
 .source-fullscreen-toolbar {
   flex: 0 0 auto;
   min-height: 54px;
@@ -425,33 +445,29 @@ h1 span { color: var(--mint); display: inline-block; }
 .source-fullscreen-actions { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
 .source-fullscreen-actions .button { min-height: 34px; padding-inline: 10px; font-size: .68rem; }
 .source-fullscreen-close { width: 34px; padding: 0 !important; font-size: 1.15rem !important; }
-.source-fullscreen-editor {
-  display: flex;
-  flex: 1 1 0;
-  min-height: 0;
-  min-width: 0;
-  overflow: hidden;
-}
-.source-fullscreen-editor #source {
+.editor-wrap.is-fullscreen #source {
   flex: 1 1 0;
   width: 100%;
-  height: 100%;
+  height: auto;
   min-height: 0;
   resize: none;
   overscroll-behavior: contain;
+  color: #d3e2e8;
   background: #091117;
   padding: 12px max(12px, env(safe-area-inset-right)) 12px max(12px, env(safe-area-inset-left));
 }
 @media (any-pointer: coarse) {
-  #source, .source-fullscreen-editor #source, #source-fullscreen-content { font-size: 16px; }
+  #source, .editor-wrap.is-fullscreen #source, #source-fullscreen-content { font-size: 16px; }
   .source-fullscreen-actions .button { min-height: 44px; }
 }
-.source-fullscreen-dialog.is-narrow .source-fullscreen-toolbar {
+.editor-wrap.is-fullscreen.is-narrow .source-fullscreen-toolbar {
   gap: 5px;
   padding-inline: 5px;
+  flex-wrap: wrap;
+  justify-content: flex-start;
 }
-.source-fullscreen-dialog.is-narrow .source-fullscreen-heading .panel-kicker { display: none; }
-.source-fullscreen-dialog.is-narrow .source-fullscreen-hint { display: none; }
+.editor-wrap.is-fullscreen.is-narrow .source-fullscreen-heading .panel-kicker { display: none; }
+.editor-wrap.is-fullscreen.is-narrow .source-fullscreen-hint { display: none; }
 #source-fullscreen-content {
   flex: 1 1 0;
   min-width: 0;

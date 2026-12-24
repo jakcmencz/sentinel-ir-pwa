@@ -78,15 +78,15 @@ test("cross-browser smoke test", { skip: !browserSelected }, async () => {
 
   await page.locator("#editor-fullscreen-button").click();
   const fullscreenSource = page.locator("#source");
-  await page.locator("#source-fullscreen-dialog").waitFor({ state: "visible" });
+  await page.waitForSelector("#editor-wrap.is-fullscreen");
   assert.equal(await fullscreenSource.evaluate(node =>
-    document.activeElement === node && Boolean(node.closest("dialog[open]")) && !node.readOnly), true);
+    document.activeElement === node && Boolean(node.closest(".editor-wrap.is-fullscreen")) && !node.readOnly), true);
   await fullscreenSource.fill("const crossBrowserCheck = 42;");
   await page.locator("#source-fullscreen-edit").click();
   assert.equal(await page.locator("#source-fullscreen-content").textContent(), "const crossBrowserCheck = 42;");
   await page.locator("#source-fullscreen-edit").click();
   await page.locator("#source-fullscreen-close").click();
-  await page.waitForFunction(() => document.querySelector("#source").parentElement.id === "editor-wrap");
+  await page.waitForFunction(() => !document.querySelector("#editor-wrap").classList.contains("is-fullscreen"));
   assert.equal(await fullscreenSource.inputValue(), "const crossBrowserCheck = 42;");
   await page.locator("#language-select").selectOption("javascript");
   await page.locator("#analyze-button").click();
