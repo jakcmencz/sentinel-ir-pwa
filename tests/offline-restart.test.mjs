@@ -284,3 +284,153 @@ test("interrupted first install recovers on reconnect or manual retry without lo
     }
   } finally { await browser.close(); }
 });
+
+test("HTTP-200 cache corruption is not offline-ready and is repaired only with matching build bytes", async () => {
+  const rust = prefix + "wasm/tree-sitter-rust.wasm";
+  let wrongVersion = false;
+  let wrongRequested = 0;
+  const server = await serveBuild(0, pathname => {
+    if (wrongVersion && pathname === rust) {
+      wrongRequested++;
+      return true;
+    }
+    return false;
+  });
+  const url = "http://127.0.0.1:" + server.port + prefix;
+  const browser = await chromium.launch({headless:true});
+  const context = await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:"allow"});
+  try {
+    const page = await context.newPage();
+    await page.goto(url,{waitUntil:"networkidle"});
+    await ready(page);
+    await done(page);
+    const original = await page.evaluate(async () => {
+      for (const name of await caches.keys()) {
+        const cache = await caches.open(name);
+        for (const key of await cache.keys()) {
+          if (!new URL(key.url).pathname.endsWith("/tree-sitter-rust.wasm")) continue;
+          const response = await cache.match(key);
+          const bytes = new Uint8Array(await response.arrayBuffer());
+          const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-384",bytes)));
+          bytes[0] ^= 0xff; // same number of bytes, status and MIME
+          await cache.put(key,new Response(bytes,{status:200,headers:response.headers}));
+          return hash;
+        }
+      }
+      throw new Error("Rust parser was not cached");
+    });
+    await context.setOffline(true);
+    const reply = await page.evaluate(() => new Promise(resolve => {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = event => {channel.port1.close();resolve(event.data);};
+      navigator.serviceWorker.controller.postMessage({type:"SENTINEL_OFFLINE_STATUS",repair:false},[channel.port2]);
+    }));
+    assert.ok(reply.missing > 0, "a corrupt cached HTTP 200 response must not count as offline-ready");
+    assert.equal(await page.evaluate(async () => {
+      try { await fetch("./wasm/tree-sitter-rust.wasm"); return true; } catch { return false; }
+    }), false, "the active worker must not serve corrupt bytes while offline");
+    await page.waitForFunction(() => document.querySelector("#offline-status").textContent.includes("incomplete"));
+    wrongVersion = true;
+    await context.setOffline(false);
+    for(let i=0;i<100&&!wrongRequested;i++) await new Promise(resolve=>setTimeout(resolve,50));
+    assert.ok(wrongRequested>0);
+    await page.waitForFunction(() => document.querySelector("#offline-status").textContent.includes("incomplete"));
+    wrongVersion = false;
+    await context.setOffline(true);
+    await page.waitForFunction(() => !navigator.onLine);
+    await context.setOffline(false);
+    await ready(page);
+    const restored = await page.evaluate(async () => {
+      const response = await caches.match("./wasm/tree-sitter-rust.wasm",{ignoreSearch:true});
+      return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-384",await response.arrayBuffer())));
+    });
+    assert.deepEqual(restored,original);
+    await context.setOffline(true);
+    await page.reload({waitUntil:"networkidle"});
+    await ready(page);
+    await page.selectOption("#example-select","rust-command");
+    await done(page);
+    assert.equal(JSON.parse(await page.locator("#ir-output").textContent()).analysisStatus,"complete");
+  } finally {await context.close();await browser.close();await server.stop();}
+});
+
+test("corrupted shell and icon cannot be served from cache or replaced with another build", async () => {
+  const damaged = ["index.html","icon-192.png","manifest.webmanifest"];
+  let wrongVersion = false;
+  const server = await serveBuild(0, pathname =>
+    wrongVersion && damaged.some(asset=>pathname===prefix+asset) ? true : false);
+  const url = "http://127.0.0.1:" + server.port + prefix;
+  const browser = await chromium.launch({headless:true});
+  const context = await browser.newContext({viewport:{width:1280,height:800},serviceWorkers:"allow"});
+  try {
+    const page = await context.newPage();
+    await page.goto(url,{waitUntil:"networkidle"});
+    await ready(page);
+    const original = await page.evaluate(async damaged => {
+      const hashes = {};
+      for (const name of await caches.keys()) {
+        const cache = await caches.open(name);
+        for (const key of await cache.keys()) {
+          const asset = damaged.find(a=>new URL(key.url).pathname === "/sentinel-ir-pwa/"+a);
+          if (!asset) continue;
+          const response = await cache.match(key);
+          const bytes = new Uint8Array(await response.arrayBuffer());
+          hashes[asset] = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-384",bytes)));
+          bytes[0] ^= 0xff;
+          await cache.put(key,new Response(bytes,{status:200,headers:response.headers}));
+        }
+      }
+      return hashes;
+    },damaged);
+    assert.deepEqual(Object.keys(original).sort(),[...damaged].sort());
+    await context.setOffline(true);
+    await page.waitForFunction(()=>document.querySelector("#offline-status").textContent.includes("incomplete"));
+    const requestStatus = () => page.evaluate(async damaged => Promise.all(damaged.map(async asset => {
+      try { await fetch("./"+asset,{mode:"no-cors"}); return true; } catch { return false; }
+    })),damaged);
+    assert.deepEqual(await requestStatus(),damaged.map(()=>false));
+    wrongVersion = true;
+    await context.setOffline(false);
+    await page.waitForFunction(()=>navigator.onLine && document.querySelector("#offline-status").textContent.includes("incomplete"));
+    // Same-origin no-cors requests cannot rely on the browser injecting SRI.
+    assert.deepEqual(await requestStatus(),damaged.map(()=>false));
+    // A deep-link navigation must also fail rather than mixing a wrong shell
+    // with an older installed worker. Keep the original open for repair.
+    const extra = await context.newPage();
+    try { await assert.rejects(()=>extra.goto(url+"missing-deep-link")); }
+    finally {await extra.close();}
+    wrongVersion = false;
+    await context.setOffline(true);
+    await page.waitForFunction(()=>!navigator.onLine);
+    await context.setOffline(false);
+    await ready(page);
+    const restored = await page.evaluate(async damaged=>Object.fromEntries(await Promise.all(damaged.map(async asset=>{
+      const response=await caches.match("./"+asset,{ignoreSearch:true});
+      return [asset,Array.from(new Uint8Array(await crypto.subtle.digest("SHA-384",await response.arrayBuffer())))];
+    }))),damaged);
+    assert.deepEqual(restored,original);
+    // A tracking-query URL may map to the same precache entry. Evict the
+    // icon, then request the valid file through that alias while connected.
+    await page.evaluate(async () => {
+      for (const name of await caches.keys()) {
+        const cache=await caches.open(name);
+        for (const key of await cache.keys()) {
+          if (new URL(key.url).pathname.endsWith("/icon-192.png")) await cache.delete(key);
+        }
+      }
+    });
+    const queried = await page.evaluate(async () => {
+      const response=await fetch("./icon-192.png?utm_source=audit",{mode:"no-cors"});
+      return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-384",await response.arrayBuffer())));
+    });
+    assert.deepEqual(queried,original["icon-192.png"]);
+    // The no-cors fallback is verified but not cached by Workbox. Recheck
+    // and repair explicitly before disconnecting again.
+    await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+    await ready(page);
+    await context.setOffline(true);
+    await page.goto(url+"?restart=verified#editor-wrap",{waitUntil:"networkidle"});
+    await ready(page);
+    await done(page);
+  } finally {await context.close();await browser.close();await server.stop();}
+});

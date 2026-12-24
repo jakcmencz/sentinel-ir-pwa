@@ -867,8 +867,10 @@ async function refreshOfflineStatus(): Promise<void> {
     return;
   }
 
+  badge.dataset.cache = "checking";
+  label.textContent = "Verifying offline cache";
   try {
-    // Check the active worker's exact revision keys first; a complete cache
+    // Check the active worker's exact revision keys and bytes; a complete cache
     // needs no network. A connected browser can restore missing assets,
     // with an integrity check inside the worker.
     let result = await checkActiveWorkerCache(controller, false);

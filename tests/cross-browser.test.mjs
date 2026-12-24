@@ -125,7 +125,32 @@ test("cross-browser smoke test", { skip: !browserSelected }, async () => {
   const downloaded = await requested;
   const { readFile } = await import("node:fs/promises");
   assert.deepEqual(JSON.parse(await readFile(await downloaded.path(), "utf8")), offlineConfig);
+  const corrupted = await page.evaluate(async () => {
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name);
+      for (const key of await cache.keys()) {
+        if (!new URL(key.url).pathname.endsWith("/icon-192.png")) continue;
+        const response = await cache.match(key);
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        bytes[0] ^= 0xff;
+        await cache.put(key, new Response(bytes, {status:200, headers: response.headers}));
+        return true;
+      }
+    }
+    return false;
+  });
+  assert.equal(corrupted, true);
+  const integrityStatus = await page.evaluate(() => new Promise(resolve => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = event => { channel.port1.close(); resolve(event.data); };
+    navigator.serviceWorker.controller.postMessage({type:"SENTINEL_OFFLINE_STATUS", repair:false},[channel.port2]);
+  }));
+  assert.ok(integrityStatus.missing > 0, browserName + " must detect corrupt HTTP 200 cache bytes");
+  assert.equal(await page.evaluate(async () => {
+    try { await fetch("./icon-192.png", {mode:"no-cors"}); return true; } catch { return false; }
+  }), false);
   await context.setOffline(false);
+  await page.waitForSelector('#offline-status[data-cache="ready"]', {timeout:30000});
 
   const layout = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
