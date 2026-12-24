@@ -145,7 +145,7 @@
       <section class="bottom-note"><div class="bottom-note-mark">i</div><div><strong>Static analysis, not a security verdict.</strong><p>An incomplete parse, low risk level or empty signal list is not proof that code is safe. Sentinel-IR summarizes selected structure and capabilities; it does not execute the source or understand every runtime path.</p></div></section>
     </main>
 
-    <footer class="footer"><span>Sentinel-IR <span id="engine-version">WebAssembly engine</span></span><span><a href="https://github.com/jakcmencz/sentinel-ir">Engine source</a><a href="https://www.npmjs.com/package/sentinel-ir">npm package</a><a href="licenses/">Third-party notices</a></span></footer>
+    <footer class="footer"><span>Sentinel-IR engine <span id="engine-version">WebAssembly</span> · App build: <span id="app-build">local</span></span><span><a href="https://github.com/jakcmencz/sentinel-ir">Engine source</a><a href="https://www.npmjs.com/package/sentinel-ir">npm package</a><a href="licenses/">Third-party notices</a></span></footer>
   </div>
 
   <dialog class="install-dialog" id="install-dialog" aria-labelledby="install-title">
@@ -154,7 +154,7 @@
     <h2 id="install-title">Install Sentinel-IR</h2><p id="install-intro"></p><ol id="install-steps"></ol><p class="dialog-footnote" id="install-footnote"></p>
     <button class="button button-primary dialog-done" id="install-done" type="button">Got it</button>
   </dialog>
-  <dialog class="source-fullscreen-dialog" id="source-fullscreen-dialog" aria-label="Fullscreen source viewer">
+  <dialog class="source-fullscreen-dialog" id="source-fullscreen-dialog" aria-label="Fullscreen source editor">
     <div class="source-fullscreen-shell">
       <header class="source-fullscreen-toolbar">
         <div class="source-fullscreen-heading">
@@ -163,12 +163,13 @@
           <span class="source-fullscreen-count" id="source-fullscreen-count">0 lines</span>
         </div>
         <div class="source-fullscreen-actions">
-          <button class="button button-quiet" id="source-fullscreen-edit" type="button">Back to editor</button>
-          <button class="button button-quiet source-fullscreen-close" id="source-fullscreen-close" type="button" aria-label="Close fullscreen source viewer">×</button>
+          <button class="button button-quiet" id="source-fullscreen-edit" type="button" aria-pressed="false">Read only</button>
+          <button class="button button-quiet source-fullscreen-close" id="source-fullscreen-close" type="button" aria-label="Close fullscreen source editor">×</button>
         </div>
       </header>
-      <pre id="source-fullscreen-content" tabindex="0" aria-label="Scrollable source code"></pre>
-      <p class="source-fullscreen-hint">Swipe to scroll · Swipe sideways for long lines · Esc to close</p>
+      <div id="source-fullscreen-editor" class="source-fullscreen-editor"></div>
+      <pre id="source-fullscreen-content" tabindex="0" aria-label="Scrollable source code" hidden></pre>
+      <p class="source-fullscreen-hint">Tap to type · Swipe in either direction · Read only to browse</p>
     </div>
   </dialog>
   <script type="module" src="/src/main.ts"></script>

@@ -27,6 +27,8 @@ The editor is session-only: source is not saved automatically and is lost when y
 - Start with a harmless JavaScript example, paste code, open a supported source file, or drag and drop one.
 - Choose a language or use best-effort language detection. Automatic detection is a convenience, not a parser guarantee.
 - The editor and file picker share a 2 MiB UTF-8 source limit. Oversized pasted text is blocked before parsing.
+- **Full screen** opens the same editable source buffer and focuses it for typing. Use **Read only** to browse or select text without the keyboard, then **Edit** to resume. Closing full screen retains your edits.
+- The footer identifies both the engine version and the frontend build (short commit SHA, including offline); a local build without a supplied SHA displays `local`.
 - Read a short explanation for each example. Signals flag behavior worth checking. Select a line to inspect it. Longer lists show ten findings per page, with the full count in the Signals tab.
 - Editing clears previous findings and disables copying until the next analysis. Editing part of a file keeps its filename so the engine can recognize a Cargo build script. Replacing the whole editor contents resets the filename.
 - Inspect routes, imports, calls and signal IDs under **Facts**. **Size** compares UTF-8 bytes with minified JSON. **Compact IR** shows the structured result, including the original parser status and risk metadata. Review names and values before sharing the formatted JSON.

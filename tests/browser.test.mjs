@@ -90,6 +90,11 @@ test("all five language grammars work offline and requests stay on this origin",
     "the default example should contain real source lines, not escaped newline text");
   await page.waitForFunction(() => document.querySelector("#offline-status")?.dataset.cache === "ready", null, { timeout: 60000 });
   await page.waitForFunction(() => Boolean(navigator.serviceWorker?.controller), null, { timeout: 30000 });
+  const expectedBuild = /^[0-9a-f]{8,40}$/i.test(process.env.VITE_APP_BUILD_SHA || "")
+    ? process.env.VITE_APP_BUILD_SHA.slice(0, 8) : "local";
+  assert.equal(await page.locator("#app-build").textContent(), expectedBuild);
+  assert.match(await page.locator("#engine-version").textContent(), /^v\d/);
+
 
   // Check the whole catalog against the real worker, disconnected. Only the
   // deliberately broken lesson may produce a partial parse.
@@ -202,6 +207,9 @@ test("all five language grammars work offline and requests stay on this origin",
   );
   assert.equal(await page.locator("#offline-status").getAttribute("data-cache"), "ready",
     "the complete app and parser cache should still be available after an offline reload");
+  assert.equal(await page.locator("#app-build").textContent(), expectedBuild,
+    "the cached frontend must retain its own build identity offline");
+
 
   for (const [language, code] of examples) {
     await page.locator("#source").fill(code);
@@ -636,7 +644,7 @@ test("focused mobile code editor scrolls large pasted source vertically and hori
 
   // CDP gestures use viewport coordinates. The editor sits below the intro
   // on narrow screens, so bring it into view before measuring the touch point.
-  await editor.evaluate(node => node.scrollIntoView({ block: "center", inline: "center" }));
+  await editor.evaluate(node => { node.scrollIntoView({ block: "center", inline: "center" }); node.focus({preventScroll:true}); node.setSelectionRange(0,0); });
   const touchPoint = await editor.evaluate(node => {
     const rect = node.getBoundingClientRect();
     return {
@@ -1089,6 +1097,97 @@ test("focused code editor scrolls vertically and horizontally after pinch zoom",
 });
 
 
+
+test("fullscreen opens an editable source, tracks the visible viewport and preserves edits", async () => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true
+  });
+  const page = await context.newPage();
+  await page.goto(appUrl, { waitUntil: "networkidle" });
+  await page.waitForSelector('#result-panel[data-state="done"]');
+  const source = page.locator("#source");
+  await source.evaluate(node => {
+    node.value = Array.from({ length: 3000 }, (_, i) =>
+      `const row_${i} = "${"x".repeat(160)}";`).join("\n");
+    node.dispatchEvent(new Event("input", { bubbles: true }));
+    node.setSelectionRange(0, 0);
+    node.scrollTop = node.scrollLeft = 0;
+  });
+  await page.locator("#editor-fullscreen-button").tap();
+  const dialog = page.locator("#source-fullscreen-dialog");
+  await dialog.waitFor({ state: "visible" });
+  assert.equal(await source.evaluate(node => node === document.activeElement && !node.readOnly && Boolean(node.closest("dialog[open]"))), true,
+    "the user's tap must synchronously focus an actual editable text field inside fullscreen");
+  assert.equal(await page.locator("#source").count(), 1);
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
+  const checkGeometry = async () => {
+    // Resize/zoom events are asynchronous; wait for the viewport listener
+    // rather than sampling the previous frame before its resize notification.
+    await page.waitForFunction(() => {
+      const r = document.querySelector("#source-fullscreen-dialog").getBoundingClientRect(), v = visualViewport;
+      return [r.left-v.offsetLeft, r.top-v.offsetTop, r.width-v.width, r.height-v.height].every(n => Math.abs(n)<2);
+    }, null, { timeout: 5000 });
+    const metrics = await dialog.evaluate(node => {
+      const r = node.getBoundingClientRect(), v = visualViewport, e = document.querySelector("#source").getBoundingClientRect();
+      return { x: r.left - v.offsetLeft, y: r.top - v.offsetTop,
+        w: r.width - v.width, h: r.height - v.height, editorHeight: e.height, editorWidth: e.width };
+    });
+    for (const axis of ["x", "y", "w", "h"]) assert.ok(Math.abs(metrics[axis]) <= 2, JSON.stringify(metrics));
+    assert.ok(metrics.editorHeight > 70 && metrics.editorWidth > 100, JSON.stringify(metrics));
+  };
+  await checkGeometry();
+  const swipe = async (x1, y1, x2, y2) => {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{x:x1,y:y1,id:1}] });
+    for (let i=1;i<=8;i++) {
+      await cdp.send("Input.dispatchTouchEvent", {type:"touchMove", touchPoints:[{x:x1+(x2-x1)*i/8,y:y1+(y2-y1)*i/8,id:1}]});
+      await delay(20);
+    }
+    await cdp.send("Input.dispatchTouchEvent", {type:"touchEnd",touchPoints:[]});
+  };
+  const rect = await source.boundingBox();
+  const x = rect.x + rect.width/2, y = rect.y + rect.height/2;
+  await swipe(x,y+75,x,y-75);
+  await page.waitForFunction(() => document.querySelector("#source").scrollTop > 30, null, {timeout: 5000});
+  await swipe(x+75,y,x-75,y);
+  await page.waitForFunction(() => document.querySelector("#source").scrollLeft > 30, null, {timeout: 5000});
+  await cdp.send("Input.dispatchTouchEvent", {type:"touchStart",touchPoints:[{x:x-40,y,id:1},{x:x+40,y,id:2}]});
+  for (let i=1;i<=8;i++) {
+    await cdp.send("Input.dispatchTouchEvent", {type:"touchMove",touchPoints:[{x:x-40-i*5,y,id:1},{x:x+40+i*5,y,id:2}]});
+    await delay(20);
+  }
+  await cdp.send("Input.dispatchTouchEvent", {type:"touchEnd",touchPoints:[]});
+  await page.waitForFunction(() => visualViewport.scale > 1.2, null, {timeout:10000});
+  await page.waitForFunction(() => {
+    const d = document.querySelector("#source-fullscreen-dialog").getBoundingClientRect(), v = visualViewport;
+    return Math.abs(d.left-v.offsetLeft)<2 && Math.abs(d.width-v.width)<2 && Math.abs(d.top-v.offsetTop)<2;
+  });
+  await checkGeometry();
+  await cdp.send("Emulation.setPageScaleFactor",{pageScaleFactor:1});
+  await page.waitForFunction(()=>visualViewport.scale < 1.1);
+  // A shorter visible viewport models the layout pressure caused by a keyboard.
+  // Headless Chromium cannot test the actual Android IME.
+  await page.setViewportSize({width:390,height:410});
+  await checkGeometry();
+  await source.fill("const editedInFullscreen = true;");
+  assert.equal(await page.locator("#result-panel").getAttribute("data-state"), "stale");
+  await page.locator("#source-fullscreen-edit").tap();
+  assert.match(await page.locator("#source-fullscreen-content").textContent(), /editedInFullscreen/);
+  await page.locator("#source-fullscreen-edit").tap();
+  assert.equal(await source.evaluate(node => node === document.activeElement), true);
+  await source.press("End");
+  await source.pressSequentially("\nconst second = 2;");
+  await page.locator("#source-fullscreen-close").tap();
+  await page.waitForFunction(() => document.querySelector("#source").parentElement.id === "editor-wrap");
+  assert.match(await source.inputValue(), /editedInFullscreen[\s\S]*second/);
+  assert.equal(await page.locator("#source-count").textContent().then(s=>s.startsWith("2 lines")), true);
+  await page.setViewportSize({width:390,height:844});
+  await page.locator("#analyze-button").click();
+  await page.waitForSelector('#result-panel[data-state="done"]');
+  assert.equal(await page.locator("#risk-pill").textContent(), "low");
+  await context.close();
+});
+
 test("fullscreen source viewer scrolls a 3000-line repository on touch", async () => {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -1107,6 +1206,7 @@ test("fullscreen source viewer scrolls a 3000-line repository on touch", async (
   });
 
   await page.locator("#editor-fullscreen-button").click();
+  await page.locator("#source-fullscreen-edit").click();
   const dialog = page.locator("#source-fullscreen-dialog");
   const viewer = page.locator("#source-fullscreen-content");
   await assert.doesNotReject(() => dialog.waitFor({ state: "visible" }));
@@ -1210,10 +1310,13 @@ test("fullscreen source viewer scrolls a 3000-line repository on touch", async (
   await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
   await page.waitForFunction(() => visualViewport.scale < 1.1, null, { timeout: 5000 });
   await page.locator("#source-fullscreen-edit").click();
-  assert.equal(await dialog.evaluate(node => node.open), false,
-    "Back to editor must close the fullscreen reader");
+  assert.equal(await dialog.evaluate(node => node.open), true, "Edit stays fullscreen");
   assert.equal(await editor.evaluate(node => document.activeElement === node), true,
-    "Back to editor must return focus to the editable source field");
+    "Edit must focus the editable source field");
+  await page.locator("#source-fullscreen-close").click();
+  await page.waitForFunction(() => document.querySelector("#source").parentElement.id === "editor-wrap");
+  assert.equal(await dialog.evaluate(node => node.open), false);
+  assert.equal(await page.locator("#editor-fullscreen-button").evaluate(node => document.activeElement === node), true);
   await context.close();
 });
 
@@ -1228,6 +1331,7 @@ test("fullscreen source viewer allows copying selected source text", async () =>
   await page.goto(appUrl, { waitUntil: "networkidle" });
   await page.locator("#source").fill("const copyMe = 'selectable source';");
   await page.locator("#editor-fullscreen-button").click();
+  await page.locator("#source-fullscreen-edit").click();
 
   const viewer = page.locator("#source-fullscreen-content");
   const selectionStyle = await viewer.evaluate(node => ({
@@ -1311,9 +1415,15 @@ test("fullscreen source viewer remains scrollable when opened after page pinch z
   // Open the reader after the page is already zoomed, matching the alternate
   // real-device sequence rather than only zooming after the dialog is open.
   await page.evaluate(() => document.querySelector("#editor-fullscreen-button").click());
+  await page.locator("#source-fullscreen-edit").click();
   const dialog = page.locator("#source-fullscreen-dialog");
   const viewer = page.locator("#source-fullscreen-content");
   await dialog.waitFor({ state: "visible" });
+  const bounds = await dialog.evaluate(node => {
+    const r = node.getBoundingClientRect(), v = visualViewport;
+    return [r.left-v.offsetLeft, r.top-v.offsetTop, r.width-v.width, r.height-v.height];
+  });
+  assert.ok(bounds.every(n => Math.abs(n) <= 2), "fullscreen must match an already zoomed visual viewport: " + bounds);
   await page.waitForFunction(
     () => document.querySelector("#source-fullscreen-content").classList.contains("is-zoomed"),
     null,
