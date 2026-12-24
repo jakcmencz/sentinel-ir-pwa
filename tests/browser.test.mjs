@@ -1267,10 +1267,31 @@ test("fullscreen source viewer scrolls a 3000-line repository on touch", async (
     await viewer.evaluate(node => getComputedStyle(node).touchAction)
   ), "the fullscreen viewer must preserve native pan gestures after pinch zoom");
 
-  const point = await page.evaluate(() => ({
-    x: Math.round(visualViewport.width / 2),
-    y: Math.round(visualViewport.height / 2)
-  }));
+  // Pinch handling and the dialog's visual-viewport resize are asynchronous.
+  // Wait for the visible reader rectangle to settle instead of swiping while
+  // the compositor is still changing the transform.
+  const touchPoint = async () => viewer.evaluate(async node => {
+    const v = visualViewport;
+    let stable = 0, previous = "";
+    for (let frame = 0; frame < 90 && stable < 5; frame++) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const r = node.getBoundingClientRect();
+      const position = [v.scale, v.offsetLeft, v.offsetTop, v.width, v.height,
+        r.left, r.top, r.right, r.bottom].join("/");
+      stable = position === previous ? stable + 1 : 0;
+      previous = position;
+    }
+    const r = node.getBoundingClientRect();
+    const left = Math.max(0, r.left - v.offsetLeft);
+    const top = Math.max(0, r.top - v.offsetTop);
+    const right = Math.min(v.width, r.right - v.offsetLeft);
+    const bottom = Math.min(v.height, r.bottom - v.offsetTop);
+    return { x: (left + right) / 2, y: (top + bottom) / 2,
+      width: right - left, height: bottom - top, stable };
+  });
+  const point = await touchPoint();
+  assert.equal(point.stable, 5, "reader viewport must settle after pinch");
+  assert.ok(point.width > 145 && point.height > 145, JSON.stringify(point));
   const touch = async (startX, startY, endX, endY) => {
     await cdp.send("Input.dispatchTouchEvent", {
       type: "touchStart", touchPoints: [{ x: startX, y: startY, id: 1 }]
@@ -1289,7 +1310,8 @@ test("fullscreen source viewer scrolls a 3000-line repository on touch", async (
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   };
 
-  await touch(point.x, point.y + 90, point.x, point.y - 90);
+  const verticalDistance = Math.min(90, point.height / 2 - 12);
+  await touch(point.x, point.y + verticalDistance, point.x, point.y - verticalDistance);
   await page.waitForFunction(
     () => document.querySelector("#source-fullscreen-content").scrollTop > 30,
     null,
@@ -1298,7 +1320,11 @@ test("fullscreen source viewer scrolls a 3000-line repository on touch", async (
   const vertical = await viewer.evaluate(node => node.scrollTop);
   assert.ok(vertical > 30, "one-finger vertical swipe must scroll the fullscreen source");
 
-  await touch(point.x + 90, point.y, point.x - 90, point.y);
+  const horizontalPoint = await touchPoint();
+  assert.equal(horizontalPoint.stable, 5);
+  const horizontalDistance = Math.min(90, horizontalPoint.width / 2 - 12);
+  await touch(horizontalPoint.x + horizontalDistance, horizontalPoint.y,
+    horizontalPoint.x - horizontalDistance, horizontalPoint.y);
   await page.waitForFunction(
     () => document.querySelector("#source-fullscreen-content").scrollLeft > 30,
     null,
@@ -1306,6 +1332,25 @@ test("fullscreen source viewer scrolls a 3000-line repository on touch", async (
   );
   const horizontal = await viewer.evaluate(node => node.scrollLeft);
   assert.ok(horizontal > 30, "one-finger horizontal swipe must scroll long source lines");
+
+  // A browser can deliver a non-cancelable move just after pinch. Our
+  // manual pan mode must still consume its delta; this explicitly exercises
+  // that event variant in addition to the earlier real CDP gestures.
+  const nonCancelableDelta = await viewer.evaluate(node => {
+    const initial = node.scrollTop;
+    const touch = (y) => new Touch({ identifier: 42, target: node, clientX: 75, clientY: y });
+    node.dispatchEvent(new TouchEvent("touchstart", {
+      touches: [touch(150)], bubbles: true, cancelable: true
+    }));
+    node.dispatchEvent(new TouchEvent("touchmove", {
+      touches: [touch(100)], bubbles: true, cancelable: false
+    }));
+    node.dispatchEvent(new TouchEvent("touchend", {
+      touches: [], bubbles: true
+    }));
+    return node.scrollTop - initial;
+  });
+  assert.ok(nonCancelableDelta >= 40, "a non-cancelable one-finger move must not freeze the zoomed reader");
 
   await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
   await page.waitForFunction(() => visualViewport.scale < 1.1, null, { timeout: 5000 });

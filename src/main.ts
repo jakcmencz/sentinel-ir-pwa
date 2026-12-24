@@ -1018,8 +1018,11 @@ function enableZoomedTouchPan(
       activeTouch.dragging = true;
     }
 
-    if (!event.cancelable) { activeTouch = null; return; }
-    event.preventDefault();
+    // The target already declares touch-action: pinch-zoom in manual mode.
+    // Chromium may mark a move non-cancelable immediately after pinch; it
+    // must not discard the one-finger scroll just because preventDefault
+    // is unavailable. Multi-touch and long-press still exit above.
+    if (event.cancelable) event.preventDefault();
     const previousTop = target.scrollTop;
     target.scrollTop += deltaY;
     target.scrollLeft += deltaX;
