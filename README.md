@@ -61,6 +61,19 @@ npx -y sentinel-ir-mcp@stable-0.5 setup
 The setup wizard asks which client to configure, shows the proposed configuration
 change and asks before writing it. It requires Node.js 20 or newer. It gives the
 agent access to the project folder used for setup, not the whole computer.
+
+### Prepare an offline MCP server
+
+The PWA and MCP server are separate. A local MCP server can run without internet after Node.js and all npm dependencies have been installed. A cloud model or remote AI client still needs its own network access.
+
+The PWA now includes an offline **Prepare MCP for offline agents** guide and a copyable local stdio configuration formatter. Install in a tools directory outside the project while connected:
+
+```sh
+npm install --prefix sentinel-ir-local --save-exact sentinel-ir-mcp@stable-0.5
+```
+
+Keep the installed directory, including `node_modules` and the lockfile. Configure the client with the Node executable and the absolute path to `sentinel-ir-local/node_modules/sentinel-ir-mcp/bin/sentinel-ir-mcp.js`, followed by explicit allowed project paths and any existing exclusions. The generated JSON is formatted entirely in the browser, is not persisted or sent, and is not an installation or filesystem-access tool. In the tested MCP 0.5.26 release, the setup wizard writes an npx entry and doctor expects that entry; for a manual direct entry, test the actual MCP tools in the client instead of rerunning setup over it. Warm npx cache can also work with `--offline`, but a cold or evicted cache cannot install packages offline. The offline guide does not include or run a language model.
+
 See the [MCP package and full setup guide](https://www.npmjs.com/package/sentinel-ir-mcp)
 or the [official MCP Registry entry](https://registry.modelcontextprotocol.io/?q=sentinel-ir-mcp).
 

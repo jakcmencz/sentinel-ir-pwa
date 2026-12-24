@@ -108,6 +108,14 @@ test("cross-browser smoke test", { skip: !browserSelected }, async () => {
   await page.selectOption("#example-select", "rust-command");
   await page.waitForSelector('#result-panel[data-state="done"]');
   assert.equal(JSON.parse(await page.locator("#ir-output").textContent()).analysisStatus, "complete");
+  await page.locator("#mcp-offline summary").click();
+  await page.locator("#mcp-offline-tools").fill("/home/test/sentinel-ir-local");
+  await page.locator("#mcp-offline-project").fill("/home/test/project");
+  const offlineConfig = JSON.parse(await page.locator("#mcp-offline-config").textContent());
+  assert.deepEqual(offlineConfig, { mcpServers: { "sentinel-ir": {
+    command: "node", args: ["/home/test/sentinel-ir-local/node_modules/sentinel-ir-mcp/bin/sentinel-ir-mcp.js",
+      "/home/test/project"]
+  } } });
   await context.setOffline(false);
 
   const layout = await page.evaluate(() => ({

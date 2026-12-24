@@ -148,13 +148,55 @@
           </nav>
         </div>
         <div class="mcp-integration-setup">
-          <span class="mcp-requirement">Requires Node.js 20 or newer</span>
+          <span class="mcp-requirement">Online setup · Requires Node.js 20 or newer</span>
           <div class="mcp-command-row">
             <code class="mcp-install-command" id="mcp-install-command">npx -y sentinel-ir-mcp@stable-0.5 setup</code>
             <button class="button mcp-copy-button" id="copy-mcp-command" type="button">Copy command</button>
           </div>
-          <p class="mcp-copy-status" id="mcp-copy-status" role="status" aria-live="polite">The setup wizard asks which client to configure and confirms the change before writing. The MCP server is a separate local install; this browser demo does not send source code to your agent.</p>
+          <p class="mcp-copy-status" id="mcp-copy-status" role="status" aria-live="polite">The setup wizard asks which client to configure and confirms the change before writing. It may download packages. The MCP server is a separate local install; this browser demo does not send source code to your agent.</p>
         </div>
+        <details class="mcp-offline" id="mcp-offline">
+          <summary>Prepare MCP for offline agents</summary>
+          <div class="mcp-offline-body">
+            <p><strong>Offline analysis, not an offline AI model.</strong> The local Node.js MCP server speaks stdio and can analyze files without internet once installed. The PWA cannot start a server on your device. A cloud AI model or remote client may still need internet; an offline agent needs a local model and MCP-capable client.</p>
+            <h3>1 · Install once while online</h3>
+            <p>In a tools directory outside the project, run this command. It installs the stable 0.5 release in <code>sentinel-ir-local</code> and records resolved dependencies in a lockfile. Keep that folder, including its <code>node_modules</code>.</p>
+            <div class="mcp-command-row">
+              <code class="mcp-install-command" id="mcp-offline-install-command">npm install --prefix sentinel-ir-local --save-exact sentinel-ir-mcp@stable-0.5</code>
+              <button class="button mcp-copy-button" id="copy-mcp-offline-install" type="button">Copy install</button>
+            </div>
+            <p class="mcp-copy-status" id="mcp-offline-install-status" role="status" aria-live="polite">Install while connected. The regular npx command may depend on its cache; a fresh installation cannot be downloaded offline.</p>
+            <h3>2 · Generate a local stdio configuration</h3>
+            <p>Enter real absolute paths on the device running your agent. This page only formats the configuration; it cannot check your disk. It does not store or send paths. Use your Node executable's absolute path if your client cannot find <code>node</code> (run <code>node -p "process.execPath"</code> in its environment).</p>
+            <div class="mcp-offline-fields">
+              <label>Client format
+                <select id="mcp-offline-client">
+                  <option value="mcpServers">Cursor / Claude Desktop / Windsurf</option>
+                  <option value="vscode">VS Code</option>
+                  <option value="stdio">Generic MCP stdio entry</option>
+                </select>
+              </label>
+              <label>Node executable
+                <input id="mcp-offline-node" type="text" value="node" autocomplete="off" spellcheck="false">
+              </label>
+              <label>Installed sentinel-ir-local folder
+                <input id="mcp-offline-tools" type="text" placeholder="/home/you/tools/sentinel-ir-local" autocomplete="off" spellcheck="false">
+              </label>
+              <label>Allowed project folder
+                <input id="mcp-offline-project" type="text" placeholder="/home/you/my-project" autocomplete="off" spellcheck="false">
+              </label>
+              <label class="mcp-offline-excludes">Exclusions (optional · one pattern per line)
+                <textarea id="mcp-offline-excludes" rows="2" placeholder="secrets&#10;config/prod.js" autocomplete="off" spellcheck="false"></textarea>
+              </label>
+            </div>
+            <p class="mcp-copy-status" id="mcp-offline-config-status" role="status" aria-live="polite">Enter the two absolute folder paths to generate the configuration.</p>
+            <pre id="mcp-offline-config" tabindex="0" aria-label="Local MCP configuration">No configuration yet.</pre>
+            <button type="button" class="button mcp-copy-button" id="copy-mcp-offline-config" disabled>Copy configuration</button>
+            <p>Merge the Sentinel-IR entry into your existing client config, not the entire file. This starts the installed JavaScript directly, without npx or registry lookups. Keep the allowed folder narrow and retain your existing exclusions. In the tested 0.5.26 release, the setup wizard and doctor expect npx-style entries, so do not rerun setup over this manual local entry; verify the actual connection and three tools in your client.</p>
+            <h3>3 · Test before disconnecting</h3>
+            <p>Restart your client, check that <code>analyze_code</code>, <code>analyze_file</code> and <code>analyze_directory</code> are available, then disconnect and run a test with your local agent. Registry links and first-time package downloads still require internet. This guide and the configuration generator work offline after the PWA is ready.</p>
+          </div>
+        </details>
       </section>
 
       <section class="bottom-note"><div class="bottom-note-mark">i</div><div><strong>Static analysis, not a security verdict.</strong><p>An incomplete parse, low risk level or empty signal list is not proof that code is safe. Sentinel-IR summarizes selected structure and capabilities; it does not execute the source or understand every runtime path.</p></div></section>
