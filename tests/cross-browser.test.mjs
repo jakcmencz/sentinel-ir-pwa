@@ -116,6 +116,15 @@ test("cross-browser smoke test", { skip: !browserSelected }, async () => {
     command: "node", args: ["/home/test/sentinel-ir-local/node_modules/sentinel-ir-mcp/bin/sentinel-ir-mcp.js",
       "/home/test/project"]
   } } });
+  await page.locator("#mcp-offline-excludes").fill(".//secret.js");
+  assert.equal(await page.locator("#copy-mcp-offline-config").isDisabled(), true);
+  assert.equal(await page.locator("#download-mcp-offline-config").isDisabled(), true);
+  await page.locator("#mcp-offline-excludes").fill("");
+  const requested = page.waitForEvent("download");
+  await page.locator("#download-mcp-offline-config").click();
+  const downloaded = await requested;
+  const { readFile } = await import("node:fs/promises");
+  assert.deepEqual(JSON.parse(await readFile(await downloaded.path(), "utf8")), offlineConfig);
   await context.setOffline(false);
 
   const layout = await page.evaluate(() => ({
