@@ -3,6 +3,7 @@ import type { ParseError } from "sentinel-ir";
 import { examples } from "./examples";
 import { registerSW } from "virtual:pwa-register";
 import { attemptServiceWorkerUpdate } from "./update.js";
+import { OFFLINE_MCP_INSTALL_COMMAND, buildOfflineMcpConfig } from "./offlineMcp";
 
 type RiskSignal = { signal: string; line: number; evidence?: string };
 type CompactIr = {
@@ -1331,12 +1332,59 @@ function setupMcpIntegration(): void {
       }
       await navigator.clipboard.writeText(MCP_SETUP_COMMAND);
       button.textContent = "Copied";
-      status.textContent = "Copied. Open a terminal in your project folder and paste the command.";
+      status.textContent = "Copied. When connected, open a terminal in your project folder and paste the command.";
     } catch {
       button.textContent = "Copy unavailable";
       status.textContent = "Clipboard access was blocked. Select the command above and copy it manually.";
     }
   });
+
+  const installCommand = $("mcp-offline-install-command");
+  const installStatus = $("mcp-offline-install-status");
+  const installButton = $<HTMLButtonElement>("copy-mcp-offline-install");
+  installCommand.textContent = OFFLINE_MCP_INSTALL_COMMAND;
+  installButton.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(OFFLINE_MCP_INSTALL_COMMAND);
+      installButton.textContent = "Copied";
+      installStatus.textContent = "Copied. Run this once while online, in a folder outside the project.";
+    } catch {
+      installStatus.textContent = "Clipboard access was blocked. Select and copy the install command manually.";
+    }
+  });
+
+  const client = $<HTMLSelectElement>("mcp-offline-client");
+  const node = $<HTMLInputElement>("mcp-offline-node");
+  const tools = $<HTMLInputElement>("mcp-offline-tools");
+  const project = $<HTMLInputElement>("mcp-offline-project");
+  const excludes = $<HTMLTextAreaElement>("mcp-offline-excludes");
+  const result = $("mcp-offline-config");
+  const configStatus = $("mcp-offline-config-status");
+  const copy = $<HTMLButtonElement>("copy-mcp-offline-config");
+  let json = "";
+  const updateConfig = (): void => {
+    const built = buildOfflineMcpConfig({ client: client.value, node: node.value, tools: tools.value, project: project.value, excludes: excludes.value });
+    json = built.json;
+    result.textContent = json || "No configuration yet.";
+    copy.disabled = !json;
+    copy.textContent = "Copy configuration";
+    configStatus.textContent = built.error || "Configuration ready. Verify the paths on your device.";
+  };
+  for (const field of [client, node, tools, project, excludes]) {
+    field.addEventListener("input", updateConfig);
+    field.addEventListener("change", updateConfig);
+  }
+  copy.addEventListener("click", async () => {
+    if (!json) return;
+    try {
+      await navigator.clipboard.writeText(json);
+      copy.textContent = "Copied";
+      configStatus.textContent = "Copied. Merge the entry into your client configuration.";
+    } catch {
+      configStatus.textContent = "Clipboard access was blocked. Select and copy the JSON manually.";
+    }
+  });
+  // No storage or network calls: these values live only in this page.
 }
 
 function initialize(): void {

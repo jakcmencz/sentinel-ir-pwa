@@ -2067,3 +2067,77 @@ test("the first tab can apply a worker update without reloading another editor",
     await context.close();
   }
 });
+
+test("offline MCP guide builds portable local stdio configurations without network or persistence", async () => {
+  const context = await browser.newContext({ viewport: { width: 320, height: 720 },
+    isMobile: true, hasTouch: true, serviceWorkers: "allow" });
+  try {
+    const page = await context.newPage();
+    const outside = [];
+    const pathTransfers = [];
+    context.on("request", request => {
+      if (new URL(request.url()).origin !== origin) outside.push(request.url());
+      if ((request.postData() || "").includes("PRIVATE_MCP_PROJECT") ||
+          request.url().includes("PRIVATE_MCP_PROJECT")) pathTransfers.push(request.url());
+    });
+    await page.goto(appUrl, { waitUntil: "networkidle" });
+    await page.waitForSelector('#offline-status[data-cache="ready"]', { timeout: 60000 });
+    await context.setOffline(true);
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForSelector('#offline-status[data-cache="ready"]');
+    await page.locator("#mcp-offline summary").tap();
+    assert.match(await page.locator("#mcp-offline").innerText(), /cloud AI model/);
+    const install = "npm install --prefix sentinel-ir-local --save-exact sentinel-ir-mcp@stable-0.5";
+    assert.equal(await page.locator("#mcp-offline-install-command").textContent(), install);
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
+    await page.locator("#copy-mcp-offline-install").tap();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), install);
+    const tools = page.locator("#mcp-offline-tools");
+    const project = page.locator("#mcp-offline-project");
+    const node = page.locator("#mcp-offline-node");
+    const copy = page.locator("#copy-mcp-offline-config");
+    assert.equal(await copy.isDisabled(), true);
+    await tools.fill("/home/you/tools/sentinel-ir-local");
+    await project.fill("/"); // refuse whole disk
+    assert.equal(await copy.isDisabled(), true);
+    await project.fill("/home/you/PRIVATE_MCP_PROJECT");
+    await page.locator("#mcp-offline-excludes").fill("secrets\nconfig/prod.js");
+    assert.equal(await copy.isEnabled(), true);
+    const posix = JSON.parse(await page.locator("#mcp-offline-config").textContent());
+    assert.deepEqual(posix, { mcpServers: { "sentinel-ir": {
+      command: "node", args: [
+        "/home/you/tools/sentinel-ir-local/node_modules/sentinel-ir-mcp/bin/sentinel-ir-mcp.js",
+        "--exclude=secrets", "--exclude=config/prod.js", "/home/you/PRIVATE_MCP_PROJECT"
+      ]
+    } } });
+    await page.locator("#mcp-offline-excludes").fill("../outside");
+    assert.equal(await copy.isDisabled(), true);
+    await page.locator("#mcp-offline-excludes").fill("");
+    await page.locator("#mcp-offline-client").selectOption("vscode");
+    await tools.fill("C:\\Users\\Test User\\sentinel-ir-local");
+    await project.fill("C:\\"); // refuse whole disk
+    assert.equal(await copy.isDisabled(), true);
+    await project.fill("C:\\Work Space\\PRIVATE_MCP_PROJECT");
+    await node.fill("C:\\Program Files\\nodejs\\node.exe");
+    const windows = JSON.parse(await page.locator("#mcp-offline-config").textContent());
+    assert.deepEqual(windows, { servers: { "sentinel-ir": {
+      type: "stdio", command: "C:\\Program Files\\nodejs\\node.exe",
+      args: ["C:\\Users\\Test User\\sentinel-ir-local\\node_modules\\sentinel-ir-mcp\\bin\\sentinel-ir-mcp.js",
+        "C:\\Work Space\\PRIVATE_MCP_PROJECT"]
+    } } });
+    await copy.tap();
+    assert.deepEqual(JSON.parse(await page.evaluate(() => navigator.clipboard.readText())), windows);
+    await page.locator("#mcp-offline-client").selectOption("stdio");
+    assert.deepEqual(JSON.parse(await page.locator("#mcp-offline-config").textContent()), {
+      command: windows.servers["sentinel-ir"].command, args: windows.servers["sentinel-ir"].args
+    });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
+    assert.deepEqual(outside, []);
+    assert.deepEqual(pathTransfers, []);
+    assert.equal(await page.evaluate(() => JSON.stringify(localStorage).includes("PRIVATE_MCP_PROJECT")), false);
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForSelector('#offline-status[data-cache="ready"]');
+    assert.equal(await page.locator("#mcp-offline-tools").inputValue(), "");
+    assert.equal(await page.locator("#mcp-offline-project").inputValue(), "");
+  } finally { await context.close(); }
+});
