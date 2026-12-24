@@ -191,10 +191,13 @@
             </div>
             <p class="mcp-copy-status" id="mcp-offline-config-status" role="status" aria-live="polite">Enter the two absolute folder paths to generate the configuration.</p>
             <pre id="mcp-offline-config" tabindex="0" aria-label="Local MCP configuration">No configuration yet.</pre>
-            <button type="button" class="button mcp-copy-button" id="copy-mcp-offline-config" disabled>Copy configuration</button>
-            <p>Merge the Sentinel-IR entry into your existing client config, not the entire file. This starts the installed JavaScript directly, without npx or registry lookups. Keep the allowed folder narrow and retain your existing exclusions. In the tested 0.5.26 release, the setup wizard and doctor expect npx-style entries, so do not rerun setup over this manual local entry; verify the actual connection and three tools in your client.</p>
+            <div class="mcp-offline-actions">
+              <button type="button" class="button mcp-copy-button" id="copy-mcp-offline-config" disabled>Copy configuration</button>
+              <button type="button" class="button mcp-copy-button" id="download-mcp-offline-config" disabled>Download JSON</button>
+            </div>
+            <p>Merge the Sentinel-IR entry into your existing client config, not the entire file. This starts the installed JavaScript directly, without npx or registry lookups. Keep the allowed folder narrow and retain your existing exclusions. Do not rerun the npx-based setup over this manual local entry. If clipboard access is blocked, download the JSON instead (it contains your local paths; keep it private).</p>
             <h3>3 · Test before disconnecting</h3>
-            <p>Restart your client, check that <code>analyze_code</code>, <code>analyze_file</code> and <code>analyze_directory</code> are available, then disconnect and run a test with your local agent. Registry links and first-time package downloads still require internet. This guide and the configuration generator work offline after the PWA is ready.</p>
+            <p>Restart your client, check that <code>analyze_code</code>, <code>analyze_file</code> and <code>analyze_directory</code> are available, then disconnect and run a test with your local agent. If your installed package supports <code>doctor --offline</code> (use the same local Node executable and script with <code>doctor --help</code> to check), run it with <code>--client</code>, <code>--config</code> and <code>--project</code> for your actual client and config file. The published 0.5.26 may still report a valid direct Node entry as invalid; a successful client connection is the decisive test. Generic stdio entries must be checked in the client. Registry links and first-time package downloads still require internet. This guide and the configuration generator work offline after the PWA is ready.</p>
           </div>
         </details>
       </section>

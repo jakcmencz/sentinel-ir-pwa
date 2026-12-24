@@ -1361,12 +1361,14 @@ function setupMcpIntegration(): void {
   const result = $("mcp-offline-config");
   const configStatus = $("mcp-offline-config-status");
   const copy = $<HTMLButtonElement>("copy-mcp-offline-config");
+  const download = $<HTMLButtonElement>("download-mcp-offline-config");
   let json = "";
   const updateConfig = (): void => {
     const built = buildOfflineMcpConfig({ client: client.value, node: node.value, tools: tools.value, project: project.value, excludes: excludes.value });
     json = built.json;
     result.textContent = json || "No configuration yet.";
     copy.disabled = !json;
+    download.disabled = !json;
     copy.textContent = "Copy configuration";
     configStatus.textContent = built.error || "Configuration ready. Verify the paths on your device.";
   };
@@ -1381,10 +1383,23 @@ function setupMcpIntegration(): void {
       copy.textContent = "Copied";
       configStatus.textContent = "Copied. Merge the entry into your client configuration.";
     } catch {
-      configStatus.textContent = "Clipboard access was blocked. Select and copy the JSON manually.";
+      configStatus.textContent = "Clipboard access was blocked. Download JSON or select and copy it manually.";
     }
   });
-  // No storage or network calls: these values live only in this page.
+  download.addEventListener("click", () => {
+    if (!json) return;
+    const url = URL.createObjectURL(new Blob([json + "\n"], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "sentinel-ir-local-mcp.json";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    configStatus.textContent = "JSON download requested. Merge the entry into your client configuration.";
+  });
+  // No automatic storage or network calls: only explicitly copied/downloaded
+  // configurations leave this page.
 }
 
 function initialize(): void {

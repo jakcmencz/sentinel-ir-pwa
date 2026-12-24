@@ -34,7 +34,7 @@ export function buildOfflineMcpConfig(input: ConfigInput): { json: string; error
   const node = input.node.trim();
   if (!/^node(?:\.exe)?$/i.test(node)) {
     const executable = localAbsolutePath(node);
-    if (!executable || executable.windows !== tools.windows)
+    if (!executable || executable.windows !== tools.windows || /[\\/]$/.test(node))
       return { json: "", error: "Enter node or the absolute path to the Node.js executable." };
   }
   const separator = tools.windows ? "\\" : "/";
@@ -50,7 +50,10 @@ export function buildOfflineMcpConfig(input: ConfigInput): { json: string; error
       return { json: "", error: "Use relative exclusion patterns of at most 256 characters." };
     while (pattern.startsWith("./")) pattern = pattern.slice(2);
     pattern = pattern.replace(/\/+/g, "/").replace(/\/$/, "");
-    if (!pattern || pattern.split("/").some(part => part === "." || part === ".."))
+    // Validate again after stripping ./ and collapsing separators. Otherwise
+    // .//secret or ./C:/private becomes an absolute exclusion that MCP rejects.
+    if (!pattern || pattern.startsWith("/") || /^[a-z]:/i.test(pattern) ||
+        pattern.split("/").some(part => part === "." || part === ".."))
       return { json: "", error: "Exclusions must name paths inside the project." };
     patterns.push(pattern);
   }

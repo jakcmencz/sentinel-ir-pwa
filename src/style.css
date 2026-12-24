@@ -991,6 +991,7 @@ body.source-editor-mode .editor-panel {
   font: 14px/1.5 system-ui, sans-serif;
 }
 .mcp-offline-excludes { grid-column: 1 / -1; }
+.mcp-offline-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 #mcp-offline-config {
   min-width: 0;
   padding: 10px;

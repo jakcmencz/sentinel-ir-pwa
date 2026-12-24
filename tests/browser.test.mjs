@@ -2096,7 +2096,9 @@ test("offline MCP guide builds portable local stdio configurations without netwo
     const project = page.locator("#mcp-offline-project");
     const node = page.locator("#mcp-offline-node");
     const copy = page.locator("#copy-mcp-offline-config");
+    const download = page.locator("#download-mcp-offline-config");
     assert.equal(await copy.isDisabled(), true);
+    assert.equal(await download.isDisabled(), true);
     await tools.fill("/home/you/tools/sentinel-ir-local");
     await project.fill("/"); // refuse whole disk
     assert.equal(await copy.isDisabled(), true);
@@ -2110,8 +2112,30 @@ test("offline MCP guide builds portable local stdio configurations without netwo
         "--exclude=secrets", "--exclude=config/prod.js", "/home/you/PRIVATE_MCP_PROJECT"
       ]
     } } });
-    await page.locator("#mcp-offline-excludes").fill("../outside");
+    for (const invalid of ["../outside", ".//secret.js", "./C:/private"]) {
+      await page.locator("#mcp-offline-excludes").fill(invalid);
+      assert.equal(await copy.isDisabled(), true, invalid);
+      assert.equal(await download.isDisabled(), true, invalid);
+    }
+    await page.locator("#mcp-offline-excludes").fill("./secrets\nconfig//prod.js");
+    assert.deepEqual(JSON.parse(await page.locator("#mcp-offline-config").textContent()), posix);
+    await node.fill("/usr/local/bin/node/");
     assert.equal(await copy.isDisabled(), true);
+    await node.fill("node");
+    assert.equal(await download.isEnabled(), true);
+    // Browser may deny clipboard permission even while the PWA is installed.
+    await page.evaluate(() => Object.defineProperty(navigator.clipboard, "writeText", {
+      configurable: true, value: () => Promise.reject(new Error("clipboard denied"))
+    }));
+    await copy.tap();
+    assert.match(await page.locator("#mcp-offline-config-status").textContent(), /Download JSON/);
+    const requested = page.waitForEvent("download");
+    await download.tap();
+    const saved = await requested;
+    assert.equal(saved.suggestedFilename(), "sentinel-ir-local-mcp.json");
+    const { readFile } = await import("node:fs/promises");
+    assert.deepEqual(JSON.parse(await readFile(await saved.path(), "utf8")), posix);
+    await page.evaluate(() => delete navigator.clipboard.writeText);
     await page.locator("#mcp-offline-excludes").fill("");
     await page.locator("#mcp-offline-client").selectOption("vscode");
     await tools.fill("C:\\Users\\Test User\\sentinel-ir-local");
