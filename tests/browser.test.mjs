@@ -1103,10 +1103,21 @@ test("fullscreen opens an editable source, tracks the visible viewport and prese
     viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true
   });
   const page = await context.newPage();
+  await page.addInitScript(() => {
+    window.keyboardRequests = 0;
+    Object.defineProperty(navigator, "virtualKeyboard", { configurable: true, value: {
+      show() { window.keyboardRequests++; }
+    }});
+  });
   await page.goto(appUrl, { waitUntil: "networkidle" });
   await page.waitForSelector('#result-panel[data-state="done"]');
   const source = page.locator("#source");
   await source.evaluate(node => {
+    window.editorDetachments = 0;
+    new MutationObserver(records => {
+      for (const record of records)
+        if ([...record.removedNodes].includes(node)) window.editorDetachments++;
+    }).observe(node.parentElement, { childList: true });
     node.value = Array.from({ length: 3000 }, (_, i) =>
       `const row_${i} = "${"x".repeat(160)}";`).join("\n");
     node.dispatchEvent(new Event("input", { bubbles: true }));
@@ -1114,18 +1125,30 @@ test("fullscreen opens an editable source, tracks the visible viewport and prese
     node.scrollTop = node.scrollLeft = 0;
   });
   await page.locator("#editor-fullscreen-button").tap();
-  const dialog = page.locator("#source-fullscreen-dialog");
-  await dialog.waitFor({ state: "visible" });
-  assert.equal(await source.evaluate(node => node === document.activeElement && !node.readOnly && Boolean(node.closest("dialog[open]"))), true,
+  const dialog = page.locator("#editor-wrap");
+  await page.waitForSelector("#editor-wrap.is-fullscreen");
+  assert.equal(await source.evaluate(node => node === document.activeElement && !node.readOnly && Boolean(node.closest(".editor-wrap.is-fullscreen"))), true,
     "the user's tap must synchronously focus an actual editable text field inside fullscreen");
   assert.equal(await page.locator("#source").count(), 1);
+  assert.equal(await source.evaluate(node => node.parentElement.id), "editor-wrap");
+  assert.equal(await page.locator("dialog[open]").count(), 0, "fullscreen must not open a top-layer modal");
+  assert.equal(await page.locator("#editor-wrap").evaluate(node => getComputedStyle(node).position), "relative",
+    "at normal scale the editor must remain in document flow for native IME focus");
+  assert.equal(await source.evaluate(node => {
+    const r = node.getBoundingClientRect();
+    return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === node;
+  }), true, "the native input must receive taps, not an overlay");
+  assert.equal(await page.evaluate(() => window.keyboardRequests), 1, "opening requests the virtual keyboard if supported");
+  await page.locator("#source-fullscreen-keyboard").tap();
+  assert.equal(await page.evaluate(() => window.keyboardRequests), 2, "the keyboard button requests the IME again");
+  assert.equal(await source.evaluate(node => node === document.activeElement), true);
   const cdp = await context.newCDPSession(page);
   await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
   const checkGeometry = async () => {
     // Resize/zoom events are asynchronous; wait for the viewport listener
     // rather than sampling the previous frame before its resize notification.
     await page.waitForFunction(() => {
-      const r = document.querySelector("#source-fullscreen-dialog").getBoundingClientRect(), v = visualViewport;
+      const r = document.querySelector("#editor-wrap").getBoundingClientRect(), v = visualViewport;
       return [r.left-v.offsetLeft, r.top-v.offsetTop, r.width-v.width, r.height-v.height].every(n => Math.abs(n)<2);
     }, null, { timeout: 5000 });
     const metrics = await dialog.evaluate(node => {
@@ -1159,7 +1182,7 @@ test("fullscreen opens an editable source, tracks the visible viewport and prese
   await cdp.send("Input.dispatchTouchEvent", {type:"touchEnd",touchPoints:[]});
   await page.waitForFunction(() => visualViewport.scale > 1.2, null, {timeout:10000});
   await page.waitForFunction(() => {
-    const d = document.querySelector("#source-fullscreen-dialog").getBoundingClientRect(), v = visualViewport;
+    const d = document.querySelector("#editor-wrap").getBoundingClientRect(), v = visualViewport;
     return Math.abs(d.left-v.offsetLeft)<2 && Math.abs(d.width-v.width)<2 && Math.abs(d.top-v.offsetTop)<2;
   });
   await checkGeometry();
@@ -1173,19 +1196,56 @@ test("fullscreen opens an editable source, tracks the visible viewport and prese
   assert.equal(await page.locator("#result-panel").getAttribute("data-state"), "stale");
   await page.locator("#source-fullscreen-edit").tap();
   assert.match(await page.locator("#source-fullscreen-content").textContent(), /editedInFullscreen/);
-  await page.locator("#source-fullscreen-edit").tap();
+  await page.locator("#source-fullscreen-keyboard").tap();
   assert.equal(await source.evaluate(node => node === document.activeElement), true);
+  assert.equal(await page.locator("#editor-wrap.is-fullscreen").count(), 1);
   await source.press("End");
   await source.pressSequentially("\nconst second = 2;");
   await page.locator("#source-fullscreen-close").tap();
-  await page.waitForFunction(() => document.querySelector("#source").parentElement.id === "editor-wrap");
+  await page.waitForFunction(() => !document.querySelector("#editor-wrap").classList.contains("is-fullscreen"));
   assert.match(await source.inputValue(), /editedInFullscreen[\s\S]*second/);
+  assert.equal(await page.evaluate(() => window.editorDetachments), 0, "never detach the actual editable field");
   assert.equal(await page.locator("#source-count").textContent().then(s=>s.startsWith("2 lines")), true);
   await page.setViewportSize({width:390,height:844});
   await page.locator("#analyze-button").click();
   await page.waitForSelector('#result-panel[data-state="done"]');
   assert.equal(await page.locator("#risk-pill").textContent(), "low");
   await context.close();
+});
+
+test("in-page fullscreen remains tappable on mobile and desktop-site touch viewports", async () => {
+  for (const [width, height] of [[320, 658], [412, 839], [980, 760], [844, 390]]) {
+    const context = await browser.newContext({
+      viewport: { width, height }, isMobile: true, hasTouch: true
+    });
+    try {
+      const page = await context.newPage();
+      await page.goto(appUrl, { waitUntil: "networkidle" });
+      await page.locator("#editor-fullscreen-button").tap();
+      const editor = page.locator("#source");
+      await editor.tap();
+      assert.equal(await editor.evaluate(node => node === document.activeElement), true, width);
+      await editor.fill("const tapWorksHere = 42;");
+      assert.equal(await editor.inputValue(), "const tapWorksHere = 42;");
+      assert.equal(await page.locator("dialog[open]").count(), 0);
+      assert.equal(await page.locator(".intro").isVisible(), false);
+      const layout = await page.locator("#editor-wrap").evaluate(node => {
+        const r = node.getBoundingClientRect(), v = visualViewport;
+        const buttons = [...node.querySelectorAll(".source-fullscreen-actions button")];
+        return { w: r.width, h: r.height, vh: v.height, vw: v.width,
+          buttons: buttons.every(button => {
+            const b = button.getBoundingClientRect();
+            return b.left >= r.left-1 && b.right <= r.right+1 && b.bottom <= r.bottom+1;
+          }) };
+      });
+      assert.ok(Math.abs(layout.w-layout.vw) <= 2 && Math.abs(layout.h-layout.vh) <= 2 && layout.buttons, JSON.stringify(layout));
+      await page.locator("#source-fullscreen-keyboard").tap();
+      assert.equal(await editor.evaluate(node => node === document.activeElement), true);
+      await page.locator("#source-fullscreen-close").tap();
+      assert.equal(await page.locator(".intro").isVisible(), true);
+      assert.equal(await editor.inputValue(), "const tapWorksHere = 42;");
+    } finally { await context.close(); }
+  }
 });
 
 test("fullscreen source viewer scrolls a 3000-line repository on touch", async () => {
@@ -1207,9 +1267,9 @@ test("fullscreen source viewer scrolls a 3000-line repository on touch", async (
 
   await page.locator("#editor-fullscreen-button").click();
   await page.locator("#source-fullscreen-edit").click();
-  const dialog = page.locator("#source-fullscreen-dialog");
+  const dialog = page.locator("#editor-wrap");
   const viewer = page.locator("#source-fullscreen-content");
-  await assert.doesNotReject(() => dialog.waitFor({ state: "visible" }));
+  await page.waitForSelector("#editor-wrap.is-fullscreen");
 
   const initial = await viewer.evaluate(node => ({
     lines: node.textContent.split("\n").length,
@@ -1355,12 +1415,12 @@ test("fullscreen source viewer scrolls a 3000-line repository on touch", async (
   await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
   await page.waitForFunction(() => visualViewport.scale < 1.1, null, { timeout: 5000 });
   await page.locator("#source-fullscreen-edit").click();
-  assert.equal(await dialog.evaluate(node => node.open), true, "Edit stays fullscreen");
+  assert.equal(await dialog.evaluate(node => node.classList.contains("is-fullscreen")), true, "Edit stays fullscreen");
   assert.equal(await editor.evaluate(node => document.activeElement === node), true,
     "Edit must focus the editable source field");
   await page.locator("#source-fullscreen-close").click();
-  await page.waitForFunction(() => document.querySelector("#source").parentElement.id === "editor-wrap");
-  assert.equal(await dialog.evaluate(node => node.open), false);
+  await page.waitForFunction(() => !document.querySelector("#editor-wrap").classList.contains("is-fullscreen"));
+  assert.equal(await dialog.evaluate(node => node.classList.contains("is-fullscreen")), false);
   assert.equal(await page.locator("#editor-fullscreen-button").evaluate(node => document.activeElement === node), true);
   await context.close();
 });
@@ -1461,9 +1521,9 @@ test("fullscreen source viewer remains scrollable when opened after page pinch z
   // real-device sequence rather than only zooming after the dialog is open.
   await page.evaluate(() => document.querySelector("#editor-fullscreen-button").click());
   await page.locator("#source-fullscreen-edit").click();
-  const dialog = page.locator("#source-fullscreen-dialog");
+  const dialog = page.locator("#editor-wrap");
   const viewer = page.locator("#source-fullscreen-content");
-  await dialog.waitFor({ state: "visible" });
+  await page.waitForSelector("#editor-wrap.is-fullscreen");
   const bounds = await dialog.evaluate(node => {
     const r = node.getBoundingClientRect(), v = visualViewport;
     return [r.left-v.offsetLeft, r.top-v.offsetTop, r.width-v.width, r.height-v.height];
