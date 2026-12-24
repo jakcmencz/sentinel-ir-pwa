@@ -7,9 +7,10 @@
 ## Start here
 
 1. **[Open Sentinel-IR PWA](https://jakcmencz.github.io/sentinel-ir-pwa/).** The first visit needs an internet connection.
-2. **Wait for the `Offline ready` status.** This confirms that the app shell and parser files are cached for offline use.
-3. **Start with the example already loaded**, or paste code, choose **Open file**, or drag a supported source file into the editor.
-4. **Select `Analyze locally`.** Review the signals, facts and compact IR. No source code is uploaded or executed by the app.
+2. **Try Token leak, AI model or Broken code.** Each shortcut checks an example and takes you to the findings. The example menu has 16 samples in five languages, including two simple comparisons. You can also paste code, choose **Open file** or drop a supported source file into the editor.
+3. **Select Analyze locally after editing** or press **Ctrl / ⌘ + Enter**. Examples and opened files are analyzed automatically. On a phone, **View results** takes you past the editor and **Back to code** returns you to the input.
+4. **Select a finding** to highlight the relevant line. If you see **Incomplete**, check the language and syntax. Try adding the missing closing parenthesis in **Broken code**, then analyze again.
+5. **Wait for Offline ready before disconnecting.** This confirms that the browser cached the app shell and parser files.
 
 **Important:** your source is not saved automatically. Copy or save your work somewhere safe before closing or reloading the page. Offline support does not mean automatic document storage.
 
@@ -26,8 +27,9 @@ The editor is session-only: source is not saved automatically and is lost when y
 - Start with a harmless JavaScript example, paste code, open a supported source file, or drag and drop one.
 - Choose a language or use best-effort language detection. Automatic detection is a convenience, not a parser guarantee.
 - The editor and file picker share a 2 MiB UTF-8 source limit. Oversized pasted text is blocked before parsing.
-- Inspect risk signals and jump to their source line. Results are marked out of date as soon as the source changes, and cannot be copied until a fresh analysis finishes.
-- Inspect extracted facts, source-to-IR size and the compact structural IR.
+- Read a short explanation for each example. Signals flag behavior worth checking. Select a line to inspect it. Longer lists show ten findings per page, with the full count in the Signals tab.
+- Editing clears previous findings and disables copying until the next analysis. Editing part of a file keeps its filename so the engine can recognize a Cargo build script. Replacing the whole editor contents resets the filename.
+- Inspect routes, imports, calls and signal IDs under **Facts**. **Size** compares UTF-8 bytes with minified JSON. **Compact IR** shows the structured result, including the original parser status and risk metadata. Review names and values before sharing the formatted JSON.
 - Install the app where the browser supports it.
 - Continue analyzing after the first successful visit, once the service worker has cached the app shell and all parser assets.
 
@@ -80,7 +82,7 @@ npm run preview
 
 The worker build step adapts the existing CommonJS Node-oriented package to the browser. It bundles sentinel-ir with esbuild, replaces Node-only filesystem modules with small browser shims, and copies the runtime plus the five grammar files from the installed npm packages into the public assets directory. This follows the browser integration already used in the Sentinel-IR Playground rather than maintaining a second parser implementation.
 
-The test suite builds the PWA, checks that every WebAssembly file is included in the service-worker precache, then launches Chromium and analyzes all five languages after an offline reload. It also checks the 2 MiB guard, stale-result invalidation, automatic detection of import-only Python, malformed-source warnings, source non-execution, unsupported file extensions, install-prompt handling, the iOS installation guide, keyboard-operable tabs, six responsive viewport widths and same-origin-only browser requests.
+The test suite checks every example offline, including the intentionally incomplete syntax exercise. It covers jumping to the source, paged findings, blank inputs, delayed file reads and preservation of unsaved edits. It also builds the PWA, checks that every WebAssembly file is included in the service-worker precache, then launches Chromium and analyzes all five languages after an offline reload. It checks the 2 MiB guard, stale-result invalidation, automatic detection of import-only Python, malformed-source warnings, source non-execution, unsupported file extensions, install-prompt handling, the iOS installation guide, keyboard-operable tabs, six responsive viewport widths and same-origin-only browser requests.
 
 ## Deployment
 

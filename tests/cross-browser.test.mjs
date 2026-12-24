@@ -59,6 +59,23 @@ test("cross-browser smoke test", { skip: !browserSelected }, async () => {
     { timeout: 60000 }
   );
 
+  await page.click('[data-example="pytorch"]');
+  await page.waitForSelector('#result-panel[data-state="done"]');
+  assert.equal(await page.textContent("#risk-pill"), "critical");
+  await page.locator(".signal-button").first().click();
+  assert.match(await page.locator("#source").evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd)),
+    /weights_only=False/);
+  await page.click('[data-example="broken"]');
+  await page.waitForSelector('#result-panel[data-state="done"]');
+  assert.equal(await page.textContent("#risk-pill"), "Incomplete");
+  assert.equal(await page.isVisible(".parse-location"), true);
+  for (const width of [320, 360, 375, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    const extraWidth = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.ok(extraWidth <= 1, browserName + " overflow at " + width + "px");
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+
   await page.locator("#source").fill("const crossBrowserCheck = 42;");
   await page.locator("#language-select").selectOption("javascript");
   await page.locator("#analyze-button").click();
