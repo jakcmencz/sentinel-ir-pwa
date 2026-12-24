@@ -94,6 +94,12 @@ button:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visi
   align-items: center;
   justify-content: flex-end;
   padding-top: 5px;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.offline-retry { min-height: 36px; padding-inline: 9px; font-size: .68rem; }
+@media (any-pointer: coarse) {
+  .offline-retry { min-height: 44px; }
 }
 .status-chip {
   min-height: 30px;
