@@ -351,7 +351,7 @@ h1 span { color: var(--mint); display: inline-block; }
   background: transparent;
   caret-color: var(--mint);
 }
-#source.is-zoomed {
+#source.is-touch-panning {
   /* JavaScript pans one finger; the browser retains pinch zoom. */
   touch-action: pinch-zoom;
 }
@@ -376,10 +376,10 @@ h1 span { color: var(--mint); display: inline-block; }
 
 .source-fullscreen-dialog {
   position: fixed;
-  inset: 0;
-  width: 100vw;
+  inset: var(--source-view-top, 0px) auto auto var(--source-view-left, 0px);
+  width: var(--source-view-width, 100vw);
   max-width: none;
-  height: 100vh;
+  height: var(--source-view-height, 100vh);
   max-height: none;
   margin: 0;
   padding: 0;
@@ -390,7 +390,7 @@ h1 span { color: var(--mint); display: inline-block; }
   background: #091117;
 }
 @supports (height: 100dvh) {
-  .source-fullscreen-dialog { height: 100dvh; }
+  .source-fullscreen-dialog { height: var(--source-view-height, 100dvh); }
 }
 .source-fullscreen-dialog::backdrop { background: #050b10; }
 .source-fullscreen-shell {
@@ -402,12 +402,13 @@ h1 span { color: var(--mint); display: inline-block; }
   overflow: hidden;
 }
 .source-fullscreen-toolbar {
-  min-height: 62px;
+  flex: 0 0 auto;
+  min-height: 54px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: max(9px, env(safe-area-inset-top)) 13px 9px;
+  padding: max(9px, env(safe-area-inset-top)) max(13px, env(safe-area-inset-right)) 9px max(13px, env(safe-area-inset-left));
   border-bottom: 1px solid #273744;
   background: #111b24;
 }
@@ -421,11 +422,38 @@ h1 span { color: var(--mint); display: inline-block; }
   white-space: nowrap;
 }
 .source-fullscreen-count { color: #8197a1; font-size: .63rem; }
-.source-fullscreen-actions { display: flex; align-items: center; gap: 7px; }
+.source-fullscreen-actions { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
 .source-fullscreen-actions .button { min-height: 34px; padding-inline: 10px; font-size: .68rem; }
 .source-fullscreen-close { width: 34px; padding: 0 !important; font-size: 1.15rem !important; }
+.source-fullscreen-editor {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.source-fullscreen-editor #source {
+  flex: 1 1 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  resize: none;
+  overscroll-behavior: contain;
+  background: #091117;
+  padding: 12px max(12px, env(safe-area-inset-right)) 12px max(12px, env(safe-area-inset-left));
+}
+@media (any-pointer: coarse) {
+  #source, .source-fullscreen-editor #source, #source-fullscreen-content { font-size: 16px; }
+  .source-fullscreen-actions .button { min-height: 44px; }
+}
+.source-fullscreen-dialog.is-narrow .source-fullscreen-toolbar {
+  gap: 5px;
+  padding-inline: 5px;
+}
+.source-fullscreen-dialog.is-narrow .source-fullscreen-heading .panel-kicker { display: none; }
+.source-fullscreen-dialog.is-narrow .source-fullscreen-hint { display: none; }
 #source-fullscreen-content {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
   min-height: 0;
   width: 100%;
@@ -464,7 +492,7 @@ h1 span { color: var(--mint); display: inline-block; }
   .source-fullscreen-toolbar { gap: 6px; padding-inline: 9px; }
   .source-fullscreen-actions { gap: 4px; }
   .source-fullscreen-actions .button { padding-inline: 7px; }
-  #source-fullscreen-content { padding: 11px; font-size: 12px; }
+  #source-fullscreen-content { padding: 12px; font-size: 16px; }
 }
 #source::placeholder { color: #80939d; opacity: 1; }
 .drop-overlay {

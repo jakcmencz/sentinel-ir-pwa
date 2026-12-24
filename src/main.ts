@@ -965,12 +965,13 @@ type TouchPanState = {
 };
 
 /**
- * Translate a one-finger drag into scrolling only while the page is zoomed.
- * Pinch zoom remains browser-owned; multi-touch sequences are never consumed.
+ * Translate a one-finger drag into scrolling when native text-field panning
+ * is unreliable. Pinch zoom and long-press selection remain browser-owned.
  */
 function enableZoomedTouchPan(
   target: HTMLElement,
-  isEnabled: () => boolean
+  isEnabled: () => boolean,
+  chainToPage = () => false
 ): void {
   let activeTouch: TouchPanState | null = null;
 
@@ -1017,9 +1018,20 @@ function enableZoomedTouchPan(
       activeTouch.dragging = true;
     }
 
+    // The target already declares touch-action: pinch-zoom in manual mode.
+    // Chromium may mark a move non-cancelable immediately after pinch; it
+    // must not discard the one-finger scroll just because preventDefault
+    // is unavailable. Multi-touch and long-press still exit above.
     if (event.cancelable) event.preventDefault();
+    const previousTop = target.scrollTop;
     target.scrollTop += deltaY;
     target.scrollLeft += deltaX;
+    // At normal scale, allow an inline editor's vertical edge to hand
+    // scrolling back to the page. A fullscreen editor never scrolls behind it.
+    if (chainToPage() && Math.abs(deltaY) > Math.abs(deltaX)) {
+      const remainingY = deltaY - (target.scrollTop - previousTop);
+      if (Math.abs(remainingY) > 1) window.scrollBy(0, remainingY);
+    }
     activeTouch.x = touch.clientX;
     activeTouch.y = touch.clientY;
   }, { passive: false });
@@ -1031,66 +1043,156 @@ function enableZoomedTouchPan(
   target.addEventListener("touchcancel", reset, { passive: true });
 }
 
-function setupZoomedEditorTouchScrolling(): void {
+function setupEditorTouchScrolling(): () => void {
   const viewport = window.visualViewport;
-  if (!viewport) return;
-
-  const isEditorZoomed = (): boolean =>
-    viewport.scale > 1.01 && document.activeElement === sourceArea;
-
-  const syncZoomedTouchMode = (): void => {
-    sourceArea.classList.toggle("is-zoomed", isEditorZoomed());
+  const coarsePointer = window.matchMedia("(any-pointer: coarse)");
+  const fullscreen = (): boolean => sourceArea.closest("dialog[open]") !== null;
+  const isZoomed = (): boolean => Boolean(viewport && viewport.scale > 1.01);
+  const isEnabled = (): boolean => sourceArea === document.activeElement &&
+    (isZoomed() || (coarsePointer.matches && (fullscreen() ||
+      sourceArea.scrollHeight > sourceArea.clientHeight + 1 ||
+      sourceArea.scrollWidth > sourceArea.clientWidth + 1)));
+  const syncTouchMode = (): void => {
+    sourceArea.classList.toggle("is-zoomed", isZoomed() && sourceArea === document.activeElement);
+    sourceArea.classList.toggle("is-touch-panning", isEnabled());
   };
-
-  enableZoomedTouchPan(sourceArea, isEditorZoomed);
-  sourceArea.addEventListener("focus", syncZoomedTouchMode);
-  sourceArea.addEventListener("blur", syncZoomedTouchMode);
-  viewport.addEventListener("resize", syncZoomedTouchMode);
-  syncZoomedTouchMode();
+  enableZoomedTouchPan(sourceArea, isEnabled, () => !fullscreen() && !isZoomed());
+  sourceArea.addEventListener("focus", syncTouchMode);
+  sourceArea.addEventListener("blur", syncTouchMode);
+  sourceArea.addEventListener("input", syncTouchMode);
+  viewport?.addEventListener("resize", syncTouchMode);
+  coarsePointer.addEventListener("change", syncTouchMode);
+  syncTouchMode();
+  return syncTouchMode;
 }
 
-function setupFullscreenSourceViewer(): void {
-  const dialog = $("source-fullscreen-dialog") as HTMLDialogElement;
-  const content = $("source-fullscreen-content") as HTMLPreElement;
-  const openButton = $("editor-fullscreen-button") as HTMLButtonElement;
-  const closeButton = $("source-fullscreen-close") as HTMLButtonElement;
-  const editButton = $("source-fullscreen-edit") as HTMLButtonElement;
+function setupFullscreenSourceViewer(syncTouchMode: () => void): void {
+  const dialog = $<HTMLDialogElement>("source-fullscreen-dialog");
+  const content = $<HTMLPreElement>("source-fullscreen-content");
+  const editorHost = $("source-fullscreen-editor");
+  const originalParent = sourceArea.parentElement!;
+  const originalNext = sourceArea.nextSibling;
+  const openButton = $<HTMLButtonElement>("editor-fullscreen-button");
+  const closeButton = $<HTMLButtonElement>("source-fullscreen-close");
+  const modeButton = $<HTMLButtonElement>("source-fullscreen-edit");
+  const hint = dialog.querySelector<HTMLElement>(".source-fullscreen-hint")!;
   const viewport = window.visualViewport;
+  let reading = false;
 
-  const syncZoomedViewerMode = (): void => {
+  // A fixed layout-viewport modal can open outside the region the user
+  // actually sees after pinch-zoom or when the Android keyboard appears.
+  // Position it against the current visual viewport instead.
+  const syncViewport = (): void => {
+    if (!dialog.open) return;
+    if (viewport) {
+      dialog.style.setProperty("--source-view-left", viewport.offsetLeft + "px");
+      dialog.style.setProperty("--source-view-top", viewport.offsetTop + "px");
+      dialog.style.setProperty("--source-view-width", viewport.width + "px");
+      dialog.style.setProperty("--source-view-height", viewport.height + "px");
+    }
+    dialog.classList.toggle("is-narrow", (viewport?.width ?? window.innerWidth) < 280);
     content.classList.toggle("is-zoomed", Boolean(viewport && viewport.scale > 1.01));
+    syncTouchMode();
   };
 
-  enableZoomedTouchPan(
-    content,
-    () => Boolean(viewport && viewport.scale > 1.01 && dialog.open)
-  );
-  viewport?.addEventListener("resize", syncZoomedViewerMode);
-  const refreshViewer = (): void => {
+  enableZoomedTouchPan(content, () => Boolean(viewport && viewport.scale > 1.01 && dialog.open && reading));
+  viewport?.addEventListener("resize", syncViewport);
+  viewport?.addEventListener("scroll", syncViewport);
+  window.addEventListener("resize", syncViewport);
+
+  const updateHeading = (): void => {
     const source = sourceArea.value;
-    content.textContent = source || "// No source code loaded.";
     $("source-fullscreen-name").textContent = $("file-name").textContent || "untitled";
     const lineCount = source.length === 0 ? 0 : source.split("\n").length;
     $("source-fullscreen-count").textContent =
       lineCount.toLocaleString() + (lineCount === 1 ? " line" : " lines");
   };
+  sourceArea.addEventListener("input", () => { if (dialog.open) queueMicrotask(updateHeading); });
+
+  const setReading = (next: boolean): void => {
+    const previous = reading ? content : sourceArea;
+    const top = previous.scrollTop;
+    const left = previous.scrollLeft;
+    reading = next;
+    if (reading) {
+      content.textContent = sourceArea.value || "// No source code loaded.";
+      editorHost.hidden = true;
+      content.hidden = false;
+      content.focus({ preventScroll: true });
+      content.scrollTop = top;
+      content.scrollLeft = left;
+    } else {
+      content.hidden = true;
+      editorHost.hidden = false;
+      // Focus synchronously inside the user's tap: deferring focus until
+      // requestAnimationFrame can lose permission to show a mobile keyboard.
+      sourceArea.focus({ preventScroll: true });
+      sourceArea.scrollTop = top;
+      sourceArea.scrollLeft = left;
+    }
+    modeButton.textContent = reading ? "Edit" : "Read only";
+    modeButton.setAttribute("aria-pressed", String(reading));
+    hint.textContent = reading ? "Swipe to scroll · Long-press to select · Edit to type" :
+      "Tap to type · Swipe in either direction · Read only to browse";
+    syncViewport();
+  };
 
   openButton.addEventListener("click", () => {
-    refreshViewer();
-    content.scrollTop = 0;
-    content.scrollLeft = 0;
-    if (!dialog.open) dialog.showModal();
-    syncZoomedViewerMode();
-    content.focus({ preventScroll: true });
+    if (dialog.open) return;
+    const start = sourceArea.selectionStart;
+    const end = sourceArea.selectionEnd;
+    const direction = sourceArea.selectionDirection;
+    const top = sourceArea.scrollTop;
+    const left = sourceArea.scrollLeft;
+    // Move the existing field; one source buffer, revision tracker and
+    // unsaved-changes guard serve both layouts. No editor copy to reconcile.
+    editorHost.append(sourceArea);
+    reading = false;
+    content.hidden = true;
+    editorHost.hidden = false;
+    dialog.showModal();
+    syncViewport();
+    sourceArea.focus({ preventScroll: true });
+    sourceArea.setSelectionRange(start, end, direction);
+    sourceArea.scrollTop = top;
+    sourceArea.scrollLeft = left;
+    modeButton.textContent = "Read only";
+    modeButton.setAttribute("aria-pressed", "false");
+    hint.textContent = "Tap to type · Swipe in either direction · Read only to browse";
+    updateHeading();
+    syncViewport();
   });
 
-  closeButton.addEventListener("click", () => dialog.close());
-  editButton.addEventListener("click", () => {
-    dialog.close();
-    sourceArea.focus();
+  modeButton.addEventListener("click", () => setReading(!reading));
+  const closeFullscreen = (): void => {
+    if (sourceArea.parentElement !== editorHost) return;
+    const previous = reading ? content : sourceArea;
+    const top = previous.scrollTop;
+    const left = previous.scrollLeft;
+    const start = sourceArea.selectionStart;
+    const end = sourceArea.selectionEnd;
+    const direction = sourceArea.selectionDirection;
+    // Capture scroll offsets before closing, as hidden elements can report zero.
+    if (dialog.open) dialog.close();
+    originalParent.insertBefore(sourceArea, originalNext);
+    sourceArea.setSelectionRange(start, end, direction);
+    sourceArea.scrollTop = top;
+    sourceArea.scrollLeft = left;
+    // Close should dismiss the keyboard, not immediately reopen it.
+    openButton.focus({ preventScroll: true });
+    syncTouchMode();
+    content.textContent = "";
+  };
+  closeButton.addEventListener("click", closeFullscreen);
+  dialog.addEventListener("cancel", event => {
+    event.preventDefault();
+    closeFullscreen();
   });
+  // Covers a browser-initiated close; normal close/cancel captures geometry
+  // before the dialog is hidden.
+  dialog.addEventListener("close", closeFullscreen);
   dialog.addEventListener("click", event => {
-    if (event.target === dialog) dialog.close();
+    if (event.target === dialog) closeFullscreen();
   });
 }
 
@@ -1122,8 +1224,9 @@ function setupMcpIntegration(): void {
 }
 
 function initialize(): void {
-  setupZoomedEditorTouchScrolling();
-  setupFullscreenSourceViewer();
+  const sha = import.meta.env.VITE_APP_BUILD_SHA;
+  $("app-build").textContent = typeof sha === "string" && /^[0-9a-f]{8,40}$/i.test(sha) ? sha.slice(0, 8) : "local";
+  setupFullscreenSourceViewer(setupEditorTouchScrolling());
   const groups = new Map<string, HTMLOptGroupElement>();
   for (const sample of examples) {
     let group = groups.get(sample.group);
