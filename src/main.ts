@@ -850,6 +850,8 @@ async function refreshOfflineStatus(): Promise<void> {
   const revision = ++offlineCheckRevision;
   const badge = $("offline-status");
   const label = badge.lastElementChild!;
+  const retry = $<HTMLButtonElement>("retry-offline");
+  retry.hidden = true;
   if (!("serviceWorker" in navigator) || !("caches" in window)) {
     badge.dataset.cache = "unsupported";
     label.textContent = "Offline cache unavailable";
@@ -857,8 +859,10 @@ async function refreshOfflineStatus(): Promise<void> {
   }
   const controller = navigator.serviceWorker.controller;
   if (!controller) {
-    badge.dataset.cache = offlineRegistrationFailed ? "unsupported" : "checking";
-    label.textContent = offlineRegistrationFailed ? "Offline cache unavailable" : "Preparing offline cache";
+    badge.dataset.cache = "checking";
+    label.textContent = offlineRegistrationFailed ? "Offline setup interrupted" :
+      navigator.onLine ? "Preparing offline cache" : "Offline setup incomplete";
+    retry.hidden = !offlineRegistrationFailed || !navigator.onLine;
     return;
   }
 
@@ -884,10 +888,13 @@ async function refreshOfflineStatus(): Promise<void> {
       && controller === navigator.serviceWorker.controller;
     badge.dataset.cache = ready ? "ready" : "checking";
     label.textContent = ready ? "Offline ready" : "Offline cache incomplete";
+    retry.textContent = "Retry offline setup";
+    retry.hidden = ready || !navigator.onLine;
   } catch {
     if (revision !== offlineCheckRevision) return;
     badge.dataset.cache = "checking";
     label.textContent = "Offline cache not verified";
+    retry.hidden = !navigator.onLine;
   }
 }
 
@@ -902,6 +909,9 @@ function setupNetworkAndUpdates(): void {
 
   const refreshConnection = () => {
     refreshNetwork();
+    if (offlineRegistrationFailed && navigator.onLine && !navigator.serviceWorker?.controller) {
+      beginRegistration();
+    }
     void refreshOfflineStatus();
   };
 
@@ -920,6 +930,9 @@ function setupNetworkAndUpdates(): void {
   let activated = false;
   let requestedRevision: number | null = null;
   let updateTimer: number | undefined;
+  let registering = false;
+  let registrationAttempt = 0;
+  const retryOfflineButton = $<HTMLButtonElement>("retry-offline");
 
   const reloadApprovedSource = (): void => {
     // The prompt below already covered this version of the editor.
@@ -945,24 +958,81 @@ function setupNetworkAndUpdates(): void {
     const controlled = Boolean(navigator.serviceWorker.controller);
     if (hadController && controlled) handleActivation();
     hadController = controlled;
+    if (controlled) {
+      offlineRegistrationFailed = false;
+      $("offline-status").removeAttribute("title");
+    }
     void refreshOfflineStatus();
   });
 
-  updateServiceWorker = registerSW({
-    immediate: true,
-    onOfflineReady() { void refreshOfflineStatus(); },
-    onNeedRefresh() { button.hidden = false; },
-    onNeedReload: handleActivation,
-    onRegisterError(error) {
+  // Registration can resolve successfully before the worker's install event
+  // fails on a missing precache file. Observe that lifecycle too; the user
+  // should not have to reload and risk losing their editor contents.
+  function beginRegistration(): void {
+    if (registering || !("serviceWorker" in navigator)) return;
+    registering = true;
+    const attempt = ++registrationAttempt;
+    offlineRegistrationFailed = false;
+    $("offline-status").removeAttribute("title");
+    retryOfflineButton.hidden = true;
+    void refreshOfflineStatus();
+
+    const failInitialSetup = (detail?: string): void => {
+      if (attempt !== registrationAttempt || navigator.serviceWorker.controller) return;
+      registering = false;
       offlineRegistrationFailed = true;
-      $("offline-status").dataset.cache = "unsupported";
-      $("offline-status").lastElementChild!.textContent = "Offline cache unavailable";
-      showError("Service worker registration failed: " + (error instanceof Error ? error.message : String(error)));
-    },
-    onRegisteredSW() {
-      window.setTimeout(() => { void refreshOfflineStatus(); }, 500);
-    }
+      if (detail) $("offline-status").title = detail;
+      void refreshOfflineStatus();
+    };
+    updateServiceWorker = registerSW({
+      immediate: true,
+      onOfflineReady() { if (attempt === registrationAttempt) void refreshOfflineStatus(); },
+      onNeedRefresh() { if (attempt === registrationAttempt) button.hidden = false; },
+      onNeedReload() { if (attempt === registrationAttempt) handleActivation(); },
+      onRegisterError(error) {
+        if (attempt !== registrationAttempt) return;
+        registering = false;
+        failInitialSetup(error instanceof Error ? error.message : String(error));
+      },
+      onRegisteredSW(_url, registration) {
+        if (attempt !== registrationAttempt) return;
+        registering = false;
+        if (!registration) {
+          failInitialSetup("Offline worker registration was not available.");
+          return;
+        }
+        const checkInstallation = (): void => {
+          if (attempt !== registrationAttempt || navigator.serviceWorker.controller) return;
+          if (!registration.active && !registration.waiting && !registration.installing)
+            failInitialSetup("The initial offline download did not finish. Retry when connected.");
+        };
+        const observe = (): void => {
+          const installing = registration.installing;
+          if (!installing) { checkInstallation(); return; }
+          installing.addEventListener("statechange", () => {
+            if (installing.state === "redundant") {
+              // Give the browser a frame to clear a failed installation,
+              // without misclassifying a successfully replaced worker.
+              window.setTimeout(checkInstallation, 100);
+            }
+          });
+        };
+        registration.addEventListener("updatefound", observe);
+        observe();
+        window.setTimeout(() => {
+          checkInstallation();
+          void refreshOfflineStatus();
+        }, 500);
+      }
+    });
+  }
+
+  retryOfflineButton.addEventListener("click", () => {
+    if (!navigator.onLine) return;
+    if (!navigator.serviceWorker?.controller) beginRegistration();
+    else void refreshOfflineStatus();
   });
+  beginRegistration();
 
   button.addEventListener("click", async () => {
     if (!updateServiceWorker) return;

@@ -21,7 +21,9 @@ async function serveBuild(port = 0, corrupt = () => false) {
       if (!pathname.startsWith(prefix)) { res.writeHead(404).end(); return; }
       const path = resolve(root, decodeURIComponent(pathname.slice(prefix.length) || "index.html"));
       if (relative(root, path).startsWith("..")) { res.writeHead(404).end(); return; }
-      const bytes = corrupt(pathname) ? Buffer.from("wrong-version bytes") : await readFile(path);
+      const fault = corrupt(pathname);
+      if (fault === "unavailable") { res.writeHead(503).end(); return; }
+      const bytes = fault ? Buffer.from("wrong-version bytes") : await readFile(path);
       res.setHeader("Content-Type", mimeTypes[extname(path)] || "application/octet-stream");
       res.setHeader("Cache-Control", "no-store");
       res.end(bytes);
@@ -79,6 +81,15 @@ test("installed cache survives a browser restart with the host unreachable and a
     // These are synthetic test buffers; accepting a replacement here only
     // discards test-created data, just as a visitor would choose to do.
     page.on("dialog", dialog => { void dialog.accept(); });
+    const exampleIds = await page.locator("#example-select option").evaluateAll(options =>
+      options.map(option => option.value).filter(Boolean));
+    assert.ok(exampleIds.length >= 16);
+    for (const id of exampleIds) {
+      await page.selectOption("#example-select", id);
+      await done(page);
+      assert.equal(JSON.parse(await page.locator("#ir-output").textContent()).analysisStatus,
+        id === "broken" ? "incomplete" : "complete", id);
+    }
     const samples = [
       ["offline.js", "const offline = true;", "JAVASCRIPT"],
       ["offline.ts", "const offline: boolean = true;", "TYPESCRIPT"],
@@ -95,6 +106,26 @@ test("installed cache survives a browser restart with the host unreachable and a
         && document.querySelector("#result-meta").textContent.startsWith(language), {name,language});
       assert.equal(JSON.parse(await page.locator("#ir-output").textContent()).analysisStatus, "complete", name);
     }
+    const original = await page.locator("#source").inputValue();
+    await page.locator("#file-input").setInputFiles({
+      name:"too-big.js", mimeType:"text/javascript", buffer:Buffer.alloc(2 * 1024 * 1024 + 1, 32)
+    });
+    assert.match(await page.locator("#error-message").innerText(), /larger than 2 MiB/i);
+    assert.equal(await page.locator("#source").inputValue(), original);
+    const prefix = "const limit = true;\n/*", suffix = "*/";
+    const exact = prefix + "x".repeat(2 * 1024 * 1024 - Buffer.byteLength(prefix + suffix)) + suffix;
+    await page.locator("#file-input").setInputFiles({
+      name:"exact-limit.js", mimeType:"text/javascript", buffer:Buffer.from(exact)
+    });
+    await page.waitForFunction(() => document.querySelector("#file-name").textContent === "exact-limit.js"
+      && document.querySelector("#result-panel").dataset.state === "done", null, {timeout: 60000});
+    assert.equal(JSON.parse(await page.locator("#ir-output").textContent()).analysisStatus, "complete");
+    // Preserve the existing Rust fullscreen scenario after testing the size cap.
+    await page.locator("#file-input").setInputFiles({
+      name:"offline.rs", mimeType:"text/plain", buffer:Buffer.from("fn main(){ let offline = true; }")
+    });
+    await page.waitForFunction(() => document.querySelector("#file-name").textContent === "offline.rs"
+      && document.querySelector("#result-panel").dataset.state === "done");
     await page.locator("#editor-fullscreen-button").tap();
     await page.locator("#source-fullscreen-keyboard").tap();
     await page.locator("#source").fill("fn main(){ let edited_offline = 7; }");
@@ -109,6 +140,14 @@ test("installed cache survives a browser restart with the host unreachable and a
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     assert.match(copied, /analysisStatus/);
 
+    // Internal supporting content and a bookmarked URL also work offline.
+    await page.locator("#source").fill("");
+    await page.getByRole("link", {name:"Third-party notices"}).click();
+    await page.waitForLoadState();
+    assert.match(await page.locator("body").innerText(), /licen[cs]e/i);
+    await page.goto(url + "?from=offline-audit#editor-wrap", {waitUntil:"networkidle"});
+    await ready(page);
+    await done(page);
     // Return the network interface but leave the server unreachable.
     await context.setOffline(false);
     await page.waitForFunction(() => navigator.onLine);
@@ -204,4 +243,44 @@ test("reconnection rejects a wrong-build parser and then safely restores its exa
     await browser.close();
     await server.stop();
   }
+});
+
+test("interrupted first install recovers on reconnect or manual retry without losing source", async () => {
+  const rust = prefix + "wasm/tree-sitter-rust.wasm";
+  const browser = await chromium.launch({headless:true});
+  try {
+    for (const recovery of ["reconnect", "button"]) {
+      let blocked = true;
+      const server = await serveBuild(0, pathname => blocked && pathname === rust ? "unavailable" : false);
+      const url = "http://127.0.0.1:" + server.port + prefix;
+      const context = await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:"allow"});
+      try {
+        const page = await context.newPage();
+        await page.goto(url,{waitUntil:"networkidle"});
+        await done(page);
+        await page.waitForFunction(() => document.querySelector("#offline-status").textContent.includes("interrupted"), null, {timeout:20000});
+        assert.equal(await page.locator("#retry-offline").isVisible(), true);
+        assert.equal(await page.evaluate(() => Boolean(navigator.serviceWorker.controller)), false);
+        await page.locator("#source").fill("const unsavedOfflineDraft = 42;");
+        const marker = await page.evaluate(() => (window.auditMarker = Math.random()));
+        blocked = false;
+        if (recovery === "reconnect") {
+          await context.setOffline(true);
+          await page.waitForFunction(() => !navigator.onLine);
+          await context.setOffline(false);
+        } else {
+          await page.locator("#retry-offline").tap();
+        }
+        await ready(page);
+        assert.equal(await page.locator("#source").inputValue(), "const unsavedOfflineDraft = 42;");
+        assert.equal(await page.evaluate(() => window.auditMarker), marker, "recovery must not reload the document");
+        assert.equal(await page.locator("#retry-offline").isVisible(), false);
+        await page.locator("#source").fill("");
+        await context.setOffline(true);
+        await page.selectOption("#example-select","rust-command");
+        await done(page);
+        assert.equal(JSON.parse(await page.locator("#ir-output").textContent()).analysisStatus,"complete");
+      } finally { await context.close(); await server.stop(); }
+    }
+  } finally { await browser.close(); }
 });
