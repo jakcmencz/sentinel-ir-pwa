@@ -1,4 +1,4 @@
-import { archiveCounts, archiveFindingCounts, archiveBreakdown, needsReview, notAnalyzed, projectReport, reviewLabel, reviewPriority, inventoryWarning } from "./archiveReport";
+import { archiveCounts, archiveFindingCounts, archiveBreakdown, needsReview, notAnalyzed, projectReport, reviewLabel, reviewPriority, inventoryWarning, blockedEntry, pathWarningLabels } from "./archiveReport";
 import type { ArchiveEntry as Entry, ScanResult } from "./archiveReport";
 type InventoryReply = { type: "inventory"; files: Entry[]; directories: number } | { type: "error"; message: string };
 type BatchReply = { type: "batch-start"; total: number; candidates: number } | ({ type: "batch-entry"; index: number } & ScanResult)
@@ -206,6 +206,8 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     if (r.promptCount) item("Instruction-like text is a review clue, not proof of malicious intent. Quoted examples can match.");
     if (r.status === "Text checked" && !findings.childElementCount) item("No instruction-like patterns reported. Text checks cannot establish safety.");
 
+    for(const warning of entry.pathWarnings || [])
+      item((Object.hasOwn(pathWarningLabels,warning) ? pathWarningLabels[warning] : warning) + " (metadata warning, not a content finding).");
     if (!entry.result) item("Archive metadata only. This entry was not opened or analyzed.");
     if (!findings.childElementCount && r.status === "Complete") item("No signal locations reported. This does not prove safety.");
     const irOutput = $("archive-ir-output");
@@ -224,7 +226,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
   function renderReview(): void {
     const scan = panel.dataset.scan;
     const c = counts();
-    if (scan !== "finished" && scan !== "partial" && !(scan === "idle" && c.candidates === 0 && entries.some(inventoryWarning))) {
+    if (scan !== "finished" && scan !== "partial" && !(scan === "idle" && entries.some(inventoryWarning))) {
       review.hidden = true;
       $("archive-report-status").hidden = true;
       return;
@@ -264,6 +266,8 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     const matches = entries.filter(entry => (!q || entry.name.toLowerCase().includes(q))
       && (filter.value === "review" ? needsReview(entry)
         : filter.value === "prompt" ? Boolean(entry.result?.promptCount || entry.result?.engineInstructionCount)
+        : filter.value === "path-warning" ? Boolean(entry.pathWarnings?.length)
+        : filter.value === "blocked" ? blockedEntry(entry)
         : filter.value === "text-checked" ? entry.result?.status === "Text checked"
         : filter.value === "not-analyzed" ? notAnalyzed(entry)
         : filter.value === "analyzed" ? !notAnalyzed(entry) : true));
@@ -319,12 +323,18 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
       const val = document.createElement("span"); val.textContent=value;
       group.append(key,val); indicators.append(group);
     }
-    const metadataWarnings = entries.filter(inventoryWarning).length;
+    const metadataWarnings = entries.filter(blockedEntry).length;
     if (metadataWarnings) {
       const row = document.createElement("div");
       const key = document.createElement("strong"); key.textContent = "Blocked archive entries";
       const val = document.createElement("span"); val.textContent = metadataWarnings + " · metadata only, not analyzed";
       row.append(key,val); indicators.append(row);
+    }
+    const pathWarnings = entries.filter(entry=>entry.pathWarnings?.length).length;
+    if(pathWarnings){
+      const row=document.createElement("div"), key=document.createElement("strong"), val=document.createElement("span");
+      key.textContent="Path warnings";val.textContent=pathWarnings + " entries · metadata only";
+      row.append(key,val);indicators.append(row);
     }
     const indicatorNote = document.createElement("p");
     indicatorNote.textContent = "Indicators are not confirmed attacks or a percentage of malicious code.";
@@ -356,12 +366,15 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     }
     const jump = document.createElement("button");
     jump.type="button"; jump.className="button archive-review-jump";
-    const priority = (["finished","partial"].includes(panel.dataset.scan || "") || (panel.dataset.scan === "idle" && c.candidates === 0)) ? entries.filter(needsReview).sort((a,b)=>reviewPriority(a)-reviewPriority(b)) : [];
+    const priority = (["finished","partial"].includes(panel.dataset.scan || "") || (panel.dataset.scan === "idle" && entries.some(inventoryWarning))) ? entries.filter(needsReview).sort((a,b)=>reviewPriority(a)-reviewPriority(b)) : [];
     jump.hidden = !priority.length;
     jump.textContent = priority.length ? "Review first: "+priority.length+(priority.length===1?" file":" files")+" ↓ · "+reviewLabel(priority[0]) : "";
     jump.dataset.priority=priority.length ? String(reviewPriority(priority[0])) : "";
     jump.addEventListener("click",()=>review.scrollIntoView({block:"start"}));
-    summary.replaceChildren(headline, jump, hint, result, indicators, breakdown, excluded, risks, caution);
+    const inventoryNote=document.createElement("p");
+    inventoryNote.hidden=!inventoryOnly || !(metadataWarnings || pathWarnings);
+    inventoryNote.textContent="Archive metadata only: " + metadataWarnings + " blocked entries · " + pathWarnings + " path warnings (may overlap).";
+    summary.replaceChildren(headline, jump, hint, result, indicators, inventoryNote, breakdown, excluded, risks, caution);
     summary.hidden = false;
     progress.max = Math.max(1, c.candidates);
     progress.value = c.processed - c.skipped;
@@ -392,7 +405,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
       meta.className = "archive-entry-meta";
       meta.textContent = (entry.size === null ? "Unknown size" : entry.size.toLocaleString() + " B") + " · "
         + (entry.result ? reviewLabel(entry) + (entry.result.promptCount ? " · " + entry.result.promptCount + " text matches" : "")
-           + (entry.result.detail ? " · " + entry.result.detail : "") : entry.status + (entry.kind ? " · " + entry.kind : ""));
+           + (entry.result.detail ? " · " + entry.result.detail : "") : entry.status + (entry.kind ? " · " + entry.kind : "") + (entry.pathWarnings?.length ? " · Path warning" : ""));
       row.append(name, meta);
       if (entry.result || inventoryWarning(entry)) {
         const view = document.createElement("button");
@@ -438,7 +451,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     if (file.size > ARCHIVE_MAX_BYTES) { error("ZIP exceeds the 16 MiB inventory limit. Create a smaller source-only ZIP (exclude dependencies and build output)."); return; }
     selectedFile = file;
     const token = revision;
-    archiveName = file.name.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/gu, "\uFFFD").slice(0, 160);
+    archiveName = file.name.replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/gu, "\uFFFD").slice(0, 160);
     state.textContent = "Reading ZIP directory locally…";
     clear.hidden = false;
     clear.textContent = "Cancel inventory";
