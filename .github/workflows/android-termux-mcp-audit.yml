@@ -125,6 +125,25 @@ jobs:
           EOF
           adb shell -T "run-as com.termux /system/bin/sh -c 'cat > files/home/audit-setup.sh'" < /tmp/setup.sh
           timeout 900 adb shell -T "run-as com.termux /system/bin/sh files/home/audit-env.sh audit-setup.sh" 2>&1 | tee evidence/setup.log
+          # Exact candidate snapshot uses its own package and dependencies, never overwriting the published 0.5.26.
+          patch_sha=4685b068cef5c4f01c6a8641401c1594d90c7565
+          curl --fail --location --retry 3 "https://codeload.github.com/jakcmencz/sentinel-ir-mcp/tar.gz/$patch_sha" -o /tmp/mcp-patch.tar.gz
+          sha256sum /tmp/mcp-patch.tar.gz | tee evidence/mcp-patch-archive.sha256
+          echo "$patch_sha" | tee evidence/mcp-patch-commit.txt
+          adb shell -T "run-as com.termux /system/bin/sh -c 'cat > files/home/mcp-patch.tar.gz'" < /tmp/mcp-patch.tar.gz
+          cat > /tmp/patch-setup.sh <<'EOF'
+          set -euxo pipefail
+          mkdir -p "$HOME/sentinel-mcp-patch"
+          tar --extract --gzip --file "$HOME/mcp-patch.tar.gz" --strip-components=1 --directory "$HOME/sentinel-mcp-patch"
+          cd "$HOME/sentinel-mcp-patch"
+          npm ci --no-fund --no-audit
+          node -p "require('./package.json').version"
+          node -p "require('./node_modules/sentinel-ir/package.json').version"
+          test -f bin/sentinel-ir-mcp.js
+          touch "$HOME/mcp-patch-ready"
+          EOF
+          adb shell -T "run-as com.termux /system/bin/sh -c 'cat > files/home/audit-patch-setup.sh'" < /tmp/patch-setup.sh
+          run_termux audit-patch-setup.sh 2>&1 | tee evidence/patch-setup.log || echo 'Patch setup failed; continue published audited runtime.'
           # Verify the same installed runtime online before disabling radios.
           cat > /tmp/online.sh <<'EOF'
           set -eu
@@ -151,11 +170,20 @@ jobs:
           set +e
           node "$HOME/sentinel-offline-tool/offline-agent-smoke.cjs" --entrypoint "$HOME/sentinel-offline-tool/node_modules/sentinel-ir-mcp/bin/sentinel-ir-mcp.js"
           smoke=$?
-          echo "PACKAGED SMOKE EXIT=$smoke"
+          echo "REFERENCE SDK SMOKE EXIT=$smoke"
           node "$HOME/android-mcp-regression.mjs" "$HOME/sentinel-offline-tool/node_modules/sentinel-ir-mcp/bin/sentinel-ir-mcp.js" --output "$HOME/audit-report.json"
           regression=$?
-          echo "50-CASE REGRESSION EXIT=$regression"
-          test "$smoke" = 0 && test "$regression" = 0
+          echo "PUBLISHED 50-CASE REGRESSION EXIT=$regression"
+          patch=125
+          if test -f "$HOME/mcp-patch-ready"; then
+            echo "BEGIN EXACT PATCH 4685b068cef5c4f01c6a8641401c1594d90c7565"
+            node "$HOME/android-mcp-regression.mjs" "$HOME/sentinel-mcp-patch/bin/sentinel-ir-mcp.js" --output "$HOME/patch-audit-report.json"
+            patch=$?
+            echo "PATCH 50-CASE REGRESSION EXIT=$patch"
+          else
+            echo "PATCH NOT TESTED: online dependency setup did not complete"
+          fi
+          test "$smoke" = 0 && test "$regression" = 0 && test "$patch" = 0
           EOF
           adb shell -T "run-as com.termux /system/bin/sh -c 'cat > files/home/audit-offline.sh'" < /tmp/offline.sh
           adb shell -T "run-as com.termux /system/bin/sh -c 'cat > files/home/sentinel-offline-tool/offline-agent-smoke.cjs'" < audit/offline-agent-smoke.cjs
@@ -165,6 +193,7 @@ jobs:
           test_rc=${PIPESTATUS[0]}
           set -e
           adb shell -T "run-as com.termux cat files/home/audit-report.json" > evidence/regression-report.json || true
+          adb shell -T "run-as com.termux cat files/home/patch-audit-report.json" > evidence/patch-regression-report.json || true
           adb exec-out screencap -p > evidence/termux-airplane.png
           exit "$test_rc"
       - name: Save diagnostic evidence
