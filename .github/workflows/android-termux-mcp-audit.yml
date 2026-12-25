@@ -103,8 +103,10 @@ jobs:
           export DEBIAN_FRONTEND=noninteractive
           apt-get update
           # Old APK's bootstrap libraries need the supported full upgrade first.
-          apt-get upgrade -y -o Dpkg::Options::=--force-confnew
+          apt-get dist-upgrade -y -o Dpkg::Options::=--force-confnew
           apt-get install -y -o Dpkg::Options::=--force-confnew nodejs-lts
+          ls -l "$PREFIX"/lib/libcrypto.so*
+          dpkg -l openssl nodejs-lts npm
           node --version
           npm --version
           test "$(node -p process.platform)" = android
