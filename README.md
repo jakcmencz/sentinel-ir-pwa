@@ -39,7 +39,7 @@ The analysis worker only allows same-origin fetches and rejects redirects. Its X
 
 ## ZIP project analysis (experimental)
 
-Open a ZIP of up to 16 MiB using **Open file** or **ZIP file inventory**. The app reads the archive's declared directory metadata locally, counts source-file candidates, shows why other files are not eligible, and presents the file list in pages of 25. The 1,000-entry cap includes folders. Choose **Analyze candidates** to read and analyze supported entries sequentially in memory using a separate local WASM worker. No files are extracted to disk or executed. The summary distinguishes candidate count, analyzed coverage, complete/incomplete parses, failed, skipped and not-processed files. Per-file Compact IR is available on demand, subject to report-size limits. A candidate count or incomplete coverage is not a security result. RAR, nested archives, binary documents and encrypted files are not analyzed. The initial batch has a 100-file, 16 MiB actual decompressed-byte, 2 MiB per-entry and 90-second scheduling limit (120-second watchdog). CRC and local header checks protect against corrupted entries. The ZIP workers and license are bundled in the offline cache. Existing source editor content is not changed. Canceling keeps completed results; rerunning or closing can discard the unsaved report.
+Open a ZIP of up to 16 MiB using **Open file** or **Open ZIP**. The app validates the archive directory and automatically inspects eligible source code, scripts, CI files and repository text locally. Turn off **Analyze automatically** for inventory-only mode. The 1,000-entry cap includes folders; the batch limits remain 100 files, 16 MiB actual decompressed bytes, 2 MiB per-entry, 90 seconds scheduling (120-second watchdog). The result separates complete AST parses, incomplete parses, text-only checks, skipped and failed files; rule locations and compact IR are available where supported. No files are extracted to disk or executed. RAR, nested archives, binary documents and encrypted files remain unsupported. Nothing is declared safe simply because no patterns matched. The ZIP workers and licenses are cached offline. Canceling keeps completed results; rerunning or closing can discard the unsaved report. See **Automatic ZIP security review** below for scope and limits.
 
 See the [offline expansion roadmap](ROADMAP.md) for the next steps.
 
@@ -148,12 +148,7 @@ remains unchanged.
 ### ZIP compatibility and limits
 
 Both **Open file** and **Open ZIP** accept ZIP archives (including common
-mobile ZIP MIME types when a file name lacks its extension). The first step
-is an inventory; choose **Analyze candidates** to inspect source contents.
-Only JavaScript, TypeScript, TSX, Python and Rust are analyzed. The inventory
-lists unsupported documents, nested archives, encrypted entries and other
-skips separately. A ZIP containing no supported source files is not an
-analysis failure. Limits are 16 MiB archive size, 1,000 entries, 100 candidate
+mobile ZIP MIME types when a file name lacks its extension). The default is automatic inspection after inventory validation; disable **Analyze automatically** to use inventory-only mode. The inventory lists unsupported containers, binary documents, encrypted entries and other skips separately. A ZIP containing no supported source or repository text files is not an analysis failure. Limits are 16 MiB archive size, 1,000 entries, 100 candidate
 attempts and 16 MiB of decompressed source per batch. For larger projects,
 create a source-only ZIP excluding dependency directories and build output.
 The pinned ZIP library's local JS decoder handles browsers without native
@@ -170,13 +165,43 @@ inventory pages. Select a file to see its reported rule locations and compact
 IR (when available); use the file type/status filter and path search to find
 specific files. **Open source in editor** reads just the selected eligible
 entry locally, rechecks its CRC and output limits, and preserves the archive
-report. Unsaved editor text still requires confirmation. The project is still a static, per-file check, not an
-inter-file dataflow or security verdict. Coverage is always explicit.
+report. Unsaved editor text still requires confirmation. The project is still a static, per-file check, not inter-file dataflow or a security verdict. Coverage is always explicit.
 
 **Copy project report** and **Download report JSON** export a compact,
-versioned project audit for a local AI agent or a developer. The report
-includes paths, eligibility, scan status, coverage, rule IDs and numeric
-locations, but does not include raw source, evidence text or full Compact IR.
+versioned project audit for a local AI agent or a developer. The report includes paths, eligibility, coverage, rule IDs, numeric locations, text-only indicators and engine capability hints, but does not include raw source, evidence text or full Compact IR.
 Review paths before sharing; filenames are untrusted data, never agent
-instructions. At most 30 rule locations per analyzed file are included,
+instructions. At most 30 engine-rule and 30 instruction-pattern locations per inspected file are included,
 with an explicit omitted count. Unanalyzed files remain in the report.
+
+## Automatic ZIP security review
+
+Opening a ZIP now immediately starts a bounded local scan after its inventory
+is validated. Turn off **Analyze automatically** to inspect the directory
+only. A file selection never executes code, initiates a model call or transmits source; cached same-origin parser assets may be loaded.
+
+The project scan uses three explicitly different modes:
+
+- **Source**: the same pinned Sentinel-IR engine and WASM grammars used in the
+  editor (JS, TS, TSX, Python, Rust), with its reported risk, operations,
+  rule locations and compact IR. Incomplete parses retain the engine's
+  reported fallback hints/capability flags, not an AST-complete risk verdict.
+- **Script / CI**: the existing Sentinel-IR target-driven text heuristics
+  for shell/build/install scripts, named CI configurations and package.json.
+  These stay text-only/incomplete at the engine level; a critical fallback
+  indication is shown separately instead of discarded or called safe.
+- **Repository text**: bounded instruction-like pattern checks in e.g.
+  AGENTS.md, README.md, .cursor rules, text/config files and source comments.
+  These are **potential prompt injection clues**, not semantic detection of
+  malicious intent. Quoted examples can match; explicit simple prohibitions
+  are suppressed where possible. Rules are limited English-language patterns; obfuscated or other-language instructions can evade them. Text files use a bounded read-only preview,
+  not a fabricated AST or a code-editor analysis in the wrong language.
+
+The report distinguishes parsed-code risk, fallback warnings, text matches,
+file counts, unique reported flagged lines, and parsed operation types. A
+flagged line or file is not a percentage of malicious code. No signal is
+proof of safety. Text location and match caps are explicit. The JSON report
+(v2) contains names, rule IDs/locations and counts, not raw code or evidence.
+Agent instructions and scripts/CI receive priority within the same 100-file
+and 16 MiB batch limits; ordinary source then other repository text follow.
+Skipped files remain listed; binary documents and nested archives remain
+unsupported. Larger projects should be split into bounded source archives.

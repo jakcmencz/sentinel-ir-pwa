@@ -1204,3 +1204,19 @@ body.source-editor-mode .editor-panel {
 .archive-priority [data-priority="1"], .archive-priority [data-priority="2"] { border-color: var(--amber); }
 .archive-priority [data-priority="1"] span, .archive-priority [data-priority="2"] span, #archive-file-result[data-priority="1"], #archive-file-result[data-priority="2"] { color: var(--amber); }
 #archive-file-result { font-weight: 650; }
+
+.archive-auto { display: flex; align-items: center; gap: 8px; min-height: 36px; margin-top: 6px; font-size: .79rem; color: var(--muted); }
+.archive-auto input { width: 18px; height: 18px; accent-color: var(--mint); flex: 0 0 auto; }
+.archive-indicators { display: grid; grid-template-columns: repeat(auto-fit,minmax(125px,1fr)); gap: 8px; margin-top: 10px; }
+.archive-indicators > div { min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-strong); }
+.archive-indicators strong { display: block; font-size: .78rem; color: var(--text); }
+.archive-indicators span { display: block; font-size: .78rem; color: var(--muted); overflow-wrap: anywhere; }
+.archive-indicators p { grid-column: 1 / -1; }
+.archive-text-line { font: inherit; color: var(--mint); background: transparent; padding: 5px 0; border: 0; text-align: left; text-decoration: underline; overflow-wrap: anywhere; }
+#archive-text-preview { max-height: 42vh; overflow: auto; margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; background: #091117; padding: 10px; border: 1px solid var(--line); border-radius: 7px; color: var(--text); font-size: .75rem; }
+.archive-breakdown { margin: 10px 0; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
+.archive-breakdown summary { cursor: pointer; color: var(--mint); font-weight: 650; font-size: .79rem; }
+.archive-breakdown h4 { margin: 10px 0 4px; font-size: .8rem; }
+.archive-breakdown ul { margin: 4px 0; padding-inline-start: 18px; font-size: .76rem; color: var(--muted); overflow-wrap: anywhere; }
+.archive-review-jump { display: block; width: 100%; min-height: 44px; margin: 8px 0; text-align: left; white-space: normal; overflow-wrap: anywhere; color: var(--amber); border-color: var(--amber); font-size: .79rem; }
+.archive-review-jump[data-priority="0"] { color: var(--red); border-color: var(--red); }

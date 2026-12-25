@@ -3,7 +3,7 @@ import { BlobReader, ZipReader } from "@zip.js/zip.js/lib/zip-core-custom.js";
 export const MAX_ARCHIVE_BYTES = 16 * 1024 * 1024;
 export const MAX_ENTRIES = 1000;
 export const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
-const supported = /\.(?:js|mjs|cjs|jsx|ts|mts|cts|tsx|py|pyi|rs)$/i;
+import { archiveKind } from "./archiveKinds.js";
 
 export class ArchiveLimitError extends Error {}
 
@@ -16,7 +16,7 @@ export function classify(entry) {
       || path.split("/").some(part => part === "." || part === "..")) return "Unsafe path";
   if (entry.symlink || (mode !== 0 && mode !== 0o100000)) return "Link or special file";
   if (entry.encrypted) return "Encrypted";
-  if (!supported.test(name)) return "Unsupported type";
+  if (!archiveKind(name)) return "Unsupported type";
   if (!Number.isSafeInteger(entry.uncompressedSize) || entry.uncompressedSize < 0
       || entry.uncompressedSize > MAX_SOURCE_BYTES) return "Too large";
   if (entry.uncompressedSize === 0) return "Empty";
@@ -28,7 +28,8 @@ export function describe(entry) {
   return {
     name: entry.filename.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/gu, "\uFFFD").slice(0, 512),
     size: Number.isSafeInteger(entry.uncompressedSize) && entry.uncompressedSize >= 0 ? entry.uncompressedSize : null,
-    status: classify(entry)
+    status: classify(entry),
+    kind: archiveKind(entry.filename)
   };
 }
 

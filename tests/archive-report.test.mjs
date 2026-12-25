@@ -24,7 +24,7 @@ test("project export preserves coverage and pending work without raw IR, source 
   const json=projectReport("project.zip",entries,1,"partial");
   assert.doesNotMatch(json,/SECRET_SOURCE|SECRET_EVIDENCE|SECRET_PARSE/);
   const report=JSON.parse(json);
-  assert.deepEqual(report.coverage,{totalFiles:4,directories:1,candidates:3,analyzed:2,percent:50,complete:1,incomplete:1,failed:0,skippedByBudget:0,candidatesNotProcessed:1,notEligible:1,completeRisks:{critical:1,high:0,medium:0,low:0,unknown:0}});
+  assert.deepEqual(report.coverage,{totalFiles:4,directories:1,candidates:3,analyzed:2,percent:50,complete:1,incomplete:1,textChecked:0,failed:0,skippedByBudget:0,candidatesNotProcessed:1,notEligible:1,completeRisks:{critical:1,high:0,medium:0,low:0,unknown:0}});
   assert.equal(report.files[0].omittedSignals,2);
   assert.equal(report.files[1].risk,undefined);
   assert.equal(report.files[2].analysisStatus,"Not processed");

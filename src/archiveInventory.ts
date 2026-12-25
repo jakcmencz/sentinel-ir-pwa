@@ -1,4 +1,4 @@
-import { archiveCounts, needsReview, notAnalyzed, projectReport, reviewLabel, reviewPriority } from "./archiveReport";
+import { archiveCounts, archiveFindingCounts, archiveBreakdown, needsReview, notAnalyzed, projectReport, reviewLabel, reviewPriority } from "./archiveReport";
 import type { ArchiveEntry as Entry, ScanResult } from "./archiveReport";
 type InventoryReply = { type: "inventory"; files: Entry[]; directories: number } | { type: "error"; message: string };
 type BatchReply = { type: "batch-start"; total: number; candidates: number } | ({ type: "batch-entry"; index: number } & ScanResult)
@@ -33,6 +33,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
   const clear = $<HTMLButtonElement>("archive-clear");
   const analyze = $<HTMLButtonElement>("archive-analyze");
   const progress = $<HTMLProgressElement>("archive-progress");
+  const auto = $<HTMLInputElement>("archive-auto");
   const state = $("archive-status");
   const summary = $("archive-summary");
   const detail = $<HTMLDetailsElement>("archive-detail");
@@ -56,6 +57,8 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
   let readWorker: Worker | null = null;
   let readTimer: number | undefined;
   let readToken = 0;
+  let previewSource: string | null = null;
+  let previewLine = 1;
   const openSource = $<HTMLButtonElement>("archive-open-source");
   const sourceStatus = $("archive-source-status");
 
@@ -80,6 +83,9 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
   function hideIR(): void {
     stopRead();
     selectedEntry = null;
+    previewSource = null; previewLine = 1;
+    $("archive-text-view").hidden = true;
+    $("archive-text-preview").textContent = "";
     sourceStatus.hidden = true;
     sourceStatus.textContent = "";
     openSource.hidden = true;
@@ -115,6 +121,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     analyze.hidden = true;
     analyze.disabled = false;
     analyze.textContent = "Analyze candidates";
+    auto.disabled = false;
     progress.hidden = true;
     hideIR();
     panel.dataset.state = "idle";
@@ -130,19 +137,31 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
 
   function counts() { return archiveCounts(entries); }
 
+  const promptLabels: Record<string,string> = {
+    prompt_override: "Possible instruction override", prompt_verdict_override: "Possible risk-verdict override",
+    prompt_suppress_findings: "Possible suppression of findings", prompt_secret_request: "Possible request for secrets",
+    prompt_role_marker: "Instruction role marker"
+  };
   function showFile(entry: Entry, trigger: HTMLButtonElement): void {
     const r = entry.result;
     if (!r) return;
     stopRead();
     selectedEntry = entry;
+    previewSource = null;
+    previewLine = r.promptLocations?.[0]?.line || 1;
+    $("archive-text-view").hidden = true;
+    $("archive-text-preview").textContent = "";
     sourceStatus.hidden = true;
     sourceStatus.textContent = "";
-    openSource.hidden = r.status !== "Complete" && r.status !== "Incomplete";
+    openSource.hidden = !["Complete","Incomplete","Text checked"].includes(r.status) && !(r.status === "Failed" && (r.linesInspected || 0) > 0);
+    openSource.textContent = r.status !== "Failed" && (entry.kind || r.kind || "source") === "source" ? "Open source in editor" : "View text locally";
     detail.open = true;
     $("archive-ir-title").textContent = entry.name;
-    const signalText = r.signalCount === undefined ? "" : " · " + r.signalCount + " signals reported";
+    const signalText = r.signalCount === undefined ? "" : " · " + r.signalCount + " engine signals";
+    const promptText = r.promptCount === undefined ? "" : " · " + r.promptCount + (r.promptCapped ? "+" : "") + " instruction-like matches"
+      + (r.flaggedLines !== undefined && r.linesInspected !== undefined ? " · " + r.flaggedLines + (r.promptCapped ? "+" : "") + " flagged lines / " + r.linesInspected + " inspected" : "");
     $("archive-file-result").dataset.priority = String(reviewPriority(entry));
-    $("archive-file-result").textContent = reviewLabel(entry) + signalText
+    $("archive-file-result").textContent = reviewLabel(entry) + signalText + promptText
       + (r.detail ? " · " + r.detail : "")
       + (r.status === "Incomplete" ? " · Analysis incomplete; risks may be missing." : "");
     const findings = $("archive-file-findings");
@@ -161,6 +180,28 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     }
     if (r.signalCount !== undefined && r.signalCount > (r.signals?.length || 0))
       item((r.signalCount - (r.signals?.length || 0)) + " additional signal locations omitted by detail limit.");
+    if (r.engineStatus === "incomplete" && r.engineHint)
+      item("Engine fallback hint: " + r.engineHint.toUpperCase() + ". Text heuristics, not a parsed security verdict.");
+    if (r.capabilities?.length) item("Engine-reported capabilities (file-level): " + r.capabilities.join(", "));
+    for (const signal of r.promptLocations || []) {
+      const row = document.createElement("li");
+      const text = (signal.line ? "Line " + signal.line + " · " : "") + (promptLabels[signal.signal] || signal.signal) + " (text pattern)";
+      if ((r.status === "Failed" || (entry.kind || r.kind || "source") !== "source") && signal.line) {
+        const button = document.createElement("button");
+        button.className = "archive-text-line";
+        button.type = "button";
+        button.textContent = text;
+        button.addEventListener("click", () => { previewLine = signal.line!; openSource.click(); });
+        row.append(button);
+      } else row.textContent = text;
+      findings.append(row);
+    }
+    if (r.promptCount !== undefined && r.promptCount > (r.promptLocations?.length || 0))
+      item((r.promptCount - (r.promptLocations?.length || 0)) + " additional instruction-like locations omitted by detail limit.");
+    if (r.promptCapped) item("Text pattern limit reached; additional matches may exist.");
+    if (r.promptCount) item("Instruction-like text is a review clue, not proof of malicious intent. Quoted examples can match.");
+    if (r.status === "Text checked" && !findings.childElementCount) item("No instruction-like patterns reported. Text checks cannot establish safety.");
+
     if (!findings.childElementCount && r.status === "Complete") item("No signal locations reported. This does not prove safety.");
     const irOutput = $("archive-ir-output");
     irOutput.textContent = r.compact ? JSON.stringify(JSON.parse(r.compact), null, 2) : "";
@@ -199,7 +240,8 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
       const name = document.createElement("strong");
       name.textContent = entry.name;
       const meta = document.createElement("span");
-      meta.textContent = reviewLabel(entry) + (entry.result?.signalCount !== undefined ? " · " + entry.result.signalCount + " signals" : "");
+      meta.textContent = reviewLabel(entry) + (entry.result?.signalCount !== undefined ? " · " + entry.result.signalCount + " engine signals" : "")
+        + (entry.result?.promptCount ? " · " + entry.result.promptCount + (entry.result.promptCapped ? "+" : "") + " text matches" : "");
       button.append(name,meta);
       button.addEventListener("click", () => showFile(entry,button));
       row.append(button);
@@ -216,6 +258,8 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     const q = search.value.trim().toLowerCase();
     const matches = entries.filter(entry => (!q || entry.name.toLowerCase().includes(q))
       && (filter.value === "review" ? needsReview(entry)
+        : filter.value === "prompt" ? Boolean(entry.result?.promptCount || entry.result?.engineInstructionCount)
+        : filter.value === "text-checked" ? entry.result?.status === "Text checked"
         : filter.value === "not-analyzed" ? notAnalyzed(entry)
         : filter.value === "analyzed" ? !notAnalyzed(entry) : true));
     return filter.value === "review" ? matches.sort((a,b) => reviewPriority(a)-reviewPriority(b)) : matches;
@@ -223,7 +267,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
 
   function renderSummary(): void {
     const c = counts();
-    const analyzed = c.complete + c.incomplete;
+    const analyzed = c.inspected;
     const headline = document.createElement("strong");
     const candidateText = c.candidates + "/" + entries.length + " files are analysis candidates"
       + (entries.length ? " (" + coverage(c.candidates, entries.length) + ")" : "");
@@ -238,7 +282,8 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
       + " · " + (entries.length - c.candidates) + " not eligible · " + directories + (directories === 1 ? " folder" : " folders");
     const result = document.createElement("p");
     result.textContent = c.complete + " complete · " + c.incomplete + " incomplete · " + c.failed + " failed · "
-      + c.skipped + " skipped by budget · " + (c.candidates - c.processed) + " candidates not processed";
+      + c.skipped + " skipped by budget · " + (c.candidates - c.processed) + " candidates not processed"
+      + (c.textChecked ? " · " + c.textChecked + " text-only checks" : "");
     const excluded = document.createElement("p");
     const reasons = new Map<string, number>();
     for (const entry of entries) {
@@ -252,16 +297,65 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     risks.textContent = "Risk levels (complete parses only): " + levels.map(level =>
       level + " " + completeRisks.filter(entry => (entry.result?.risk || "unknown") === level).length).join(" · ");
     risks.hidden = !c.complete;
+    const indicators = document.createElement("div");
+    indicators.className = "archive-indicators";
+    const facts = archiveFindingCounts(entries);
+    indicators.hidden = panel.dataset.scan === "idle";
+    const indicatorRows = [
+      ["Files with indicators", String(facts.filesWithIndicators)],
+      ["Engine signals", String(facts.engineSignals)+" in "+facts.engineSignalFiles+(facts.engineSignalFiles===1?" file":" files")],
+      ["Flagged line locations",String(facts.flaggedLines)+(facts.cappedTextFiles ? "+" : "")+" across "+facts.linesInspected+" inspected lines"],
+      ["Possible prompt injection", String(facts.promptFiles)+" files · "+facts.promptMatches+(facts.cappedTextFiles ? "+" : "")+" text-pattern matches · "+facts.engineInstructionMatches+" engine instruction-name signals"],
+      ["Engine fallback warnings", String(facts.fallbackFiles)+(facts.fallbackFiles===1?" file":" files")+" · "+facts.fallbackCapabilities+(facts.fallbackCapabilities===1?" capability flag":" capability flags")]
+    ];
+    for (const [label,value] of indicatorRows) {
+      const group = document.createElement("div");
+      const key = document.createElement("strong"); key.textContent=label;
+      const val = document.createElement("span"); val.textContent=value;
+      group.append(key,val); indicators.append(group);
+    }
+    const indicatorNote = document.createElement("p");
+    indicatorNote.textContent = "Indicators are not confirmed attacks or a percentage of malicious code.";
+    indicators.append(indicatorNote);
     const caution = document.createElement("p");
     caution.textContent = panel.dataset.scan === "idle"
       ? "This is an inventory of declared ZIP metadata, not a security analysis. Entry contents have not been opened."
       : "Coverage is not a security verdict. Incomplete, skipped and failed files can contain risks. Results are not saved automatically.";
-    summary.replaceChildren(headline, hint, result, excluded, risks, caution);
+    const breakdown = document.createElement("details");
+    breakdown.className = "archive-breakdown";
+    const categories = ["finished","partial"].includes(panel.dataset.scan || "") ? archiveBreakdown(entries) : [];
+    breakdown.hidden = !categories.length || !["finished","partial"].includes(panel.dataset.scan || "");
+    const breakdownTitle = document.createElement("summary");
+    breakdownTitle.textContent = "View indicator types ("+categories.length+")";
+    breakdown.append(breakdownTitle);
+    for (const [kind,label] of [["engine","Engine signals"],["instruction-pattern","Instruction-like text"],["fallback-capability","Engine fallback capabilities"],["parsed-operation","Parsed capabilities"]]) {
+      const group = categories.filter(item=>item.kind===kind);
+      if (!group.length) continue;
+      const title=document.createElement("h4");title.textContent=label;breakdown.append(title);
+      const rows=document.createElement("ul");
+      for(const row of group) {
+        const name = kind === "instruction-pattern" ? promptLabels[row.signal] || row.signal
+          : Object.hasOwn(signalLabels,row.signal) ? signalLabels[row.signal] : row.signal;
+        const item=document.createElement("li");item.textContent=name+" · "+row.files+(row.files===1?" file":" files")
+          +(["engine","instruction-pattern"].includes(kind) ? " · "+row.count+(row.count===1?" match":" matches"):"");
+        rows.append(item);
+      }
+      breakdown.append(rows);
+    }
+    const jump = document.createElement("button");
+    jump.type="button"; jump.className="button archive-review-jump";
+    const priority = ["finished","partial"].includes(panel.dataset.scan || "") ? entries.filter(needsReview).sort((a,b)=>reviewPriority(a)-reviewPriority(b)) : [];
+    jump.hidden = !priority.length;
+    jump.textContent = priority.length ? "Review first: "+priority.length+(priority.length===1?" file":" files")+" ↓ · "+reviewLabel(priority[0]) : "";
+    jump.dataset.priority=priority.length ? String(reviewPriority(priority[0])) : "";
+    jump.addEventListener("click",()=>review.scrollIntoView({block:"start"}));
+    summary.replaceChildren(headline, jump, hint, result, indicators, breakdown, excluded, risks, caution);
     summary.hidden = false;
     progress.max = Math.max(1, c.candidates);
     progress.value = c.processed;
     analyze.hidden = c.candidates === 0;
     analyze.disabled = panel.dataset.scan === "running";
+    auto.disabled = panel.dataset.scan === "running" || panel.dataset.state === "running";
     renderReview();
   }
 
@@ -280,8 +374,8 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
       const meta = document.createElement("span");
       meta.className = "archive-entry-meta";
       meta.textContent = (entry.size === null ? "Unknown size" : entry.size.toLocaleString() + " B") + " · "
-        + (entry.result ? entry.result.status + (entry.result.risk ? " · " + entry.result.risk : "")
-           + (entry.result.detail ? " · " + entry.result.detail : "") : entry.status);
+        + (entry.result ? reviewLabel(entry) + (entry.result.promptCount ? " · " + entry.result.promptCount + " text matches" : "")
+           + (entry.result.detail ? " · " + entry.result.detail : "") : entry.status + (entry.kind ? " · " + entry.kind : ""));
       row.append(name, meta);
       if (entry.result) {
         const view = document.createElement("button");
@@ -305,12 +399,13 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     $("archive-detail-title").textContent = "View file inventory (" + entries.length + ")";
     state.textContent = !entries.length ? "No files in " + archiveName + "."
       : counts().candidates === 0
-        ? "No supported source files in " + archiveName + ". Open file inventory to see why. JavaScript, TypeScript, TSX, Python and Rust only."
-        : "Inventory complete: " + archiveName + ". Select Analyze candidates to inspect supported code.";
+        ? "No supported source or text files in " + archiveName + ". Open file inventory to see why."
+        : "Inventory complete: " + archiveName + ". Select Analyze candidates to inspect eligible files.";
     clear.textContent = "Clear inventory";
     panel.dataset.state = "done";
     renderSummary();
     renderPage();
+    if (auto.checked && counts().candidates > 0) startScan();
   }
 
   function confirmDiscard(): boolean {
@@ -331,6 +426,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     clear.hidden = false;
     clear.textContent = "Cancel inventory";
     panel.dataset.state = "running";
+    auto.disabled = true;
     try {
       const instance = worker = new Worker(new URL(baseUrl + "archive-worker.js", window.location.origin), { name: "sentinel-ir-archive" });
       timer = window.setTimeout(() => {
@@ -359,8 +455,8 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     const c = counts();
     panel.dataset.scan = interrupted || c.processed !== c.candidates ? "partial" : "finished";
     $("archive-detail-title").textContent = "View file results (" + entries.length + ")";
-    state.textContent = !interrupted && c.complete + c.incomplete === 0
-      ? "No source files were analyzed successfully. Review the failure or skip reasons in the file inventory."
+    state.textContent = !interrupted && c.inspected === 0
+      ? "No eligible files were inspected successfully. Review the failure or skip reasons in the file inventory."
       : message;
     clear.textContent = "Clear inventory";
     analyze.textContent = "Analyze again";
@@ -380,6 +476,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     search.value = "";
     page = 0;
     panel.dataset.scan = "running";
+    analyze.textContent = "Analyzing…";
     progress.hidden = false;
     clear.textContent = "Cancel analysis";
     state.textContent = "Analyzing ZIP locally…";
@@ -401,12 +498,15 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
             finishScan("ZIP inventory did not match the scan. Reopen the archive.", true);
         } else if (message.type === "batch-entry") {
           const entry = entries[message.index];
-          if (!entry || entry.status !== "Candidate" || entry.result || !["Complete", "Incomplete", "Failed", "Skipped"].includes(message.status)) {
+          if (!entry || entry.status !== "Candidate" || entry.result || !["Complete", "Incomplete", "Text checked", "Failed", "Skipped"].includes(message.status)) {
             finishScan("Unexpected analysis response. Completed results are kept.", true);
             return;
           }
           entry.result = {status: message.status, detail: message.detail, risk: message.risk, compact: message.compact,
-            signals:message.signals, signalCount:message.signalCount, parseLocation:message.parseLocation};
+            signals:message.signals, signalCount:message.signalCount, signalKinds:message.signalKinds, signalKindsCapped:message.signalKindsCapped, parseLocation:message.parseLocation, kind:message.kind,
+            engineStatus:message.engineStatus, engineHint:message.engineHint, capabilities:message.capabilities, operations:message.operations, engineInstructionCount:message.engineInstructionCount,
+            linesInspected:message.linesInspected, flaggedLines:message.flaggedLines,
+            promptCount:message.promptCount, promptLocations:message.promptLocations, promptKinds:message.promptKinds, promptCapped:message.promptCapped};
           const c = counts();
           state.textContent = "Analyzing ZIP locally… " + c.processed + "/" + c.candidates + " candidates processed";
           reportChanged(true);
@@ -438,12 +538,24 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     if (!confirmDiscard()) return;
     reportChanged(false);
     reset();
-    state.textContent = "Choose a ZIP to list its files locally.";
+    state.textContent = "Choose a ZIP to inspect it locally.";
   });
+  function showTextPreview(source: string): void {
+    const lines = source.split(/\r?\n/);
+    const line = Math.min(Math.max(1,previewLine),lines.length);
+    const from = Math.max(0,line-11), to = Math.min(lines.length,from+30);
+    $("archive-text-note").textContent = "Read-only local preview · lines "+(from+1)+"–"+to+" of "+lines.length+". Long lines may be truncated.";
+    $("archive-text-preview").textContent = lines.slice(from,to).map((text,index) =>
+      String(from+index+1).padStart(4," ")+"  "+(text.length > 300 ? text.slice(0,300)+"…" : text)).join("\n");
+    $("archive-text-view").hidden = false;
+    $("archive-text-view").scrollIntoView({block:"start"});
+  }
   openSource.addEventListener("click", () => {
     const entry = selectedEntry;
     const file = selectedFile;
-    if (!entry || !file || !entry.result || !["Complete","Incomplete"].includes(entry.result.status) || readWorker) return;
+    if (!entry || !file || !entry.result || readWorker || openSource.hidden) return;
+    const isText = entry.result.status === "Failed" || (entry.kind || entry.result.kind || "source") !== "source";
+    if (isText && previewSource !== null) { showTextPreview(previewSource); return; }
     const index = entries.indexOf(entry);
     if (index < 0) return;
     const expectedEditorRevision = editorRevision();
@@ -464,7 +576,8 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
         if (message?.type !== "source" || message.name !== entry.name || typeof message.source !== "string"
           || new TextEncoder().encode(message.source).length > 2 * 1024 * 1024) { fail(); return; }
         stopRead();
-        if (openEditor(entry.name,message.source,expectedEditorRevision))
+        if (isText) { previewSource = message.source; showTextPreview(message.source); sourceMessage("Local text preview opened. No source was sent or executed."); }
+        else if (openEditor(entry.name,message.source,expectedEditorRevision))
           sourceMessage("Opened in source editor. The ZIP report is unchanged.");
         else sourceMessage("Editor unchanged. Open the source again if you want to replace the current code.");
       };

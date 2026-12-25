@@ -2,6 +2,8 @@
 // without native DecompressionStream. It never needs a worker or network fetch.
 import { configure } from "@zip.js/zip.js/lib/zip-core-native.js";
 import { ArchiveLimitError, classify, MAX_SOURCE_BYTES, readDirectory } from "./archiveReader.js";
+import { archiveKind, archiveScanPriority } from "./archiveKinds.js";
+import { reviewArchiveText } from "./archiveTextReview.js";
 
 configure({ useWebWorkers: false, workerURI: null, wasmURI: null });
 
@@ -21,16 +23,21 @@ function position(value) {
   return Number.isSafeInteger(value) && value > 0 && value <= MAX_SOURCE_BYTES + 1 ? value : undefined;
 }
 function findings(raw, parseError) {
-  const signals = [];
+  const signals = [], kinds = new Map();
+  let signalKindsCapped = false;
   if (Array.isArray(raw)) {
     for (const item of raw) {
-      if (signals.length >= MAX_SIGNALS) break;
-      if (typeof item?.signal !== "string" || !/^[a-z][a-z0-9_]{0,80}$/.test(item.signal)) continue;
-      signals.push({signal:item.signal, line:position(item.line)});
+      if (typeof item?.signal !== "string" || !/^[a-z][a-z0-9_]{0,80}$/.test(item.signal)) { signalKindsCapped=true; continue; }
+      if (kinds.has(item.signal) || kinds.size < 64) kinds.set(item.signal,(kinds.get(item.signal)||0)+1);
+      else signalKindsCapped = true;
+      if (signals.length < MAX_SIGNALS) signals.push({signal:item.signal, line:position(item.line)});
     }
   }
   const parseLocation = parseError ? {line:position(parseError.line),column:position(parseError.column)} : undefined;
-  return {signalCount:Array.isArray(raw) ? raw.length : undefined, signals, parseLocation};
+  return {signalCount:Array.isArray(raw) ? raw.length : undefined,
+    engineInstructionCount:Array.isArray(raw) ? raw.filter(item=>item?.signal==="suspicious_text").length : undefined,
+    signalKinds:Array.from(kinds,([signal,count])=>({signal,count})), signalKindsCapped,
+    signals, parseLocation};
 }
 
 
@@ -92,8 +99,9 @@ export async function runArchiveBatch(file, analyze, send, limits = DEFAULT_LIMI
     const budget = { bytes: 0 };
     const started = Date.now();
     let attempts = 0, reportBytes = 0;
-    for (let index = 0; index < files.length; index++) {
-      if (states[index] !== "Candidate") continue;
+    const order = files.map((_,index)=>index).filter(index=>states[index]==="Candidate")
+      .sort((a,b)=>archiveScanPriority(files[a].filename)-archiveScanPriority(files[b].filename)||a-b);
+    for (const index of order) {
       const entry = files[index];
       const result = (status, detail, extra = {}) => send({type: "batch-entry", index, status, detail, ...extra});
       if (attempts >= limits.maxFiles || Date.now() - started >= limits.maxElapsedMs) {
@@ -104,27 +112,61 @@ export async function runArchiveBatch(file, analyze, send, limits = DEFAULT_LIMI
         result("Skipped", "Output budget reached"); continue;
       }
       attempts++;
+      let textMeta;
       try {
         const source = await extract(entry, budget, limits);
-        const analyzed = await analyze(source, {language: languageFor(entry.filename), target: entry.filename});
+        const kind = archiveKind(entry.filename);
+        const {lineNumbers, ...textReview} = reviewArchiveText(source);
+        let linesInspected = 1;
+        for (let at=source.indexOf("\n");at>=0;at=source.indexOf("\n",at+1)) linesInspected++;
+        const flagged = new Set(lineNumbers.filter(line=>line<=linesInspected));
+        textMeta = {kind, ...textReview, linesInspected, flaggedLines:flagged.size};
+        // Instructions/docs are scanned as untrusted text, not mislabeled as
+        // JavaScript and not passed to unknown-language command heuristics.
+        if (kind === "text") {
+          result("Text checked", "Instruction-like text patterns only; not a syntax or security verdict", textMeta);
+          continue;
+        }
+        // Keep the AST path exactly the same as the source editor. Scripts and
+        // CI use the original engine's target-driven text fallback, without
+        // pretending that shell/YAML has a supported grammar.
+        const target = entry.filename.replace(/\\/g,"/");
+        const options = kind === "source" ? {language: languageFor(target), target} : {target};
+        const analyzed = await analyze(source, options);
         const compact = analyzed?.compact || analyzed;
         if (!compact || !["complete", "incomplete"].includes(compact.analysisStatus)) {
-          result("Failed", "Parser did not return a valid result"); continue;
+          result("Failed", "Parser did not return a valid result; text indicators kept", textMeta); continue;
         }
-        const complete = compact.analysisStatus === "complete";
-        // Never use an incomplete parse to imply a risk verdict.
+        const complete = kind === "source" && compact.analysisStatus === "complete";
         const risk = complete && risks.has(compact.world?.risk) ? compact.world.risk : "unknown";
-        const meta = findings(analyzed?.signals, complete ? undefined : compact.facts?.parseError);
+        // Preserve the original engine fallback hints instead of discarding
+        // them on incomplete parses; only AST-complete risk is a file verdict.
+        const engineHint = !complete && risks.has(compact.world?.risk) ? compact.world.risk : undefined;
+        const capabilities = Array.isArray(compact.forbidden)
+          ? [...new Set(compact.forbidden.filter(value => typeof value === "string" && /^[a-zA-Z0-9_.-]{1,80}$/.test(value)))].slice(0,30)
+          : [];
+        // Exact union of the rule locations reported by the engine and
+        // supplemental text checks. File-level fallback flags have no line.
+        if (Array.isArray(analyzed?.signals)) for (const signal of analyzed.signals) {
+          const line=position(signal?.line);
+          if (line && line<=linesInspected) flagged.add(line);
+        }
+        const operations=complete && Array.isArray(compact.facts?.operations)
+          ? [...new Set(compact.facts.operations.filter(value=>typeof value==="string" && /^[a-zA-Z][a-zA-Z0-9_]{0,80}$/.test(value)))].slice(0,64)
+          : [];
+        const meta = { ...findings(analyzed?.signals, complete ? undefined : compact.facts?.parseError),
+          ...textMeta, flaggedLines:flagged.size, operations, engineHint, capabilities, engineStatus:compact.analysisStatus };
+        const status = kind === "script" ? "Text checked" : complete ? "Complete" : "Incomplete";
         const json = JSON.stringify(compact);
         const bytes = new TextEncoder().encode(json).length;
         if (bytes <= limits.maxDetailBytes && reportBytes + bytes <= limits.maxReportBytes) {
           reportBytes += bytes;
-          result(complete ? "Complete" : "Incomplete", "", { risk, compact: json, ...meta });
+          result(status, kind === "script" ? "Engine text heuristics only; no AST" : "", { risk, compact: json, ...meta });
         } else {
-          result(complete ? "Complete" : "Incomplete", "IR detail omitted by report size limit", { risk, ...meta });
+          result(status, "IR detail omitted by report size limit", { risk, ...meta });
         }
       } catch (error) {
-        result("Failed", error instanceof OutputLimitError ? "Output limit exceeded" : "Unreadable, damaged or unsupported source");
+        result("Failed", error instanceof OutputLimitError ? "Output limit exceeded" : textMeta ? "Engine analysis failed; text indicators kept" : "Unreadable, damaged or unsupported source", textMeta);
       }
     }
     send({ type: "batch-done" });

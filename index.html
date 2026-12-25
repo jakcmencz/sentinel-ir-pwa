@@ -163,13 +163,14 @@
           <div><span class="panel-kicker">ARCHIVES / LOCAL</span><h2 id="archive-title">ZIP project analysis</h2></div>
           <span class="file-limit">Up to 16 MiB</span>
         </div>
-        <p class="archive-note">Inspect a ZIP project locally: JavaScript, TypeScript, TSX, Python and Rust. Other files are listed only. Up to 100 source files and 16 MiB decompressed per batch. No extraction to disk or execution.</p>
+        <p class="archive-note">Scan a ZIP project locally with Sentinel-IR: source code, scripts, CI configuration and instruction-like patterns in repository text. Text checks are not a full parser or proof of malware. Up to 100 eligible files and 16 MiB decompressed per batch. No execution or extraction to disk.</p>
         <div class="archive-actions">
           <label class="button button-file" for="archive-input">Open ZIP<input id="archive-input" type="file" accept=".zip,application/zip,application/x-zip-compressed,application/x-zip"></label>
           <button type="button" class="button button-primary" id="archive-analyze" hidden>Analyze candidates</button>
           <button type="button" class="button button-quiet" id="archive-clear" hidden>Clear / cancel</button>
         </div>
-        <p id="archive-status" role="status" aria-live="polite">Choose a ZIP to list its files locally.</p>
+        <label class="archive-auto"><input type="checkbox" id="archive-auto" checked> Analyze automatically when opening a ZIP</label>
+        <p id="archive-status" role="status" aria-live="polite">Choose a ZIP to inspect it locally.</p>
         <progress id="archive-progress" aria-label="ZIP candidates processed" max="1" value="0" hidden></progress>
         <div class="archive-summary" id="archive-summary" hidden></div>
         <section class="archive-review" id="archive-review" aria-label="Project review summary" hidden>
@@ -181,14 +182,14 @@
             <button type="button" class="button button-quiet" id="archive-copy-report">Copy project report</button>
             <button type="button" class="button button-quiet" id="archive-download-report">Download report JSON</button>
           </div>
-          <p class="archive-note">The report includes file paths, counts and reported rule locations, not raw code or full IR. Review paths before sharing it with an agent.</p>
+          <p class="archive-note">The report includes file paths, counts, engine hints and instruction-like pattern locations, not raw code or full IR. Review paths before sharing it with an agent.</p>
           <p class="archive-note" id="archive-report-status" role="status" hidden></p>
         </section>
         <details id="archive-detail" hidden>
           <summary id="archive-detail-title">View file inventory</summary>
           <div id="archive-list-panel">
           <div class="archive-filters">
-            <label>Filter files<select id="archive-filter"><option value="all">All files</option><option value="review">Needs review</option><option value="not-analyzed">Not analyzed</option><option value="analyzed">Analyzed</option></select></label>
+            <label>Filter files<select id="archive-filter"><option value="all">All files</option><option value="review">Needs review</option><option value="prompt">Instruction-like text</option><option value="text-checked">Text checks only</option><option value="not-analyzed">Not analyzed</option><option value="analyzed">Analyzed</option></select></label>
             <label>Find a file<input id="archive-search" type="search" placeholder="Name or path" autocomplete="off" spellcheck="false"></label>
           </div>
           <ul id="archive-list" class="archive-list"></ul>
@@ -203,6 +204,7 @@
             <h3 id="archive-ir-title" tabindex="-1"></h3>
             <p id="archive-copy-status" role="status" hidden></p>
             <p class="archive-note" id="archive-source-status" role="status" hidden></p>
+            <div id="archive-text-view" hidden><p class="archive-note" id="archive-text-note"></p><pre id="archive-text-preview" tabindex="0" aria-label="Local text preview"></pre></div>
             <p class="archive-note" id="archive-file-result"></p>
             <ul class="archive-file-findings" id="archive-file-findings"></ul>
             <p class="archive-note" id="archive-ir-note">Compact IR for this file only. Review names and values before sharing.</p>
