@@ -18,6 +18,12 @@ jobs:
           test -c /dev/kvm
           sudo chmod 666 /dev/kvm
           echo "KVM available"
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "SDK root: $ANDROID_HOME"
+          ls -la "$ANDROID_HOME" "$ANDROID_HOME/cmdline-tools"
+          tool="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          test -n "$tool"
+          export PATH="$(dirname "$tool"):$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           sdkmanager --install 'platform-tools' 'emulator' 'system-images;android-33;google_apis;x86_64'
           echo no | avdmanager create avd --force --name sentinel-audit --package 'system-images;android-33;google_apis;x86_64' --device 'pixel_6'
           emulator -avd sentinel-audit -accel on -gpu swiftshader_indirect -no-window -no-audio -no-snapshot -no-boot-anim -memory 3072 > evidence/emulator.log 2>&1 &
