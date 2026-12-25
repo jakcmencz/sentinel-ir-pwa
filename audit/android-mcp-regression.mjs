@@ -19,6 +19,7 @@ const scratch=await fs.mkdtemp(path.join(os.tmpdir(),'sir-mcp-test-'));
 const project=path.join(scratch,'project'), outside=path.join(scratch,'outside'), second=path.join(scratch,'second');
 const audit=path.join(scratch,'audit'), env={...process.env,HOME:path.join(scratch,'home'),XDG_CONFIG_HOME:path.join(scratch,'config'),npm_config_offline:'true',HTTP_PROXY:'http://127.0.0.1:1',HTTPS_PROXY:'http://127.0.0.1:1',ALL_PROXY:'http://127.0.0.1:1',NO_PROXY:''};
 const results=[], processes=new Set(), protocolErrors=[];
+let hardlinkAvailable=true,hardlinkDenial='';
 const marker='SYNTHETIC_COMMENT_CANARY_2026';
 const bodyMarker='SYNTHETIC_BODY_CANARY_2026';
 const clean='export const a = 1;\n';
@@ -54,7 +55,7 @@ try{
  await put('invalid-utf8.js',Buffer.concat([Buffer.from(clean+'//'),Buffer.from([0xc3,0x28])]));
  await put('large.js',Buffer.alloc(131073,0x20));
  await put('outside.js','const OUTSIDE_CANARY=1;',outside);await put('safe.js',clean,second);
- await fs.symlink(path.join(outside,'outside.js'),path.join(project,'outside-link.js'));await fs.symlink(path.join(project,'secrets/private.js'),path.join(project,'excluded-link.js'));await fs.symlink(path.join(project,'safe.js'),path.join(project,'internal-link.js'));await fs.link(path.join(outside,'outside.js'),path.join(project,'hardlink.js'));
+ await fs.symlink(path.join(outside,'outside.js'),path.join(project,'outside-link.js'));await fs.symlink(path.join(project,'secrets/private.js'),path.join(project,'excluded-link.js'));await fs.symlink(path.join(project,'safe.js'),path.join(project,'internal-link.js'));try{await fs.link(path.join(outside,'outside.js'),path.join(project,'hardlink.js'));}catch(e){if(process.platform!=='android'||!['EACCES','EPERM','ENOTSUP','EOPNOTSUPP'].includes(e.code))throw e;hardlinkAvailable=false;hardlinkDenial=e.code;console.log('Android OS denied the hardlink fixture:',e.code);}
  server=await start(['--max-file-bytes','131072','--exclude','secrets','--exclude','*.min.js','--audit-log='+audit,project]);
  const file=(p)=>server.call('analyze_file',{path:p}),code=(code,args={})=>server.call('analyze_code',{code,...args}),dir=(args={})=>server.call('analyze_directory',args);
  await test('01 initialize real STDIO handshake',()=>{assert.equal(server.init.serverInfo.name,'sentinel-ir-mcp');return server.init.serverInfo});
@@ -78,7 +79,7 @@ try{
  await test('19 external symlink blocked',async()=>err(await file('outside-link.js'),/outside/i));
  await test('20 excluded real path through symlink blocked',async()=>err(await file('excluded-link.js'),/excluded/i));
  await test('21 internal symlink resolves only safe bytes',async()=>assert.equal(val(await file('internal-link.js')).sha256,hash(clean)));
- await test('22 hardlink refused',async()=>err(await file('hardlink.js'),/hard link/i));
+ if(hardlinkAvailable){await test('22 hardlink refused',async()=>err(await file('hardlink.js'),/hard link/i));}else{results.push({name:'22 hardlink refused',status:'SKIP',ms:0,evidence:'Android OS denied test fixture creation: '+hardlinkDenial});console.log('SKIP 22 hardlink refused (OS-denied fixture)');}
  await test('23 explicit exclusion blocks files',async()=>err(await file('secrets/private.js'),/excluded/i));
  await test('24 exclusion mask recursively applied',async()=>err(await file('nested/hidden.min.js'),/excluded/i));
  await test('25 excluded missing path stays excluded',async()=>err(await file('secrets/missing.js'),/excluded/i));
@@ -96,7 +97,7 @@ try{
  await test('37 UTF16BE valid BOM + exact hash',async()=>{const r=val(await file('utf16be.js'));assert.equal(r.analysisStatus,'complete');assert.equal(r.sha256,hash(await fs.readFile(path.join(project,'utf16be.js'))));});
  await test('38 malformed UTF8 must not silently report complete',async()=>{const r=await file('invalid-utf8.js');if(!r.isError)assert.notEqual(val(r).analysisStatus,'complete','Malformed UTF8 was silently decoded and returned complete');});
  await test('39 odd-byte UTF16 must not silently report complete',async()=>{const r=await file('odd.js');if(!r.isError)assert.notEqual(val(r).analysisStatus,'complete','Odd-length UTF16 was silently truncated and returned complete');});
- await test('40 directory counts/coverage, exclusions, skip huge/hardlinks/symlinks',async()=>{const r=val(await dir());assert.equal(Object.values(r.riskCounts).reduce((a,b)=>a+b),r.analyzed);assert.equal(r.statusCounts.complete+r.statusCounts.incomplete,r.analyzed);assert(r.skipped.excluded>=2&&r.skipped.symlinks>=3);assert(r.skipped.hardlinks.includes('hardlink.js'));assert(r.skipped.tooLarge.includes('large.js'));assert(r.incomplete.includes('broken.js'));assert(!r.files.some(x=>/private\.js|node_modules|\.git\/|\.min\.js|\.zip$/.test(x.path)));return {analyzed:r.analyzed,skipped:r.skipped,riskCounts:r.riskCounts,statusCounts:r.statusCounts}});
+ await test('40 directory counts/coverage, exclusions, skip huge/hardlinks/symlinks',async()=>{const r=val(await dir());assert.equal(Object.values(r.riskCounts).reduce((a,b)=>a+b),r.analyzed);assert.equal(r.statusCounts.complete+r.statusCounts.incomplete,r.analyzed);assert(r.skipped.excluded>=2&&r.skipped.symlinks>=3);if(hardlinkAvailable)assert(r.skipped.hardlinks.includes('hardlink.js'));assert(r.skipped.tooLarge.includes('large.js'));assert(r.incomplete.includes('broken.js'));assert(!r.files.some(x=>/private\.js|node_modules|\.git\/|\.min\.js|\.zip$/.test(x.path)));return {analyzed:r.analyzed,skipped:r.skipped,riskCounts:r.riskCounts,statusCounts:r.statusCounts}});
  await test('41 truncated batch explicitly warns',async()=>{const r=val(await dir({max_files:1}));assert.equal(r.analyzed,1);assert(r.truncated&&r.notScanned>0&&r.warning);return {notScanned:r.notScanned,warning:r.warning}});
  await test('42 nonrecursive directory',async()=>{const r=val(await dir({recursive:false}));assert(!r.files.some(x=>x.path.includes('/')))});
  await test('43 full directory detail and matching per-file hash',async()=>{const r=val(await dir({detail:'full'}));const s=r.files.find(x=>x.path==='safe.js');assert(s.facts);assert.equal(s.sha256,hash(clean));});
@@ -108,6 +109,6 @@ try{
  await test('49 time budget stops new files with partial warning',async()=>{const s=await start(['--time-budget-ms','1',project]);try{const r=val(await s.call('analyze_directory',{}));assert(r.timedOut&&r.notAnalyzed.length>0&&r.warning);return {analyzed:r.analyzed,notAnalyzed:r.notAnalyzed.length}}finally{s.close()}});
  await test('50 no accidental stdout protocol corruption',async()=>assert.deepEqual(protocolErrors,[]));
 }finally{for(const p of processes){p.stdin.end();p.kill()}await fs.rm(scratch,{recursive:true,force:true})}
-const report={node:process.version,platform:process.platform,arch:process.arch,package:pkg.version,entry,network:'Direct local STDIO; npm offline + deliberately invalid proxy environment. For true radio isolation run in Android airplane mode; Linux trace may separately demonstrate no network attempts.',passed:results.filter(x=>x.status==='PASS').length,failed:results.filter(x=>x.status==='FAIL').length,results};
+const report={node:process.version,platform:process.platform,arch:process.arch,package:pkg.version,entry,network:'Direct local STDIO; npm offline + deliberately invalid proxy environment. For true radio isolation run in Android airplane mode; Linux trace may separately demonstrate no network attempts.',passed:results.filter(x=>x.status==='PASS').length,failed:results.filter(x=>x.status==='FAIL').length,skipped:results.filter(x=>x.status==='SKIP').length,results};
 const i=process.argv.indexOf('--output');if(i>=0)await fs.writeFile(process.argv[i+1],JSON.stringify(report,null,2));
-console.log(JSON.stringify({passed:report.passed,failed:report.failed,failures:results.filter(x=>x.status==='FAIL')},null,2));if(report.failed)process.exitCode=1;
+console.log(JSON.stringify({passed:report.passed,failed:report.failed,skipped:report.skipped,failures:results.filter(x=>x.status==='FAIL')},null,2));if(report.failed)process.exitCode=1;
