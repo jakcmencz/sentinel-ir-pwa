@@ -4,7 +4,7 @@ const SOURCES = /\.(?:js|mjs|cjs|jsx|ts|mts|cts|tsx|py|pyi|rs)$/i;
 // bypasses the engine's target-specific CI rules.
 const CI_PATH = /(^|\/)(?:\.gitlab-ci\.ya?ml|azure-pipelines\.ya?ml|bitbucket-pipelines\.ya?ml|jenkinsfile|\.github\/workflows\/[^/]+\.ya?ml|\.circleci\/config\.ya?ml|\.buildkite\/pipeline\.ya?ml)$/i;
 const SCRIPT = /\.(?:sh|bash|zsh|fish|ksh|command|ps1|psm1|bat|cmd|rb|pl|php|mk)$/i;
-const SCRIPT_NAME = /(?:^|\/)(?:makefile|gnumakefile|configure|install|bootstrap|setup|rakefile|justfile|dockerfile(?:\.[^/]+)?|containerfile|build|package\.json)$/i;
+const SCRIPT_NAME = /(?:^|\/)(?:makefile|gnumakefile|configure|(?:pre|post)?install|bootstrap|setup|(?:pre|post)build|entrypoint|rakefile|justfile|dockerfile(?:\.[^/]+)?|containerfile|build|package\.json)$/i;
 const TEXT = /\.(?:md|markdown|mdx|mdc|txt|rst|adoc|json|jsonc|ya?ml|toml|ini|cfg|conf|xml|html?|prompt|rules)$/i;
 const TEXT_NAME = /(?:^|\/)(?:\.cursorrules|\.windsurfrules|readme|license|notice|agents|claude|gemini|copilot-instructions)$/i;
 export function archiveKind(name) {

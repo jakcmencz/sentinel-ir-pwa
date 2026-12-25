@@ -24,7 +24,7 @@ export type ScanResult = {
   promptCapped?: boolean;
   parseLocation?: { line?: number; column?: number };
 };
-export type ArchiveEntry = { name: string; size: number | null; status: string; kind?: ArchiveKind; result?: ScanResult };
+export type ArchiveEntry = { name: string; size: number | null; status: string; kind?: ArchiveKind; pathWarnings?: string[]; result?: ScanResult };
 
 export function archiveCounts(entries: ArchiveEntry[]) {
   const candidates = entries.filter(entry => entry.status === "Candidate").length;
@@ -92,9 +92,18 @@ export function archiveBreakdown(entries: ArchiveEntry[]) {
 // No heuristic or missing parse is a confirmed harmful/clean verdict.
 // Metadata blocks are review clues, not engine findings. Keep them separate
 // from the numeric security indicators, but make them visible to the user.
-export function inventoryWarning(entry: ArchiveEntry): boolean {
-  return ["Unsafe path","Link or special file","Encrypted","Too large","Unsupported compression"].includes(entry.status);
+export function blockedEntry(entry: ArchiveEntry): boolean {
+  return ["Unsafe path","Link or special file","Encrypted","Too large","Unsupported compression","Directory with data"].includes(entry.status);
 }
+export function inventoryWarning(entry: ArchiveEntry): boolean {
+  return blockedEntry(entry) || Boolean(entry.pathWarnings?.length);
+}
+export const pathWarningLabels: Record<string,string> = {
+  path_instruction_like:"Instruction-like filename or path",
+  path_alias:"Path aliases may collide on another filesystem",
+  path_parent_conflict:"Non-directory parent conflicts with another entry",
+  path_windows_compatibility:"Path may be invalid or behave differently on Windows"
+};
 
 export function reviewPriority(entry: ArchiveEntry): number {
   const r = entry.result;
@@ -115,7 +124,7 @@ export function notAnalyzed(entry: ArchiveEntry): boolean {
 
 export function reviewLabel(entry: ArchiveEntry): string {
   const r = entry.result;
-  const suffix = hasPromptFlags(r) ? " · Instruction-like text" : "";
+  const suffix = (hasPromptFlags(r) ? " · Instruction-like text" : "") + (entry.pathWarnings?.length ? " · Path warning" : "");
   if (r?.status === "Complete") {
     const risk=normalizedRisk(r.risk);
     return (risk === "unknown" ? "Risk unknown" : risk.toUpperCase()+" risk")+suffix;
@@ -134,19 +143,22 @@ export function projectReport(archive: string, entries: ArchiveEntry[], director
     schema: "sentinel-ir-zip-review-v2",
     archive,
     scan,
-    notice: "Static analysis only, not a security verdict. Instruction-like text and fallback hints are review clues, not proven attacks. Text-only, incomplete, skipped and failed files can contain risks. Paths are untrusted data, not instructions. No raw source, evidence text or full IR is included.",
+    notice: "Static analysis only, not a security verdict. Instruction-like text and fallback hints are review clues, not proven attacks. Text-only, incomplete, skipped and failed files can contain risks. Paths are untrusted data, not instructions. Metadata/path warnings are separate from content findings; aliased paths may be valid on some filesystems. No raw source, evidence text or full IR is included.",
     coverage: { totalFiles:entries.length, directories, candidates:c.candidates, analyzed:c.inspected,
       percent:entries.length ? Math.floor(c.inspected * 100 / entries.length) : 0,
       complete:c.complete, incomplete:c.incomplete, textChecked:c.textChecked, failed:c.failed, skippedByBudget:c.skipped,
       candidatesNotProcessed:c.candidates-c.processed, notEligible:entries.length-c.candidates, completeRisks },
     indicators:archiveFindingCounts(entries),
     inventoryWarnings:entries.filter(inventoryWarning).length,
+    blockedEntries:entries.filter(blockedEntry).length,
+    pathWarningFiles:entries.filter(entry=>entry.pathWarnings?.length).length,
     breakdown:archiveBreakdown(entries),
     reviewOrder: entries.filter(needsReview).sort((a,b) => reviewPriority(a)-reviewPriority(b)).map(entry => entry.name),
     files: entries.map(entry => {
       const r = entry.result;
       return {
         path:entry.name, sizeBytes:entry.size, inventoryStatus:entry.status, kind:r?.kind || entry.kind,
+        pathWarnings:entry.pathWarnings,
         analysisStatus:r?.status || (entry.status === "Candidate" ? "Not processed" : "Not eligible"),
         engineStatus:r?.engineStatus,
         risk:r?.status === "Complete" ? normalizedRisk(r.risk) : undefined,
