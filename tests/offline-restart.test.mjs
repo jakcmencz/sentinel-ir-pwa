@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { createHash } from "node:crypto";
 import { readFile, mkdtemp, rm } from "node:fs/promises";
 import { extname, resolve, relative, join } from "node:path";
 import { tmpdir } from "node:os";
@@ -23,7 +24,7 @@ async function serveBuild(port = 0, corrupt = () => false) {
       if (relative(root, path).startsWith("..")) { res.writeHead(404).end(); return; }
       const fault = corrupt(pathname);
       if (fault === "unavailable") { res.writeHead(503).end(); return; }
-      const bytes = fault ? Buffer.from("wrong-version bytes") : await readFile(path);
+      const bytes = Buffer.isBuffer(fault) ? fault : fault ? Buffer.from("wrong-version bytes") : await readFile(path);
       res.setHeader("Content-Type", mimeTypes[extname(path)] || "application/octet-stream");
       res.setHeader("Cache-Control", "no-store");
       res.end(bytes);
@@ -433,4 +434,72 @@ test("corrupted shell and icon cannot be served from cache or replaced with anot
     await ready(page);
     await done(page);
   } finally {await context.close();await browser.close();await server.stop();}
+});
+
+
+test("a failed update can be retried in place and the native waiting worker activates offline", async () => {
+  const originalWorker = await readFile(join(root, "worker.js"));
+  const newWorker = Buffer.concat([originalWorker, Buffer.from("\n// offline update audit\n")]);
+  const originalSw = await readFile(join(root, "sw.js"), "utf8");
+  const entry = /\{"integrity":"sha384-[^"]+","revision":"[^"]+","url":"worker\.js"\}/;
+  assert.match(originalSw, entry);
+  const updatedSw = Buffer.from(originalSw.replace(entry, JSON.stringify({
+    integrity: "sha384-" + createHash("sha384").update(newWorker).digest("base64"),
+    revision: createHash("md5").update(newWorker).digest("hex"),
+    url: "worker.js"
+  })));
+  let update = false, fault = true, attempts = 0;
+  let server = await serveBuild(0, pathname => {
+    if (update && pathname.endsWith("/sw.js")) return updatedSw;
+    if (update && pathname.endsWith("/worker.js")) {
+      attempts++;
+      return fault ? "unavailable" : newWorker;
+    }
+    return false;
+  });
+  const url = "http://127.0.0.1:" + server.port + prefix;
+  const browser = await chromium.launch({headless:true});
+  const context = await browser.newContext({serviceWorkers:"allow"});
+  try {
+    const first = await context.newPage();
+    await first.goto(url);
+    await ready(first);
+    await done(first);
+    const other = await context.newPage();
+    await other.goto(url);
+    await ready(other);
+    await done(other);
+    const draft = "const unsavedOther = true;";
+    await other.locator("#source").fill(draft);
+    update = true;
+    await first.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
+    for (let i=0; i<100 && !attempts; i++) await new Promise(resolve => setTimeout(resolve, 50));
+    assert.ok(attempts > 0);
+    await first.waitForFunction(async () => {
+      const r = await navigator.serviceWorker.getRegistration();
+      return r.active && !r.installing && !r.waiting;
+    });
+    assert.equal(await other.locator("#source").inputValue(), draft);
+    await done(first);
+    // No navigation: a connectivity transition must recover the failed update.
+    await context.setOffline(true);
+    fault = false;
+    await context.setOffline(false);
+    await first.waitForSelector("#update-button:visible", {timeout:30000});
+    assert.ok(attempts > 1);
+    // A fully downloaded waiting update needs no network to activate.
+    await server.stop();
+    server = undefined;
+    await assert.rejects(() => fetch(url));
+    await context.setOffline(true);
+    await Promise.all([first.waitForEvent("load", {timeout:30000}), first.locator("#update-button").click()]);
+    await done(first);
+    await ready(first);
+    await other.getByRole("button", {name:"Reload to update"}).waitFor();
+    assert.equal(await other.locator("#source").inputValue(), draft);
+  } finally {
+    await context.close();
+    await browser.close();
+    await server?.stop();
+  }
 });

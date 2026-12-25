@@ -949,6 +949,7 @@ function setupNetworkAndUpdates(): void {
 
   const refreshConnection = () => {
     refreshNetwork();
+    retryInterruptedUpdate();
     if (offlineRegistrationFailed && navigator.onLine && !navigator.serviceWorker?.controller) {
       beginRegistration();
     }
@@ -972,7 +973,25 @@ function setupNetworkAndUpdates(): void {
   let updateTimer: number | undefined;
   let registering = false;
   let registrationAttempt = 0;
+  let registeredWorker: ServiceWorkerRegistration | undefined;
+  let updateInterrupted = false;
   const retryOfflineButton = $<HTMLButtonElement>("retry-offline");
+
+  function announceWaiting(): void {
+    // Workbox can miss the second waiting event after a failed installation,
+    // notably if the update is retried in the same tab. Native registration is
+    // authoritative. Never replace another editor or claim it was reloaded.
+    if (!registeredWorker?.waiting || !navigator.serviceWorker.controller || activated) return;
+    updateInterrupted = false;
+    button.hidden = false;
+  }
+  function retryInterruptedUpdate(): void {
+    if (!updateInterrupted || !navigator.onLine || !registeredWorker) return;
+    announceWaiting();
+    if (!updateInterrupted || registeredWorker.installing) return;
+    updateInterrupted = false;
+    void registeredWorker.update().catch(() => { updateInterrupted = true; });
+  }
 
   const reloadApprovedSource = (): void => {
     // The prompt below already covered this version of the editor.
@@ -1041,16 +1060,23 @@ function setupNetworkAndUpdates(): void {
           failInitialSetup("Offline worker registration was not available.");
           return;
         }
+        registeredWorker = registration;
+        announceWaiting();
         const checkInstallation = (): void => {
           if (attempt !== registrationAttempt || navigator.serviceWorker.controller) return;
           if (!registration.active && !registration.waiting && !registration.installing)
             failInitialSetup("The initial offline download did not finish. Retry when connected.");
         };
         const observe = (): void => {
+          announceWaiting();
           const installing = registration.installing;
           if (!installing) { checkInstallation(); return; }
           installing.addEventListener("statechange", () => {
+            if (installing.state === "installed") {
+              window.setTimeout(announceWaiting, 0);
+            }
             if (installing.state === "redundant") {
+              if (navigator.serviceWorker.controller && !registration.waiting) updateInterrupted = true;
               // Give the browser a frame to clear a failed installation,
               // without misclassifying a successfully replaced worker.
               window.setTimeout(checkInstallation, 100);
@@ -1094,7 +1120,12 @@ function setupNetworkAndUpdates(): void {
     };
     // Sending SKIP_WAITING can succeed without a waiting worker to receive it.
     updateTimer = window.setTimeout(() => retry("Activation timed out. Try again when online."), 15000);
-    await attemptServiceWorkerUpdate(() => updateServiceWorker!(true), retry);
+    await attemptServiceWorkerUpdate(async () => {
+      // Use the actual waiting worker even when Workbox's internal reference
+      // still points at the earlier failed update.
+      if (registeredWorker?.waiting) registeredWorker.waiting.postMessage({ type: "SKIP_WAITING" });
+      else await updateServiceWorker!(true);
+    }, retry);
   });
 
   window.setTimeout(() => { void refreshOfflineStatus(); }, 1200);
