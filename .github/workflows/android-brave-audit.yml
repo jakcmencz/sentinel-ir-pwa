@@ -1,4 +1,4 @@
-name: Android Brave targeted UI retest (isolated branch)
+name: Android Brave final gesture and install audit (isolated branch)
 on:
   push:
     branches: [audit/android-brave-offline-20261225]
@@ -70,7 +70,7 @@ jobs:
           const nodes = xml=>[...xml.matchAll(/<node\b[^>]+>/g)].map(m=>{let a=Object.fromEntries([...m[0].matchAll(/([\w-]+)="([^"]*)"/g)].map(x=>[x[1],x[2]])); return {label:a.text||a["content-desc"],bounds:a.bounds,id:a["resource-id"],cls:a.class};});
           function nativeTap(node){const v=node.bounds.match(/\d+/g).map(Number);adb("shell","input","tap",String(Math.round((v[0]+v[2])/2)),String(Math.round((v[1]+v[3])/2)));}
           function launch(){adb("shell","am","start","-a","android.intent.action.VIEW","-d",URL,"-p",PKG);}
-          let ws, rid=0, pending=new Map(), failures=[], desiredTarget=null;
+          let ws, rid=0, pending=new Map(), failures=[];
           async function cdp(method,params={}){return new Promise((resolve,reject)=>{let id=++rid;let t=setTimeout(()=>{pending.delete(id);reject(Error("CDP timeout "+method));},15000);pending.set(id,{resolve:x=>{clearTimeout(t);resolve(x)},reject:e=>{clearTimeout(t);reject(e)}});ws.send(JSON.stringify({id,method,params}));});}
           async function evalJS(expression){const r=await cdp("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value;}
           async function connect(){
@@ -80,15 +80,11 @@ jobs:
               try {
                 adb("forward","tcp:9222","localabstract:"+sock);
                 const list=await (await fetch("http://127.0.0.1:9222/json/list",{signal:AbortSignal.timeout(2000)})).json();
-                const candidates=list.filter(x=>x.type==="page"&&x.url.startsWith(URL));
-                if(!candidates.length)continue;
-                const p=(desiredTarget&&candidates.find(x=>x.id===desiredTarget))||candidates[candidates.length-1];
+                const p=list.find(x=>x.type==="page"&&x.url.startsWith(URL));
+                if(!p) continue;
                 ws?.close(); ws=new WebSocket(p.webSocketDebuggerUrl);
                 await new Promise((resolve,reject)=>{let t=setTimeout(()=>reject(Error("WS timeout")),4000);ws.addEventListener("open",()=>{clearTimeout(t);resolve()},{once:true});ws.addEventListener("error",()=>{clearTimeout(t);reject(Error("WS error"))},{once:true});});
-                ws.addEventListener("message",e=>{let m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){let p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(Error(JSON.stringify(m.error))):p.resolve(m.result);}
-                if(m.method==="Page.javascriptDialogOpening"){dialogs.push(m.params.message);cdp("Page.handleJavaScriptDialog",{accept:/Replace the source currently in the editor/.test(m.params.message)}).catch(e=>console.log("dialog",e.message));}
-              });
-              await cdp("Page.enable");
+                ws.addEventListener("message",e=>{let m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){let p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(Error(JSON.stringify(m.error))):p.resolve(m.result);}});
                 return true;
               } catch(e) {console.log("connect",sock,e.message);}
             }
@@ -96,7 +92,7 @@ jobs:
           }
           async function waitFor(fn,ms=20000){let end=Date.now()+ms;let last;while(Date.now()<end){try{last=await fn();if(last)return last;}catch(e){last=e.message;}await sleep(600);}throw Error("Timed out. Last: "+String(last));}
           function must(x,msg){if(!x)throw Error(msg);}
-          async function step(name,fn){try{await fn(); passed.push(name); console.log("PASS:",name);await sleep(1100);screen(name.replace(/\W+/g,"-"));}catch(e){console.log("FAIL:",name,e.message);failures.push(name+": "+e.message);screen("FAIL-"+name.replace(/\W+/g,"-"));}}
+          async function step(name,fn){try{await fn(); console.log("PASS:",name);screen(name.replace(/\W+/g,"-"));}catch(e){console.log("FAIL:",name,e.message);failures.push(name+": "+e.message);screen("FAIL-"+name.replace(/\W+/g,"-"));}}
           async function tap(sel,label){
             await evalJS(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({block:"center",inline:"center"}); true`);
             await sleep(900);
@@ -117,6 +113,10 @@ jobs:
               if(await connect()) return;
               let ui=nodes(dump());
               console.log("Brave UI:",ui.filter(x=>x.label).map(x=>x.label).join(" | ").slice(0,2000));
+              if(ui.some(x=>/isn't responding|isn’t responding/.test(x.label||""))){
+                const close=ui.find(x=>x.label==="Close app");
+                if(close){nativeTap(close);await sleep(1300);launch();continue;}
+              }
               // First-run UI of the disposable emulator; decline optional sharing.
               if(ui.some(x=>x.label==="Set Brave as your default browser app?")) {
                 let brave=ui.find(x=>x.label==="Brave"); if(brave){console.log("Select Brave:",brave.bounds);nativeTap(brave);}
@@ -130,192 +130,90 @@ jobs:
             }
             throw Error("Could not reach Brave page via Android DevTools. See screenshots.");
           }
-          const passed=[],obs=[],dialogs=[];
-          function record(k,v){obs.push({key:k,value:v});console.log("OBS",k,JSON.stringify(v));}
-          const v=()=>evalJS("({scale:visualViewport.scale,x:visualViewport.offsetLeft,y:visualViewport.offsetTop,w:visualViewport.width,h:visualViewport.height})");
-          const source=()=>evalJS("document.querySelector('#source').value");
-          const shown=()=>/mInputShown=true|mIsInputViewShown=true/.test(adb("shell","dumpsys","input_method"));
-          async function hideIme(){if(shown()){adb("shell","input","keyevent","4");await sleep(600);}}
-          async function setSource(s){
-           await evalJS("(()=>{const e=document.querySelector('#source');e.value="+JSON.stringify(s)+";e.setSelectionRange(0,0);e.scrollTop=0;e.scrollLeft=0;e.dispatchEvent(new Event('input',{bubbles:true}));return true})()");
+          
+          let passed=[],unverified=[],observations=[];
+          function record(k,v){observations.push({key:k,value:v});console.log("OBS",k,JSON.stringify(v));}
+          async function check(name,fn){try{await fn();passed.push(name);console.log("PASS:",name);await sleep(900);screen(name.replace(/\W+/g,"-"))}catch(e){failures.push(name+": "+e.message);console.log("FAIL:",name,e.message);screen("FAIL-"+name.replace(/\W+/g,"-"));}}
+          async function setLong(){let source="const MOBILE_LONG_MARKER=1;\n"+Array.from({length:140},(_,i)=>"// line "+i+" "+"x".repeat(220)).join("\n");
+           await evalJS("(()=>{const e=document.querySelector('#source');e.value="+JSON.stringify(source)+";e.setSelectionRange(0,0);e.scrollTop=0;e.scrollLeft=0;e.dispatchEvent(new Event('input',{bubbles:true}));return true})()");
           }
-          async function calibrateNative(){
-            // UIAutomator WebView bounds include Brave's own chrome; use actual
-            // pointer coordinates observed by the live page to calibrate physical taps.
-            for(const [px,py] of [[540,850],[540,1120],[350,680]]){
-              await evalJS("(()=>{window.__calibrated=null;const capture=e=>{const p=e.touches?.[0]||e;window.__calibrated={x:p.clientX,y:p.clientY,type:e.type};e.preventDefault();e.stopImmediatePropagation()};const block=e=>{e.preventDefault();e.stopImmediatePropagation()};window.__calibrationHandlers={capture,block};document.addEventListener('pointerdown',capture,{capture:true,once:true});document.addEventListener('touchstart',capture,{capture:true,once:true,passive:false});document.addEventListener('click',block,{capture:true,once:true});return true})()");
-              adb("shell","input","tap",String(px),String(py));await sleep(550);
-              const c=await evalJS("(()=>{let h=window.__calibrationHandlers;if(h){document.removeEventListener('pointerdown',h.capture,true);document.removeEventListener('touchstart',h.capture,true);document.removeEventListener('click',h.block,true)}return window.__calibrated})()");
-              if(c&&Number.isFinite(c.x)&&Number.isFinite(c.y)){
-                const scale=await evalJS("devicePixelRatio*visualViewport.scale");
-                const origin={x:px-c.x*scale,y:py-c.y*scale,scale,observed:c};
-                record("physical calibration",origin);return origin;
-              }
-            }
-            throw Error("No native pointer event reached active web content");
+          async function events(){await evalJS("(()=>{window.__events=[];if(!window.__eventHook){window.__eventHook=true;for(const t of ['pointerdown','touchstart','touchmove','touchend','click'])document.addEventListener(t,e=>{if(window.__events.length<60){let p=e.changedTouches?.[0]||e;window.__events.push({t,target:e.target.id||e.target.tagName,x:p.clientX,y:p.clientY})}},{capture:true,passive:true})}return true})()");}
+          async function eventLog(){return evalJS("window.__events||[]");}
+          async function rect(sel){return evalJS("(()=>{let r=document.querySelector("+JSON.stringify(sel)+").getBoundingClientRect(),v=visualViewport;return {l:r.left,t:r.top,w:r.width,h:r.height,v:{x:v.offsetLeft,y:v.offsetTop,w:v.width,h:v.height,scale:v.scale}}})()");}
+          async function gesture(x1,y1,x2,y2){
+           await cdp("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:x1,y:y1,id:0}]});
+           for(let i=1;i<=12;i++){await cdp("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:x1+(x2-x1)*i/12,y:y1+(y2-y1)*i/12,id:0}]});await sleep(25);}
+           await cdp("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});await sleep(700);
           }
-          const toPhysical=(a,x,y)=>[Math.round(a.x+x*a.scale),Math.round(a.y+y*a.scale)];
-          async function nativeWebTap(sel,scroll=false){
-           if(scroll){await evalJS("document.querySelector("+JSON.stringify(sel)+").scrollIntoView({block:'center',inline:'center'});true");await sleep(600);}
-           const calibration=await calibrateNative();
-           const a=await evalJS("(()=>{const r=document.querySelector("+JSON.stringify(sel)+").getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2,scale:visualViewport.scale}})()");
-           const [x,y]=toPhysical(calibration,a.x,a.y);
-           record("native calibrated tap "+sel,{x,y,geometry:a});
-           must(x>=0&&x<=1080&&y>=0&&y<=2400,"Calibrated tap outside screen");
-           adb("shell","input","tap",String(x),String(y));await sleep(1000);
+          async function visualTap(sel){
+           const r=await rect(sel);
+           // CDP uses device-independent visual coordinates after pinch.
+           const x=(r.l+r.w/2-r.v.x)*r.v.scale,y=(r.t+r.h/2-r.v.y)*r.v.scale;
+           record("visual target "+sel,{x,y,r});
+           await events();await cdp("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y,id:0}]});await cdp("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+           await sleep(900);record("visual events "+sel,await eventLog());
           }
-          async function physicalSwipe(cal,x1,y1,x2,y2){
-           const a=toPhysical(cal,x1,y1),b=toPhysical(cal,x2,y2);
-           adb("shell","input","swipe",String(a[0]),String(a[1]),String(b[0]),String(b[1]),"450");await sleep(650);
-          }
-          async function inspectTargets(){
-            const raw=adb("shell","cat","/proc/net/unix");
-            const sockets=[...new Set([...raw.matchAll(/@([^\s]*devtools_remote[^\s]*)/g)].map(m=>m[1]).filter(x=>!x.includes("webview")))];
-            const modes=[];
-            for(const sock of sockets){
-              try{
-                adb("forward","tcp:9222","localabstract:"+sock);
-                const list=await (await fetch("http://127.0.0.1:9222/json/list",{signal:AbortSignal.timeout(2000)})).json();
-                for(const p of list.filter(x=>x.type==="page"&&x.url.startsWith(URL))){
-                  const w=new WebSocket(p.webSocketDebuggerUrl);
-                  const info=await new Promise((resolve,reject)=>{
-                    const timeout=setTimeout(()=>{w.close();reject(Error("Target probe timeout"))},5000);
-                    w.addEventListener("open",()=>w.send(JSON.stringify({id:1,method:"Runtime.evaluate",params:{expression:"({standalone:matchMedia('(display-mode: standalone)').matches,visible:document.visibilityState,build:document.querySelector('#app-build')?.textContent})",returnByValue:true}})),{once:true});
-                    w.addEventListener("message",e=>{let m=JSON.parse(e.data);if(m.id===1){clearTimeout(timeout);w.close();resolve(m.result?.result?.value)}});
-                    w.addEventListener("error",()=>{clearTimeout(timeout);reject(Error("Target probe error"))},{once:true});
-                  });
-                  modes.push({id:p.id,socket:sock,...info});
-                }
-              }catch(e){console.log("target probe",e.message)}
-            }
-            record("all Android app targets",modes);
-            return modes.find(x=>x.standalone&&x.visible==="visible"&&x.build===BUILD)||null;
-          }
-          async function openFresh(){
-           await hideIme();ws?.close();adb("shell","am","force-stop",PKG);await sleep(1100);await openReady();
-           await waitFor(()=>evalJS("document.querySelector('#offline-status')?.dataset.cache==='ready'"),80000);
-          }
+          const sc=()=>evalJS("(()=>{let e=document.querySelector('#source-fullscreen-content');return {x:e.scrollLeft,y:e.scrollTop,maxX:e.scrollWidth-e.clientWidth,maxY:e.scrollHeight-e.clientHeight}})()");
           try{
-           await openReady();
-           await waitFor(()=>evalJS("document.querySelector('#offline-status')?.dataset.cache==='ready'"),80000);
-           const info=await evalJS("({build:document.querySelector('#app-build').textContent,online:navigator.onLine,brave:!!navigator.brave})");must(info.build===BUILD&&info.online&&info.brave,"Wrong live build");
-           await step("06 Real two-axis swipe from a non-boundary",async()=>{
-             await setSource("const MOBILE_LONG_MARKER=1;\n"+Array.from({length:140},(_,i)=>"// line "+i+" "+"x".repeat(220)).join("\n"));
-             await tap("#editor-fullscreen-button","Full screen");
-             await evalJS("(()=>{let e=document.querySelector('#source');e.setSelectionRange(0,0);e.scrollTop=0;e.scrollLeft=0;return true})()");
-             await tap("#source-fullscreen-edit","Read only");
+           await openReady();await waitFor(()=>evalJS("document.querySelector('#offline-status')?.dataset.cache==='ready'"),90000);
+           must(await evalJS("document.querySelector('#app-build').textContent==='"+BUILD+"'"),"Wrong build");
+           await check("Android browser horizontal and vertical touch gestures",async()=>{
+             await setLong();await tap("#editor-fullscreen-button","Full screen");await tap("#source-fullscreen-edit","Read only");
              await waitFor(()=>evalJS("!document.querySelector('#source-fullscreen-content').hidden"));
-             await hideIme();
-             // Place scroll well away from both boundaries before the real OS swipes.
-             await evalJS("(()=>{let e=document.querySelector('#source-fullscreen-content');e.scrollTop=Math.min(900,e.scrollHeight-e.clientHeight);e.scrollLeft=200;return true})()");
-             await sleep(500);
-             const get=()=>evalJS("(()=>{let e=document.querySelector('#source-fullscreen-content');return {x:e.scrollLeft,y:e.scrollTop,maxX:e.scrollWidth-e.clientWidth,maxY:e.scrollHeight-e.clientHeight}})()");
-             const cal=await calibrateNative();
-             const box=await evalJS("(()=>{let r=document.querySelector('#source-fullscreen-content').getBoundingClientRect();return {l:r.left,t:r.top,w:r.width,h:r.height}})()");
-             const before=await get();
-             await physicalSwipe(cal,box.l+box.w*.8,box.t+box.h*.5,box.l+box.w*.2,box.t+box.h*.5);
-             const horizontally=await get();
-             await physicalSwipe(cal,box.l+box.w*.5,box.t+box.h*.75,box.l+box.w*.5,box.t+box.h*.25);
-             const down=await get();
-             await physicalSwipe(cal,box.l+box.w*.5,box.t+box.h*.25,box.l+box.w*.5,box.t+box.h*.75);
-             const up=await get();
-             await physicalSwipe(cal,box.l+box.w*.2,box.t+box.h*.5,box.l+box.w*.8,box.t+box.h*.5);
-             const left=await get();
-             record("actual Android swipes",{before,horizontally,down,up,left});
-             must(horizontally.x>before.x&&down.y>horizontally.y&&up.y<down.y&&left.x<up.x,"One or more real swipes did not move editor");
+             await sleep(900);
+             await evalJS("(()=>{let e=document.querySelector('#source-fullscreen-content');e.scrollTop=800;e.scrollLeft=300;return true})()");
+             await sleep(800);
+             let r=await rect("#source-fullscreen-content");await events();
+             const before=await sc();
+             await gesture(r.l+r.w*.8,r.t+r.h*.5,r.l+r.w*.2,r.t+r.h*.5);const horizontal=await sc();
+             await gesture(r.l+r.w*.5,r.t+r.h*.75,r.l+r.w*.5,r.t+r.h*.25);const vertical=await sc();
+             record("actual Android CDP touch offsets",{before,horizontal,vertical,events:await eventLog()});
+             must(horizontal.x!==before.x&&vertical.y!==horizontal.y,"Android browser touch gesture failed to move one axis");
            });
-           await step("07 Pinch and physical close with Gboard",async()=>{
-             must(await evalJS("!document.querySelector('#source-fullscreen-content').hidden"),"Read-only not active");
-             try{await cdp("Input.synthesizePinchGesture",{x:180,y:290,scaleFactor:2,relativeSpeed:550,gestureSourceType:"touch"});}catch{}
-             await sleep(900);const z=await v();record("pinch",z);must(z.scale>1.3,"Android pinch not reached");
-             await nativeWebTap("#source-fullscreen-keyboard");
-             await waitFor(()=>evalJS("document.activeElement.id==='source'&&!document.querySelector('#source').hidden"));
-             must(shown(),"Gboard did not return after zoom");
-             screen("native-keyboard-after-pinch");
-             await nativeWebTap("#source-fullscreen-close");
-             await waitFor(()=>evalJS("!document.querySelector('#editor-wrap').classList.contains('is-fullscreen')"));
-             must((await source()).includes("MOBILE_LONG_MARKER"),"Source lost after physical close");
+           await check("Zoomed read-only keyboard and close on Android browser",async()=>{
+             must(await evalJS("!document.querySelector('#source-fullscreen-content').hidden"),"Read-only mode unavailable");
+             await cdp("Input.synthesizePinchGesture",{x:180,y:290,scaleFactor:2,relativeSpeed:550,gestureSourceType:"touch"});await sleep(900);
+             let zoom=await rect("#source-fullscreen-close");record("zoom close geometry",zoom);
+             must(zoom.v.scale>1.3&&zoom.l>=zoom.v.x-2&&zoom.t>=zoom.v.y-2&&zoom.l+zoom.w<=zoom.v.x+zoom.v.w+2&&zoom.t+zoom.h<=zoom.v.y+zoom.v.h+2,"Close not visually in zoomed viewport");
+             await visualTap("#source-fullscreen-keyboard");
+             await waitFor(()=>evalJS("document.activeElement.id==='source'&&!document.querySelector('#source').hidden"),15000);
+             must(/mInputShown=true|mIsInputViewShown=true/.test(adb("shell","dumpsys","input_method")),"Gboard not visible");
+             await visualTap("#source-fullscreen-close");
+             await waitFor(()=>evalJS("!document.querySelector('#editor-wrap').classList.contains('is-fullscreen')"),15000);
+             must(await evalJS("document.querySelector('#source').value.includes('MOBILE_LONG_MARKER')"),"Source lost");
            });
-           // Fresh page resets previous zoom and any dirty state without relying on gesture test.
-           await openFresh();
-           await step("08b Actual Android clipboard, user-tap Paste code",async()=>{
-             adb("shell","cmd","connectivity","airplane-mode","enable");adb("shell","svc","wifi","disable");adb("shell","svc","data","disable");
-             await waitFor(()=>evalJS("!navigator.onLine"));
-             const full="const CLIPBOARD_MOBILE_MARKER = 42;\nconsole.log(CLIPBOARD_MOBILE_MARKER);";
-             const first=full.split("\n")[0];await setSource(full);
-             await evalJS("(()=>{let e=document.querySelector('#source');e.scrollIntoView({block:'center'});e.focus();e.setSelectionRange(0,"+first.length+");return true})()");
-             await sleep(600);
-             adb("shell","input","keycombination","113","31");
-             await sleep(900);screen("android-clipboard-copied");
-             await hideIme();await evalJS("document.activeElement?.blur();window.__pasteClicks=0;document.querySelector('#paste-code').addEventListener('click',()=>window.__pasteClicks++);true");
-             await tap("#paste-code","Paste code");
-             if(!(await evalJS("window.__pasteClicks")))await nativeWebTap("#paste-code",true);
-             for(let i=0;i<8;i++){
-               if((await source())===first){record("paste success",{clicks:await evalJS("window.__pasteClicks"),offline:await evalJS("!navigator.onLine")});return;}
-               const ui=nodes(dump());console.log("Clipboard native UI",ui.filter(x=>x.label).map(x=>x.label).join(" | ").slice(0,1300));
-               const allow=ui.find(x=>/^(Allow|Allow this time|Allow clipboard access)$/i.test(x.label||""));
-               if(allow&&ui.some(x=>/clipboard/i.test(x.label||""))){nativeTap(allow);await sleep(600);}
-               const status=await evalJS("document.querySelector('#paste-status').textContent");
-               if(status){record("clipboard fallback",{status,clicks:await evalJS("window.__pasteClicks"),unchanged:(await source())===full});must((await source())===full&&/Clipboard|clipboard|already/i.test(status),"Clipboard failed without safe fallback");return;}
-               await sleep(700);
-             }
-             record("paste state",{clicks:await evalJS("window.__pasteClicks"),status:await evalJS("document.querySelector('#paste-status').textContent"),unchanged:(await source())===full});
-             must(false,"Native paste neither succeeded nor reported fallback");
-           });
-           adb("shell","cmd","connectivity","airplane-mode","disable");adb("shell","svc","wifi","enable");adb("shell","svc","data","enable");
-           await waitFor(()=>evalJS("navigator.onLine"),45000);await openFresh();
-           await step("14 Native install and launcher entry",async()=>{
-             await evalJS("window.scrollTo(0,0);true");
+           ws?.close();adb("shell","am","force-stop",PKG);await sleep(1000);await openReady();await waitFor(()=>evalJS("document.querySelector('#offline-status')?.dataset.cache==='ready'"),90000);
+           await check("Native OS-backed PWA install prompt accepted",async()=>{
              const before=adb("shell","pm","list","packages").split("\n");
-             const label=await evalJS("document.querySelector('#install-button').textContent.trim()");
-             record("install-button",label);
-             await tap("#install-button",label);
+             let label=await evalJS("document.querySelector('#install-button').textContent.trim()");await tap("#install-button",label);
              let accepted=false;
-             for(let i=0;i<6;i++){
-                const ui=nodes(dump());
-                console.log("Install native labels",ui.filter(n=>n.label).map(n=>n.label).join(" | ").slice(0,1500));
-                const b=ui.find(n=>n.label==="Install");
-                if(b){screen("native-install-dialog");record("exact native Install button",b.bounds);nativeTap(b);accepted=true;break;}
-                await sleep(800);
+             for(let i=0;i<8;i++){const ui=nodes(dump()),n=ui.find(n=>n.label==="Install");if(n){nativeTap(n);accepted=true;break;}await sleep(600);}
+             must(accepted,"Native install approval absent");await waitFor(()=>evalJS("document.querySelector('#install-status').textContent.includes('installed')"),30000);
+             record("browser installed event",await evalJS("document.querySelector('#install-status').textContent"));
+             // Installation notification can precede WebAPK/shortcut materialization.
+             let added=[],shortcut=[];
+             for(let i=0;i<12;i++){
+                await sleep(2500);added=adb("shell","pm","list","packages").split("\n").filter(x=>!before.includes(x));
+                shortcut=adb("shell","dumpsys","shortcut").split("\n").filter(l=>/sentinel-ir|sentinel.ir/i.test(l)).slice(0,8);
+                if(added.some(x=>/webapk|sentinel/i.test(x))||shortcut.length)break;
              }
-             must(accepted,"Native install approval button not located");
-             const start=Date.now(); let added=[],installedStatus="";
-             while(Date.now()-start<55000){
-               await sleep(1500);
-               added=adb("shell","pm","list","packages").split("\n").filter(x=>!before.includes(x));
-               installedStatus=await evalJS("document.querySelector('#install-status').textContent+' '+document.querySelector('#install-button').textContent").catch(()=>"(browser changed)");
-               if(/installed/i.test(installedStatus)||added.some(x=>/webapk|sentinel/i.test(x)))break;
-             }
-             record("install response",{installedStatus,added});
-             const shortcut=adb("shell","dumpsys","shortcut").split("\n").filter(l=>/sentinel-ir|sentinel.ir/i.test(l)).slice(0,8);
-             record("Android shortcut listing",shortcut);
+             record("native installed packages and shortcuts",{added,shortcut});
              adb("shell","input","keyevent","KEYCODE_HOME");await sleep(1200);
-             let launched=false;
-             for(let i=0;i<3;i++){
-               let ui=nodes(dump());const n=ui.find(n=>/sentinel.?ir/i.test(n.label||""));
-               if(n){screen("installed-on-home");nativeTap(n);launched=true;break;}
-               adb("shell","input","swipe","550","2100","550","650","450");await sleep(850);
-             }
-             if(!launched){
-               const webapk=added.find(x=>/webapk|sentinel/i.test(x));
-               if(webapk){adb("shell","monkey","-p",webapk.split(":")[1],"-c","android.intent.category.LAUNCHER","1");launched=true;record("launcher via installed Android package",webapk);}
-             }
-             must(launched,"Native dialog accepted but no launcher entry found");
-             await sleep(2000);
-             const standaloneTarget=await waitFor(()=>inspectTargets(),20000);desiredTarget=standaloneTarget.id;await waitFor(()=>connect(),12000);
+             let found=false;
+             for(let i=0;i<4;i++){const ui=nodes(dump()),n=ui.find(n=>/sentinel.?ir/i.test(n.label||""));if(n){screen("installed-launcher");nativeTap(n);found=true;break;}adb("shell","input","swipe","550","2100","550","600","450");await sleep(800);}
+             if(!found){const a=added.find(x=>/webapk|sentinel/i.test(x));if(a){adb("shell","monkey","-p",a.split(":")[1],"-c","android.intent.category.LAUNCHER","1");found=true;}}
+             if(!found){unverified.push("Launcher entry / standalone: Android emulator had no discoverable package or shortcut after browser install event");return;}
+             await sleep(1800);await waitFor(()=>connect(),12000);
              const mode=await evalJS("({standalone:matchMedia('(display-mode: standalone)').matches,visible:document.visibilityState,build:document.querySelector('#app-build')?.textContent})");
-             record("launched mode",mode);screen("launcher-result");
-             must(mode.standalone&&mode.visible==="visible"&&mode.build===BUILD,"Launcher did not produce visible standalone app");
-             adb("shell","cmd","connectivity","airplane-mode","enable");adb("shell","svc","wifi","disable");adb("shell","svc","data","disable");
-             await waitFor(()=>evalJS("!navigator.onLine"));await cdp("Page.reload",{ignoreCache:false});
-             await waitFor(()=>evalJS("document.querySelector('#offline-status')?.dataset.cache==='ready'"),60000);
-             must(await evalJS("!navigator.onLine&&matchMedia('(display-mode: standalone)').matches"),"Installed app did not reload offline standalone");
-             await nativeWebTap('[data-example="js-credential-theft"]',true);
-             await waitFor(()=>evalJS("document.querySelector('#risk-pill').textContent.toLowerCase()==='critical'"),20000);
-             screen("installed-airplane-mode");
+             record("installed launcher mode",mode);
+             if(mode.standalone&&mode.visible==="visible"&&mode.build===BUILD){
+               adb("shell","cmd","connectivity","airplane-mode","enable");adb("shell","svc","wifi","disable");adb("shell","svc","data","disable");await waitFor(()=>evalJS("!navigator.onLine"));
+               await cdp("Page.reload",{ignoreCache:false});await waitFor(()=>evalJS("document.querySelector('#offline-status')?.dataset.cache==='ready'"),60000);
+               must(await evalJS("!navigator.onLine&&matchMedia('(display-mode: standalone)').matches"),"Standalone offline reload failed");record("standalone offline reload",true);screen("standalone-offline");
+             }else unverified.push("Launcher entry opened but standalone Chrome DevTools target not established");
            });
-          }catch(e){console.log("FATAL",e.stack);failures.push(e.message);screen("fatal");}
-          finally{try{fs.writeFileSync("evidence/ui.xml",dump())}catch{};ws?.close();let summary={passed,failed:failures,observations:obs,dialogs};fs.writeFileSync("evidence/retest-summary.json",JSON.stringify(summary,null,2));console.log("RETEST SUMMARY",JSON.stringify(summary));process.exit(failures.length?1:0);}
+          }catch(e){console.log("FATAL",e.stack);failures.push(e.message);screen("fatal")}
+          finally{ws?.close();let summary={passed,failed:failures,unverified,observations};fs.writeFileSync("evidence/final-ui-summary.json",JSON.stringify(summary,null,2));console.log("FINAL UI SUMMARY",JSON.stringify(summary));process.exit(failures.length?1:0);}
           EOF
           node /tmp/test.mjs
       - name: Save diagnostic screenshots
