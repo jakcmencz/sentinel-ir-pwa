@@ -249,7 +249,7 @@ h1 span { color: var(--mint); display: inline-block; }
   box-shadow: 0 18px 48px rgba(0, 0, 0, .17);
 }
 .editor-panel { align-self: start; }
-.editor-panel, .results-panel { padding: clamp(15px, 2vw, 22px); }
+.editor-panel, .results-panel, .archive-panel { padding: clamp(15px, 2vw, 22px); }
 .panel-heading {
   min-height: 48px;
   display: flex;
@@ -1083,7 +1083,7 @@ body.source-editor-mode .editor-panel {
   .quick-options { gap: 6px; }
   .quick-options button { font-size: .75rem; }
   .quick-options svg { width: 16px; height: 16px; }
-  .editor-panel, .results-panel, .mcp-integration { padding: 14px; }
+  .editor-panel, .results-panel, .archive-panel, .mcp-integration { padding: 14px; }
   .mcp-command-row { flex-wrap: wrap; }
   .mcp-install-command { flex-basis: 100%; }
   .mcp-copy-button { width: 100%; }
