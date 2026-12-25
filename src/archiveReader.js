@@ -111,23 +111,45 @@ export function pathReview(entries) {
 // zip.js 2.28.2 can recover a ZIP64 locator with a forward, impossible
 // record offset even in strict mode by searching before the locator. We do
 // not reimplement EOCD discovery: a successful strict read identifies the
-// actual comment and forbids appended bytes. This check is deliberately
-// limited to an offset that cannot fit a minimum ZIP64 record *before* its
-// locator. It does not change policy for backward offsets, ZIP64 extensions,
-// or prepended-data adjustments handled by zip.js.
-async function rejectImpossibleZip64Locator(file, zip) {
+// actual comment and forbids appended bytes. In addition to impossible
+// offsets, reject contradictory entry counts for a known single volume.
+// Leave backward-offset, extensible-record and prepended-data handling to
+// zip.js; only inspect counts in the declared record if its signature matches.
+async function validateEndRecord(file, zip) {
   const end = file.size - (zip.comment?.length || 0) - 22;
-  if (end < 20) return;
-  const bytes = new DataView(await file.slice(end - 20, end + 22).arrayBuffer());
-  if (bytes.getUint32(20,true) !== 0x06054b50) return;
-  const requiresZip64 = bytes.getUint16(26,true) === 0xffff
-    || bytes.getUint16(30,true) === 0xffff
-    || bytes.getUint32(32,true) === 0xffffffff
-    || bytes.getUint32(36,true) === 0xffffffff;
-  if (!requiresZip64 || bytes.getUint32(0,true) !== 0x07064b50) return;
+  if (end < 0) return;
+  const record = new DataView(await file.slice(end, end + 22).arrayBuffer());
+  if (record.getUint32(0,true) !== 0x06054b50) return;
+  // A Blob is a single-volume archive. In APPNOTE sections 4.4.21/22
+  // the per-disk and overall entry counts must therefore agree whenever
+  // both fields hold real (non-ZIP64 sentinel) counts.
+  const entriesHere = record.getUint16(8,true), entriesTotal = record.getUint16(10,true);
+  const mismatch = () => { throw new ArchiveLimitError("ZIP central directory entry counts disagree; ZIP was not analyzed."); };
+  if (record.getUint16(4,true) === 0 && record.getUint16(6,true) === 0
+      && entriesHere !== 0xffff && entriesTotal !== 0xffff && entriesHere !== entriesTotal) mismatch();
+  const requiresZip64 = record.getUint16(4,true) === 0xffff
+    || record.getUint16(6,true) === 0xffff || entriesHere === 0xffff || entriesTotal === 0xffff
+    || record.getUint32(12,true) === 0xffffffff || record.getUint32(16,true) === 0xffffffff;
+  if (!requiresZip64) return;
+  if (end < 20) { if (entriesHere === 0xffff && entriesTotal !== 0xffff) mismatch(); return; }
   const locator = end - 20;
-  if (bytes.getBigUint64(8,true) + 56n > BigInt(locator))
+  const bytes = new DataView(await file.slice(locator, end).arrayBuffer());
+  if (bytes.getUint32(0,true) !== 0x07064b50) {
+    if (entriesHere === 0xffff && entriesTotal !== 0xffff) mismatch();
+    return;
+  }
+  const offset = bytes.getBigUint64(8,true);
+  if (offset + 56n > BigInt(locator))
     throw new ArchiveLimitError("ZIP64 locator points outside the possible record range; ZIP was not analyzed.");
+  // Validate the declared ZIP64 record when the locator identifies it.
+  // Leave the dependency's existing prepended/variable-record handling
+  // alone if this is not the actual signature.
+  const wide = new DataView(await file.slice(Number(offset), Number(offset)+56).arrayBuffer());
+  if (wide.getUint32(0,true) === 0x06064b50 &&
+      wide.getUint32(16,true) === 0 && wide.getUint32(20,true) === 0) {
+    const wideHere = wide.getBigUint64(24,true), wideTotal = wide.getBigUint64(32,true);
+    if (wideHere !== wideTotal || (entriesHere !== 0xffff && BigInt(entriesHere) !== wideHere)) mismatch();
+  }
 }
 
 // Shared by inventory, batch and preview. The exact same leaf ordering is
@@ -188,9 +210,12 @@ export async function readDirectory(file, options = {}) {
     const all = [];
     for await (const entry of zip.getEntriesGenerator()) {
       if (all.length >= MAX_ENTRIES) throw new ArchiveLimitError("ZIP contains more than 1,000 entries. Inventory not completed. Create a smaller source-only ZIP (exclude dependencies and build output).");
+      // A single Blob cannot resolve an entry that declares a different
+      // volume, even if its offset happens to point at valid local bytes.
+      if (entry.diskNumberStart !== 0) throw new ArchiveLimitError("ZIP entry references another disk; ZIP was not analyzed.");
       all.push(entry);
     }
-    await rejectImpossibleZip64Locator(file, zip);
+    await validateEndRecord(file, zip);
     const expanded=options.expandNestedArchives===false ? {files:all,expandedArchives:0,checksumScopes:[{name:"",entries:all}]} : await expandNested(all);
     const warnings=pathReview(expanded.files),files=[];
     let directories=0;
