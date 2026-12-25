@@ -1,0 +1,271 @@
+name: Android Brave combined fullscreen and IME audit (isolated branch)
+on:
+  push:
+    branches: [audit/android-integrated-landscape-20261225]
+    paths: ['.github/workflows/android-landscape.yml']
+permissions:
+  contents: read
+jobs:
+  android-brave:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build final merged tree
+        env:
+          VITE_APP_BUILD_SHA: 6f0970fe30b0820eb1b61d16c3b9de2466877240
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+      - name: Boot Android and test local build
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          test -c /dev/kvm
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          echo "KVM available"
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "SDK root: $ANDROID_HOME"
+          ls -la "$ANDROID_HOME" "$ANDROID_HOME/cmdline-tools"
+          tool="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          test -n "$tool"
+          export PATH="$(dirname "$tool"):$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          sdkmanager --install 'platform-tools' 'emulator' 'system-images;android-33;google_apis;x86_64'
+          unset ANDROID_SDK_HOME
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd --force --name sentinel-audit --package 'system-images;android-33;google_apis;x86_64' --device 'pixel_6' --path "$ANDROID_AVD_HOME/sentinel-audit.avd"
+          ls -la "$ANDROID_AVD_HOME"
+          avdmanager list avd
+          emulator -list-avds
+          test -f "$ANDROID_AVD_HOME/sentinel-audit.avd/config.ini"
+          if ! test -f "$ANDROID_AVD_HOME/sentinel-audit.ini"; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-33\n' "$ANDROID_AVD_HOME/sentinel-audit.avd" > "$ANDROID_AVD_HOME/sentinel-audit.ini"
+          fi
+          emulator -avd sentinel-audit -accel on -gpu swiftshader_indirect -no-window -no-audio -no-snapshot -no-boot-anim -cores 2 -memory 3072 > evidence/emulator.log 2>&1 &
+          emu_pid=$!
+          sleep 5
+          if ! kill -0 "$emu_pid"; then cat evidence/emulator.log; exit 1; fi
+          timeout 300 adb wait-for-device || { cat evidence/emulator.log; exit 1; }
+          for i in $(seq 1 120); do 
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
+            sleep 3
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          sleep 12
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell input keyevent 82
+          adb shell wm size 1080x2400
+          adb shell wm density 440
+          curl --fail --location --retry 3 'https://github.com/brave/brave-browser/releases/download/v1.101.68/BraveMonox64.apk' --output /tmp/brave.apk
+          echo 'ec376578de4af94e9339bd557d91d3e766a6437d8000a1f16308448e695051ce  /tmp/brave.apk' | sha256sum --check
+          adb install --abi x86_64 /tmp/brave.apk
+          adb shell cmd role add-role-holder --user 0 android.app.role.BROWSER com.brave.browser || echo "Role API unavailable; continue through native UI"
+          adb shell cmd role get-role-holders --user 0 android.app.role.BROWSER || true
+          node --version
+          python3 - <<'PY'
+          from pathlib import Path
+          Path("/tmp/fresh-long.js").write_text("const value=1;\n"+"\n".join(f"// line {i} "+"x"*220 for i in range(140))+"\n")
+          PY
+          adb shell mkdir -p /sdcard/Download
+          adb push /tmp/fresh-long.js /sdcard/Download/fresh-long.js
+          adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file:///sdcard/Download/fresh-long.js' || true
+          mkdir -p "$RUNNER_TEMP/local-origin/sentinel-ir-pwa"
+          cp -a dist/. "$RUNNER_TEMP/local-origin/sentinel-ir-pwa/"
+          python3 -m http.server 4180 --bind 127.0.0.1 --directory "$RUNNER_TEMP/local-origin" > evidence/origin.log 2>&1 &
+          export AUDIT_SERVER_PID=$!
+          for i in $(seq 1 20); do curl -fsS 'http://127.0.0.1:4180/sentinel-ir-pwa/' >/dev/null && break; sleep 1; done
+          curl -fsS 'http://127.0.0.1:4180/sentinel-ir-pwa/' >/dev/null
+          adb reverse tcp:4180 tcp:4180
+          cat > /tmp/test.mjs <<'EOF'
+          import {execFileSync} from "node:child_process";
+          import fs from "node:fs";
+          const URL = "http://127.0.0.1:4180/sentinel-ir-pwa/";
+          const BUILD = "6f0970fe";
+          const PKG = "com.brave.browser";
+          const sleep = ms => new Promise(r=>setTimeout(r,ms));
+          const adb = (...args) => execFileSync("adb",args,{timeout:30000,maxBuffer:8*1024*1024}).toString().trim();
+          const screen = name => {try{fs.writeFileSync('evidence/'+name+'.png',execFileSync('adb',['exec-out','screencap','-p'],{timeout:10000}));}catch(e){console.log('Screenshot failed',e.message)}};
+          const dump = () => {try{adb("shell","uiautomator","dump","/sdcard/window.xml");return adb("shell","cat","/sdcard/window.xml");}catch{return "";}};
+          const nodes = xml=>[...xml.matchAll(/<node\b[^>]+>/g)].map(m=>{let a=Object.fromEntries([...m[0].matchAll(/([\w-]+)="([^"]*)"/g)].map(x=>[x[1],x[2]])); return {label:a.text||a["content-desc"],bounds:a.bounds,id:a["resource-id"],cls:a.class};});
+          function nativeTap(node){const v=node.bounds.match(/\d+/g).map(Number);adb("shell","input","tap",String(Math.round((v[0]+v[2])/2)),String(Math.round((v[1]+v[3])/2)));}
+          function launch(){adb("shell","am","start","-a","android.intent.action.VIEW","-d",URL,"-p",PKG);}
+          let ws, rid=0, pending=new Map(), failures=[];
+          async function cdp(method,params={}){return new Promise((resolve,reject)=>{let id=++rid;let t=setTimeout(()=>{pending.delete(id);reject(Error("CDP timeout "+method));},15000);pending.set(id,{resolve:x=>{clearTimeout(t);resolve(x)},reject:e=>{clearTimeout(t);reject(e)}});ws.send(JSON.stringify({id,method,params}));});}
+          async function evalJS(expression){const r=await cdp("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value;}
+          async function connect(){
+            const raw=adb("shell","cat","/proc/net/unix");
+            let sockets=[...raw.matchAll(/@([^\s]*devtools_remote[^\s]*)/g)].map(m=>m[1]).filter(x=>!x.includes("webview"));
+            for (const sock of [...new Set(sockets)]) {
+              try {
+                adb("forward","tcp:9222","localabstract:"+sock);
+                const list=await (await fetch("http://127.0.0.1:9222/json/list",{signal:AbortSignal.timeout(2000)})).json();
+                const p=list.find(x=>x.type==="page"&&x.url.startsWith(URL));
+                if(!p) continue;
+                ws?.close(); ws=new WebSocket(p.webSocketDebuggerUrl);
+                await new Promise((resolve,reject)=>{let t=setTimeout(()=>reject(Error("WS timeout")),4000);ws.addEventListener("open",()=>{clearTimeout(t);resolve()},{once:true});ws.addEventListener("error",()=>{clearTimeout(t);reject(Error("WS error"))},{once:true});});
+                ws.addEventListener("message",e=>{let m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){let p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(Error(JSON.stringify(m.error))):p.resolve(m.result);}});
+                return true;
+              } catch(e) {console.log("connect",sock,e.message);}
+            }
+            return false;
+          }
+          async function waitFor(fn,ms=20000){let end=Date.now()+ms;let last;while(Date.now()<end){try{last=await fn();if(last)return last;}catch(e){last=e.message;}await sleep(600);}throw Error("Timed out. Last: "+String(last));}
+          function must(x,msg){if(!x)throw Error(msg);}
+          async function step(name,fn){try{await fn(); console.log("PASS:",name);screen(name.replace(/\W+/g,"-"));}catch(e){console.log("FAIL:",name,e.message);failures.push(name+": "+e.message);screen("FAIL-"+name.replace(/\W+/g,"-"));}}
+          async function tap(sel,label){
+            await evalJS(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({block:"center",inline:"center"}); true`);
+            await sleep(900);
+            let xml=nodes(dump());
+            let n=xml.find(n=>n.label===label&&n.bounds&&n.bounds!=="[0,0][0,0]");
+            if(n){nativeTap(n);console.log("Native ADB tap:",label);}
+            else {
+              let a=await evalJS(`(()=>{let r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
+              await cdp("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[a]}); await cdp("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+              console.log("Android CDP touch:",label);
+            }
+            await sleep(900);
+          }
+          async function openReady(){
+            launch();
+            for(let i=0;i<20;i++){
+              await sleep(1500);
+              if(await connect()) return;
+              let ui=nodes(dump());
+              console.log("Brave UI:",ui.filter(x=>x.label).map(x=>x.label).join(" | ").slice(0,2000));
+              if(ui.some(x=>/isn't responding|isn’t responding/.test(x.label||""))){
+                const close=ui.find(x=>x.label==="Close app");
+                if(close){nativeTap(close);await sleep(1400);launch();continue;}
+              }
+              // First-run UI of the disposable emulator; decline optional sharing.
+              if(ui.some(x=>x.label==="Set Brave as your default browser app?")) {
+                let brave=ui.find(x=>x.label==="Brave"); if(brave){console.log("Select Brave:",brave.bounds);nativeTap(brave);}
+                await sleep(500);
+                let set=nodes(dump()).find(x=>x.label==="Set as default"); if(set){console.log("Confirm default:",set.bounds);nativeTap(set);}
+                await sleep(1500);continue;
+              }
+              let n=ui.find(x=>/^(Not now|No thanks|Skip|Maybe later|Continue|Get started|Start browsing|Done|Accept and continue|No, thanks|Dismiss|Cancel)$/i.test(x.label||""));
+              if(n){console.log("Onboarding tap:",n.label,n.bounds);nativeTap(n);await sleep(1200);continue;}
+              if(i%4===3)launch();
+            }
+            throw Error("Could not reach Brave page via Android DevTools. See screenshots.");
+          }
+          
+          const passed=[],obs=[];
+          const cursor=()=>evalJS("(()=>{const e=document.querySelector('#source');return {start:e.selectionStart,end:e.selectionEnd,y:e.scrollTop,x:e.scrollLeft,len:e.value.length}})()");
+          async function check(name,fn){try{await fn();passed.push(name);console.log("PASS:",name);await sleep(900);screen(name.replace(/\W+/g,"-"))}catch(e){failures.push(name+": "+e.message);console.log("FAIL:",name,e.message);screen("FAIL-"+name.replace(/\W+/g,"-"));}}
+          async function file(name){
+           await tap('label[for="file-input"]',"Open file");await sleep(600);
+           for(let i=0;i<16;i++){
+             const ui=nodes(dump());
+             console.log("Native file picker",ui.filter(x=>x.label).map(x=>x.label).join(" | ").slice(0,1200));
+             const deny=ui.find(x=>/^(Don.t allow|Deny)$/i.test(x.label||""));
+             if(deny&&ui.some(x=>/Allow Brave to/.test(x.label||""))){nativeTap(deny);await sleep(700);continue;}
+             const n=ui.find(x=>x.label===name);if(n){nativeTap(n);return;}
+             const b=ui.find(x=>/^(Downloads|Files|Documents|Browse|Show roots)$/i.test(x.label||""));if(b){nativeTap(b);await sleep(500);}
+             await sleep(350);
+           }
+           throw Error("Native synthetic file not selectable");
+          }
+          try{
+           await openReady();
+           await check("Patched local build and warm cache",async()=>{
+             await waitFor(()=>evalJS("document.querySelector('#offline-status')?.dataset.cache==='ready'"),90000);
+             const p=await evalJS("({build:document.querySelector('#app-build').textContent,online:navigator.onLine,brave:!!navigator.brave})");console.log(p);must(p.build===BUILD&&p.online&&p.brave,"Wrong build");
+           });
+           await check("Actual offline cold restart with origin stopped",async()=>{
+             process.kill(Number(process.env.AUDIT_SERVER_PID),"SIGTERM");
+             await waitFor(async()=>{try{await fetch(URL,{signal:AbortSignal.timeout(1000)});return false}catch{return true;}},10000);
+             adb("reverse","--remove","tcp:4180");console.log("Origin stopped/reverse removed");
+             adb("shell","cmd","connectivity","airplane-mode","enable");adb("shell","svc","wifi","disable");adb("shell","svc","data","disable");
+             await waitFor(()=>evalJS("!navigator.onLine"));
+             ws.close();adb("shell","am","force-stop",PKG);await sleep(1000);await openReady();
+             await waitFor(()=>evalJS("document.querySelector('#offline-status')?.dataset.cache==='ready'"),90000);
+             must(await evalJS("!navigator.onLine&&document.querySelector('#app-build').textContent==='"+BUILD+"'"),"Offline cold restart not proven");
+           });
+           await check("New long native Android file starts at first character",async()=>{
+             await file("fresh-long.js");
+             await waitFor(()=>evalJS("document.querySelector('#file-name').textContent==='fresh-long.js'&&document.querySelector('#result-panel').dataset.state==='done'"),30000);
+             const a=await cursor();obs.push({stage:"native file open",...a});console.log(a);must(a.len>30000&&a.start===0&&a.end===0&&a.y<=1&&a.x<=1,"New native file caret or scroll not at beginning");
+           });
+           await check("Fullscreen Gboard and read-only begin at top",async()=>{
+             await tap("#editor-fullscreen-button","Full screen");await sleep(800);
+             const a=await cursor();obs.push({stage:"fullscreen",...a});
+             const ime=adb("shell","dumpsys","input_method");console.log("IME",ime.split("\n").filter(l=>/mInputShown|mIsInputViewShown/.test(l)).join(" | "));
+             must(/mInputShown=true|mIsInputViewShown=true/.test(ime)&&a.start===0&&a.y<=1,"Fullscreen did not stay top with native keyboard");
+             screen("fresh-file-gboard-top");
+             await tap("#source-fullscreen-edit","Read only");
+             const top=await evalJS("document.querySelector('#source-fullscreen-content').scrollTop");obs.push({stage:"read only",top});
+             must(top<=1,"Read-only opened away from top");
+             await tap("#source-fullscreen-keyboard","Show keyboard");
+             await waitFor(()=>evalJS("document.activeElement.id==='source'"));
+             adb("shell","input","text","AndroidTest");
+             await waitFor(()=>evalJS("document.querySelector('#source').value.startsWith('AndroidTest')"));
+             const armed=await cursor();must(armed.start===11,"Typing caret did not move naturally");
+             await tap("#source-fullscreen-close","Close fullscreen source editor");
+             await waitFor(()=>evalJS("!document.querySelector('#editor-wrap').classList.contains('is-fullscreen')"));
+             const after=await cursor();obs.push({stage:"closed",...after});must(after.start===11,"Closing fullscreen reset an existing edit caret");
+           });
+           await check("Landscape zoom after rotation keeps actions and source accessible",async()=>{
+             await tap("#editor-fullscreen-button","Full screen");
+             await tap("#source-fullscreen-edit","Read only");
+             await waitFor(()=>evalJS("!document.querySelector('#source-fullscreen-content').hidden"));
+             adb("shell","settings","put","system","accelerometer_rotation","0");
+             adb("shell","settings","put","system","user_rotation","1");
+             await waitFor(()=>evalJS("innerWidth>innerHeight"));
+             await sleep(1800);
+             const geom=async label=>{
+               const g=await evalJS(`(()=>{
+                 const v=visualViewport, el=document.querySelector('#source').hidden?document.querySelector('#source-fullscreen-content'):document.querySelector('#source');
+                 const b=el.getBoundingClientRect(), s=getComputedStyle(el);
+                 const lines=(Math.min(b.bottom-parseFloat(s.paddingBottom),v.offsetTop+v.height)-Math.max(b.top+parseFloat(s.paddingTop),v.offsetTop))/parseFloat(s.lineHeight);
+                 const buttons=[...document.querySelectorAll('.source-fullscreen-actions button')].map(e=>{
+                  const b=e.getBoundingClientRect();
+                  return {id:e.id,x:b.x-v.offsetLeft,y:b.y-v.offsetTop,w:b.width,h:b.height}
+                 });
+                 return {w:v.width,h:v.height,scale:v.scale,el:el.id,lines,buttons};
+               })()`);
+               obs.push({stage:label,...g});console.log(label,JSON.stringify(g));
+               must(g.scale>2.2&&g.lines>=1&&g.buttons.length===3&&g.buttons.every(b=>b.x>=-1&&b.y>=-1&&b.x+b.w<=g.w+1&&b.y+b.h<=g.h+1),"Some controls clipped or no full line fitting in "+label);
+               return g;
+             };
+             const action=async(g,id)=>{
+               const b=g.buttons.find(b=>b.id===id);
+               await cdp("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:b.x+b.w/2,y:b.y+b.h/2,id:0}]});
+               await cdp("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+               await sleep(1200);
+             };
+             await cdp("Input.synthesizePinchGesture",{x:225,y:116,scaleFactor:3,relativeSpeed:550,gestureSourceType:"touch"});
+             await sleep(1250);
+             const g=await geom("landscape reading");
+             await action(g,"source-fullscreen-keyboard");
+             await waitFor(()=>evalJS("document.activeElement.id==='source'"));
+             const ime=adb("shell","dumpsys","input_method");
+             must(/mInputShown=true|mIsInputViewShown=true/.test(ime),"Android IME not visible");
+             const t=await geom("landscape typing");
+             adb("shell","input","text","Z");
+             await waitFor(()=>evalJS("document.querySelector('#source').value.includes('AndroidTestZ')"));
+             await action(t,"source-fullscreen-close");
+             await waitFor(()=>evalJS("!document.querySelector('#editor-wrap').classList.contains('is-fullscreen')"));
+             must(await evalJS("document.querySelector('#source').value.includes('AndroidTestZ')"),"Lost text");
+           });
+          }catch(e){console.log("FATAL",e.stack);failures.push(e.message);screen("fatal")}
+          finally{ws?.close();const summary={passed,failed:failures,observations:obs};fs.writeFileSync("evidence/caret-summary.json",JSON.stringify(summary,null,2));console.log("ANDROID SUMMARY",JSON.stringify(summary));process.exit(failures.length?1:0);}
+          EOF
+          node /tmp/test.mjs
+
+      - name: Save combined fullscreen evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-integrated-landscape-evidence
+          path: evidence/
+          retention-days: 7
