@@ -66,6 +66,13 @@ test("cross-browser smoke test", { skip: !browserSelected }, async () => {
   assert.match(await page.locator("#local-ai-preview").textContent(), /"status": "complete"/);
   await page.locator("#local-ai > summary").click();
 
+  const decoded = "const name = 'čaj';";
+  await page.setInputFiles("#file-input", { name: "bom.js", mimeType: "text/plain",
+    buffer: Buffer.from("\uFEFF" + decoded, "utf16le").swap16() });
+  await page.waitForFunction(() => document.getElementById("file-name").textContent === "bom.js" &&
+    document.getElementById("result-panel").dataset.state === "done");
+  assert.equal(await page.inputValue("#source"), decoded);
+  page.once("dialog", dialog => dialog.accept());
   await page.click('[data-example="pytorch"]');
   await page.waitForSelector('#result-panel[data-state="done"]');
   assert.equal(await page.textContent("#risk-pill"), "critical");

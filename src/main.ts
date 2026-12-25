@@ -1,4 +1,5 @@
 import "./style.css";
+import { decodeSource } from "./sourceText.js";
 import type { ParseError } from "sentinel-ir";
 import { examples } from "./examples";
 import { registerSW } from "virtual:pwa-register";
@@ -687,8 +688,19 @@ async function loadFile(file?: File): Promise<void> {
   }
   if (!confirmSourceReplacement()) return;
   try {
-    const contents = await file.text();
+    const bytes = new Uint8Array(await file.arrayBuffer());
     if (revision !== sourceRevision) return;
+    let contents: string;
+    try {
+      contents = decodeSource(bytes);
+    } catch {
+      showError("File not opened. Use UTF-8 or UTF-16 with a byte order mark, without binary data. The editor is unchanged.");
+      return;
+    }
+    if (sourceByteLength(contents) > MAX_FILE_BYTES) {
+      showError("Decoded source exceeds 2 MiB. The editor is unchanged.");
+      return;
+    }
     if (!contents.trim()) {
       showError("This file is empty. Choose a file containing code.");
       return;
