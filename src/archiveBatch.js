@@ -56,7 +56,7 @@ function decode(bytes) {
   if (bytes[0] === 255 && bytes[1] === 254) encoding = "utf-16le";
   if (bytes[0] === 254 && bytes[1] === 255) encoding = "utf-16be";
   const source = new TextDecoder(encoding, { fatal: true }).decode(bytes);
-  if (!source.trim() || source.includes("\u0000")) throw new Error("Source is empty or binary");
+  if (source.includes("\u0000")) throw new Error("Source is binary");
   if (new TextEncoder().encode(source).length > MAX_SOURCE_BYTES) throw new OutputLimitError("Decoded source exceeds 2 MiB");
   return source;
 }
@@ -87,7 +87,7 @@ async function extract(entry, budget, limits) {
 
 // The worker passes the actual parser and its fixed limits. Tests may supply
 // smaller limits directly, but no user message can raise the production caps.
-export async function runArchiveBatch(file, analyze, send, limits = DEFAULT_LIMITS) {
+export async function runArchiveBatch(file, analyze, send, limits = DEFAULT_LIMITS, resume = {}) {
   let zip;
   try {
     const directory = await readDirectory(file);
@@ -99,7 +99,14 @@ export async function runArchiveBatch(file, analyze, send, limits = DEFAULT_LIMI
     const budget = { bytes: 0 };
     const started = Date.now();
     let attempts = 0, reportBytes = 0;
-    const order = files.map((_,index)=>index).filter(index=>states[index]==="Candidate")
+    // A user-triggered continuation may skip already reviewed entries and
+    // lower the remaining detail budget, never increase production limits.
+    const completed = new Set(Array.isArray(resume.completedIndices)
+      ? resume.completedIndices.filter(index => Number.isSafeInteger(index) && index >= 0 && index < files.length)
+      : []);
+    const detailBudget = Number.isSafeInteger(resume.remainingDetailBytes) && resume.remainingDetailBytes >= 0
+      ? Math.min(limits.maxReportBytes, resume.remainingDetailBytes) : limits.maxReportBytes;
+    const order = files.map((_,index)=>index).filter(index=>states[index]==="Candidate" && !completed.has(index))
       .sort((a,b)=>archiveScanPriority(files[a].filename)-archiveScanPriority(files[b].filename)||a-b);
     for (const index of order) {
       const entry = files[index];
@@ -114,7 +121,9 @@ export async function runArchiveBatch(file, analyze, send, limits = DEFAULT_LIMI
       attempts++;
       let textMeta;
       try {
-        const source = await extract(entry, budget, limits);
+        // Normalize all common line endings for parser, text review and
+        // location counts; the explicit source reader preserves the decoded original text.
+        const source = (await extract(entry, budget, limits)).replace(/\r\n?/g, "\n");
         const kind = archiveKind(entry.filename);
         const {lineNumbers, ...textReview} = reviewArchiveText(source);
         let linesInspected = 1;
@@ -159,7 +168,7 @@ export async function runArchiveBatch(file, analyze, send, limits = DEFAULT_LIMI
         const status = kind === "script" ? "Text checked" : complete ? "Complete" : "Incomplete";
         const json = JSON.stringify(compact);
         const bytes = new TextEncoder().encode(json).length;
-        if (bytes <= limits.maxDetailBytes && reportBytes + bytes <= limits.maxReportBytes) {
+        if (bytes <= limits.maxDetailBytes && reportBytes + bytes <= detailBudget) {
           reportBytes += bytes;
           result(status, kind === "script" ? "Engine text heuristics only; no AST" : "", { risk, compact: json, ...meta });
         } else {
