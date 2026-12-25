@@ -159,6 +159,24 @@ test("installed cache survives a browser restart with the host unreachable and a
     await page.waitForSelector('#archive-panel[data-scan="finished"]',{timeout:120000});
     assert.match(await page.locator("#archive-summary").innerText(), /30\/120 files analyzed \(25%\)/);
     assert.match(await page.locator("#archive-summary").innerText(), /30 complete · 0 incomplete · 0 failed/);
+    // New project-review workflow works with the actual origin stopped.
+    await page.locator("#archive-copy-report").tap();
+    await page.waitForFunction(()=>document.querySelector("#archive-report-status").textContent.includes("copied"));
+    const projectJson=await page.evaluate(()=>navigator.clipboard.readText());
+    assert.doesNotMatch(projectJson,/PRIVATE_ARCHIVE_FIXTURE/);
+    const project=JSON.parse(projectJson);
+    assert.equal(project.coverage.analyzed,30);
+    assert.equal(project.coverage.totalFiles,120);
+    await page.locator("#archive-detail summary").tap();
+    await page.locator(".archive-view-ir").first().tap();
+    page.removeAllListeners("dialog");
+    page.once("dialog", dialog=>dialog.dismiss());
+    await page.locator("#archive-open-source").tap();
+    // The confirmation is reached only after the selected entry has been read
+    // and validated by the cached worker; reject to keep the draft intact.
+    await page.waitForFunction(()=>document.querySelector("#archive-source-status").textContent.includes("Editor unchanged"));
+    assert.match(await page.locator("#source").inputValue(),/edited_offline/);
+    page.on("dialog", dialog=>{void dialog.accept()});
     await page.locator("#archive-clear").tap();
 
     assert.match(await page.locator("#source").inputValue(), /edited_offline/);
