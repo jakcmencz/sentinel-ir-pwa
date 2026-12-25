@@ -145,6 +145,12 @@ test("installed cache survives a browser restart with the host unreachable and a
     await page.locator("#archive-input").setInputFiles({name:"offline.zip",mimeType:"application/zip",buffer:sampleArchive()});
     await page.waitForSelector('#archive-panel[data-state="done"]');
     assert.match(await page.locator("#archive-summary").innerText(), /30\/120 files are analysis candidates/);
+    await page.locator("#archive-analyze").tap();
+    await page.waitForSelector('#archive-panel[data-scan="finished"]',{timeout:120000});
+    assert.match(await page.locator("#archive-summary").innerText(), /30\/120 files analyzed \(25%\)/);
+    assert.match(await page.locator("#archive-summary").innerText(), /30 complete · 0 incomplete · 0 failed/);
+    await page.locator("#archive-clear").tap();
+
     assert.match(await page.locator("#source").inputValue(), /edited_offline/);
     const pasted = "const pastedOffline = true;";
     await page.evaluate(text => navigator.clipboard.writeText(text), pasted);

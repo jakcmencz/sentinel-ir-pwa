@@ -139,25 +139,36 @@
         </section>
       </section>
 
-      <section class="panel archive-panel" id="archive-panel" data-state="idle" aria-labelledby="archive-title">
+      <section class="panel archive-panel" id="archive-panel" data-state="idle" data-scan="idle" aria-labelledby="archive-title">
         <div class="panel-heading">
-          <div><span class="panel-kicker">ARCHIVES / PREVIEW</span><h2 id="archive-title">ZIP file inventory</h2></div>
+          <div><span class="panel-kicker">ARCHIVES / LOCAL</span><h2 id="archive-title">ZIP project analysis</h2></div>
           <span class="file-limit">Up to 16 MiB</span>
         </div>
-        <p class="archive-note">See which files may be supported before opening them. Inventory only; no extraction or analysis yet.</p>
+        <p class="archive-note">Inventory a ZIP, then analyze supported source files locally, one at a time. Up to 100 files and 16 MiB of decompressed data per batch. Nothing is extracted to disk or executed.</p>
         <div class="archive-actions">
           <label class="button button-file" for="archive-input">Open ZIP<input id="archive-input" type="file" accept=".zip,application/zip"></label>
+          <button type="button" class="button button-primary" id="archive-analyze" hidden>Analyze candidates</button>
           <button type="button" class="button button-quiet" id="archive-clear" hidden>Clear / cancel</button>
         </div>
         <p id="archive-status" role="status" aria-live="polite">Choose a ZIP to list its files locally.</p>
+        <progress id="archive-progress" aria-label="ZIP candidates processed" max="1" value="0" hidden></progress>
         <div class="archive-summary" id="archive-summary" hidden></div>
         <details id="archive-detail" hidden>
           <summary id="archive-detail-title">View file inventory</summary>
+          <div id="archive-list-panel">
           <ul id="archive-list" class="archive-list"></ul>
           <div class="archive-actions archive-pagination">
             <button type="button" id="archive-prev" class="button button-quiet" disabled>Previous</button>
             <span id="archive-page" role="status"></span>
             <button type="button" id="archive-next" class="button button-quiet" disabled>Next</button>
+          </div>
+          </div>
+          <div class="archive-ir-detail" id="archive-ir-detail" hidden>
+            <div class="archive-actions"><button type="button" class="button button-quiet" id="archive-back-to-list">Back to files ↑</button><button type="button" class="button button-quiet" id="archive-copy-ir">Copy IR</button></div>
+            <h3 id="archive-ir-title" tabindex="-1"></h3>
+            <p id="archive-copy-status" role="status" hidden></p>
+            <p class="archive-note">Compact IR for this file only. Review names and values before sharing.</p>
+            <pre id="archive-ir-output" aria-label="File compact IR" tabindex="0"></pre>
           </div>
         </details>
       </section>

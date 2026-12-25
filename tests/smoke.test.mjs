@@ -20,6 +20,8 @@ test("production build contains the PWA shell, worker and all parser assets", as
   await stat(path.join(dist, "worker.js"));
   await stat(path.join(dist, "archive-worker.js"));
   assert.ok(serviceWorker.includes("archive-worker.js"), "archive reader must be precached");
+  await stat(path.join(dist, "archive-analysis-worker.js"));
+  assert.ok(serviceWorker.includes("archive-analysis-worker.js"), "archive analyzer must be precached");
   await stat(path.join(dist, "tree-sitter.wasm"));
   const grammars = [
     "tree-sitter-javascript.wasm",

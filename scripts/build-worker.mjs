@@ -18,8 +18,8 @@ await mkdir(wasmDir, { recursive: true });
 await mkdir(licensesDir, { recursive: true });
 
 await build({
-  entryPoints: [path.join(root, "src", "worker.js")],
-  outfile: path.join(publicDir, "worker.js"),
+  entryPoints: [path.join(root, "src", "worker.js"), path.join(root, "src", "archive-analysis-worker.js")],
+  outdir: publicDir,
   bundle: true,
   minify: true,
   platform: "browser",

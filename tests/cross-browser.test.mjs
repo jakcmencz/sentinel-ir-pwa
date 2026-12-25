@@ -117,6 +117,13 @@ test("cross-browser smoke test", { skip: !browserSelected }, async () => {
   assert.equal(await page.locator("#archive-list li").count(), 25);
   await page.locator("#archive-next").click();
   assert.match(await page.locator("#archive-page").innerText(), /Page 2 of 5/);
+  await page.locator("#archive-analyze").click();
+  await page.waitForSelector('#archive-panel[data-scan="finished"]',{timeout:120000});
+  assert.match(await page.locator("#archive-summary").innerText(),/30\/120 files analyzed/);
+  assert.match(await page.locator("#archive-summary").innerText(),/30 complete · 0 incomplete · 0 failed/);
+  page.once("dialog", dialog => dialog.accept());
+  await page.locator("#archive-clear").click();
+
   await page.locator("#mcp-offline summary").click();
   await page.locator("#mcp-offline-tools").fill("/home/test/sentinel-ir-local");
   await page.locator("#mcp-offline-project").fill("/home/test/project");

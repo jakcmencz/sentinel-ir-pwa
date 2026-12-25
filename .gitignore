@@ -160,6 +160,7 @@ vite.config.ts.timestamp-*
 dist/
 public/worker.js
 public/archive-worker.js
+public/archive-analysis-worker.js
 public/tree-sitter.wasm
 public/wasm/
 public/licenses/
