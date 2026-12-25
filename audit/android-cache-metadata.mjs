@@ -159,8 +159,12 @@ window.saved.push({name,k,r:r.clone()});await ca.put(k,new Response(await r.arra
 must(paths.length===5,'incorrect metadata fault count '+paths.length);
 const result=await evalJS("new Promise(resolve=>{let ch=new MessageChannel();ch.port1.onmessage=e=>resolve(e.data);navigator.serviceWorker.controller.postMessage({type:'SENTINEL_OFFLINE_STATUS',repair:false},[ch.port2])})");
 must(result.missing===5,"incorrect invalid asset count "+result.missing);
-const fetched=await evalJS("Promise.all("+JSON.stringify(paths)+".map(async p=>{try{await fetch(p);return true;}catch{return false}}))");
-must(fetched.every(x=>!x),"bad cached response served");
+// Prevent the browser's separate HTTP memory/disk cache from satisfying a
+// fallback fetch. A successful response is not evidence that the damaged
+// CacheStorage entry was served; log metadata to distinguish the two.
+const fetched=await evalJS("Promise.all("+JSON.stringify(paths)+".map(async p=>{try{const r=await fetch(p,{cache:'no-store'});return {path:p,status:r.status,mime:r.headers.get('content-type'),disposition:r.headers.get('content-disposition')};}catch{return {path:p,rejected:true}}}))");
+console.log("METADATA_FETCH",JSON.stringify(fetched));
+must(fetched.every(x=>x.rejected),"unexpected cached response: "+JSON.stringify(fetched));
 await evalJS("document.dispatchEvent(new Event('visibilitychange'));true");
 await waitFor(()=>evalJS("document.querySelector('#offline-status').textContent.includes('incomplete')"));
 });

@@ -80,7 +80,15 @@ jobs:
           node --version
           mkdir -p "$RUNNER_TEMP/local-origin/sentinel-ir-pwa"
           cp -a patched/dist/. "$RUNNER_TEMP/local-origin/sentinel-ir-pwa/"
-          python3 -m http.server 4180 --bind 127.0.0.1 --directory "$RUNNER_TEMP/local-origin" > evidence/origin.log 2>&1 &
+          # Keep the HTTP cache out of this CacheStorage corruption test.
+          python3 - "$RUNNER_TEMP/local-origin" > evidence/origin.log 2>&1 <<'PY_SERVER' &
+          import http.server, functools, sys
+          class NoStore(http.server.SimpleHTTPRequestHandler):
+              def end_headers(self):
+                  self.send_header("Cache-Control", "no-store")
+                  super().end_headers()
+          http.server.ThreadingHTTPServer(("127.0.0.1",4180),functools.partial(NoStore,directory=sys.argv[1])).serve_forever()
+          PY_SERVER
           server_pid=$!
           for i in $(seq 1 20); do curl -fsS 'http://127.0.0.1:4180/sentinel-ir-pwa/' >/dev/null && break; sleep 1; done
           curl -fsS 'http://127.0.0.1:4180/sentinel-ir-pwa/' >/dev/null
