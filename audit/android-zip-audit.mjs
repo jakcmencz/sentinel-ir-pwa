@@ -1,7 +1,8 @@
 import {execFileSync} from "node:child_process";
 import fs from "node:fs";
-const URL = "https://jakcmencz.github.io/sentinel-ir-pwa/";
-const BUILD = "6aebdad8";
+const URL = process.env.ANDROID_AUDIT_URL || "https://jakcmencz.github.io/sentinel-ir-pwa/";
+const BUILD = process.env.ANDROID_AUDIT_BUILD || "6aebdad8";
+const ownOrigin = new globalThis.URL(URL).origin;
 const PKG = "com.brave.browser";
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
 const adb = (...args) => execFileSync("adb",args,{timeout:30000,maxBuffer:8*1024*1024}).toString().trim();
@@ -159,6 +160,14 @@ async function prepareOffline(){
  await waitFor(()=>evalJS("document.querySelector('#offline-status')?.dataset.cache==='ready'"),90000);
  let info=await pageInfo();must(info.build===BUILD&&info.online&&info.brave,"Wrong online build or no Brave");build=info.build;
  console.log("ONLINE",JSON.stringify(info));
+ if(process.env.AUDIT_SERVER_PID){
+   // Positive warm-cache load succeeded. Stop the local patched-build
+   // server and remove Android's reverse TCP mapping before offline restart.
+   process.kill(Number(process.env.AUDIT_SERVER_PID),"SIGTERM");
+   await waitFor(async()=>{try{await fetch(URL,{signal:AbortSignal.timeout(1000)});return false}catch{return true;}},10000);
+   adb("reverse","--remove","tcp:"+new globalThis.URL(URL).port);
+   console.log("Patched origin server stopped and reverse mapping removed");
+ }
  adb("shell","cmd","connectivity","airplane-mode","enable");
  adb("shell","svc","wifi","disable");adb("shell","svc","data","disable");
  await waitFor(()=>evalJS("!navigator.onLine"),30000);
@@ -213,4 +222,4 @@ try{
    }
  }
 } catch(e){console.log("FATAL",e.stack);errors.push(String(e));screen("fatal");}
-finally{save();ws?.close();console.log("ZIP SUMMARY",JSON.stringify({shard,offline,version,build,expected:mine.length,total:results.length,pass:results.filter(x=>x.status==="PASS").length,fail:results.filter(x=>x.status==="FAIL").length,external:requests.filter(x=>!x.startsWith("https://jakcmencz.github.io/")).length,errors:errors.length}));process.exit(results.length!==mine.length||results.some(x=>x.status==="FAIL")||errors.length||requests.some(x=>!x.startsWith("https://jakcmencz.github.io/"))?1:0);}
+finally{save();ws?.close();console.log("ZIP SUMMARY",JSON.stringify({shard,offline,version,build,expected:mine.length,total:results.length,pass:results.filter(x=>x.status==="PASS").length,fail:results.filter(x=>x.status==="FAIL").length,external:requests.filter(x=>!x.startsWith(ownOrigin+"/")).length,errors:errors.length}));process.exit(results.length!==mine.length||results.some(x=>x.status==="FAIL")||errors.length||requests.some(x=>!x.startsWith(ownOrigin+"/"))?1:0);}
