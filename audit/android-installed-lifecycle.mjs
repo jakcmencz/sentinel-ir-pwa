@@ -58,7 +58,13 @@ async function openReady(){
   let launcherRecoveries=0;
   for(let i=0;i<30;i++){
     await sleep(1500);
-    if(await connect()) return;
+    if(await connect()){
+      // DevTools may expose a loaded page behind the delayed Brave Search
+      // widget promotion. Dismiss its observed native Not now control.
+      await sleep(900);const pendingPromo=nodes(dump()).find(n=>n.id==="com.brave.browser:id/tvNotNow"&&n.label==="Not now");
+      if(pendingPromo){console.log("Dismiss delayed Brave widget promotion",pendingPromo.bounds);nativeTap(pendingPromo);await sleep(1300);continue}
+      return;
+    }
     let ui=nodes(dump());
     console.log("Brave UI:",ui.filter(x=>x.label).map(x=>x.label).join(" | ").slice(0,2000));
     // Only the disposable emulator home launcher (not Brave or PWA) may
@@ -105,12 +111,18 @@ try{
 await step("public build online and verified cache",async()=>{version=adb("shell","dumpsys","package",PKG).match(/versionName=[^\n]+/)?.[0];await openReady();await ready();info=await pageInfo();must(info.build===BUILD&&info.online&&info.brave,"Wrong online build or no Brave");originalTarget=targetId;return info});
 try{
 await step("native Brave installation via UI",async()=>{
+// Do not attempt install while a native promotional overlay owns taps.
+for(let i=0;i<3;i++){const promo=ui().find(n=>n.id==="com.brave.browser:id/tvNotNow"&&n.label==="Not now");if(!promo)break;nativeTap(promo);await sleep(1300)}
 let visible=await evalJS("(()=>{let e=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='Install app');return !!e&&!e.hidden&&e.getClientRects().length>0})()");
 if(visible){let css=await evalJS("([...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='Install app')?.id)");must(css,"No install button ID");await tap("#"+css,"Install app")}
 else{
 const menu=ui().find(n=>/menu_button$/.test(n.id||"")||/^(More options|Brave menu|Customize and control Brave)$/i.test(n.label||""));must(menu,"Could not identify Brave menu");nativeTap(menu);await sleep(1000);let item=nativeFind(/^(Install app|Add to Home screen|Add to home screen|Install Sentinel-IR)$/i);if(!item){logUI("install menu");throw Error("Install or add-to-home option unavailable")}nativeTap(item)
 }
-await sleep(1200);logUI("install dialog");screen("install-dialog");
+await sleep(1200);
+let nativeDialog=ui().find(n=>n.id==="com.brave.browser:id/positive_button"&&n.label==="Install");
+if(!nativeDialog){const promo=ui().find(n=>n.id==="com.brave.browser:id/tvNotNow"&&n.label==="Not now");if(promo){nativeTap(promo);await sleep(1000);await tap("#install-button","Install app");await sleep(1200)}}
+logUI("install dialog");screen("install-dialog");
+must(ui().some(n=>n.id==="com.brave.browser:id/positive_button"&&n.label==="Install"),"Native install confirmation did not appear");
 for(let i=0;i<6;i++){let confirm=ui().find(n=>/^(Install|Add|Add automatically|Add to Home screen)$/i.test(n.label||"")&&n.bounds&&(/positive_button|button1|add_button/.test(n.id||"")||n.cls==="android.widget.Button"));if(!confirm)break;console.log("Confirm installation button",JSON.stringify(confirm));nativeTap(confirm);await sleep(1600);logUI("install confirmation "+i)}
 // Allow asynchronous launcher package/shortcut provisioning.
 let icon;for(let i=0;i<5&&!icon;i++){await sleep(5000);icon=await homeIcon();if(!icon){console.log("WebAPK packages",adb("shell","pm","list","packages").split("\n").filter(l=>/webapk|sentinel/i.test(l)));screen("launcher-search-"+i)}}must(icon,"Installation did not produce launcher icon");installed=true;installedIcon=icon;screen("installed-icon");console.log("Observed pinned icon",JSON.stringify(icon));return {installed}
@@ -121,7 +133,7 @@ await step("airplane mode and force-stop then offline launch",async()=>{
 adb("shell","cmd","connectivity","airplane-mode","enable");adb("shell","svc","wifi","disable");adb("shell","svc","data","disable");must(radio().airplane==="1"&&radio().wifi==="0","OS radio state not offline");offline=true;ws.close();stopBrowser();await sleep(1000);
 if(installed){info=await openHome()}else{await openReady();await ready();info=await pageInfo()}
 must(info.build===BUILD&&!info.online,"Cold offline launch failed");if(standalone)must(info.standalone,"Lost standalone mode on cold restart");return {info,radio:radio(),installed,standalone}});
-await step("offline installed launch analyzes real Rust source",async()=>{await evalJS("(()=>{const e=document.getElementById('source');e.value='fn main() { let SYNTHETIC_OFFLINE=3; }';e.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('language-select').value='rust';document.getElementById('language-select').dispatchEvent(new Event('change',{bubbles:true}));document.getElementById('analyze-button').click();return true})()");await waitFor(()=>evalJS("document.querySelector('#result-panel').dataset.state==='done'"),60000);must(await evalJS("JSON.parse(document.querySelector('#ir-output').textContent).analysisStatus==='complete'"),"Rust analysis incomplete");return await pageInfo()});
+await step("offline launch analyzes real Rust source",async()=>{await evalJS("(()=>{const e=document.getElementById('source');e.value='fn main() { let SYNTHETIC_OFFLINE=3; }';e.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('language-select').value='rust';document.getElementById('language-select').dispatchEvent(new Event('change',{bubbles:true}));document.getElementById('analyze-button').click();return true})()");await waitFor(()=>evalJS("document.querySelector('#result-panel').dataset.state==='done'"),60000);must(await evalJS("JSON.parse(document.querySelector('#ir-output').textContent).analysisStatus==='complete'"),"Rust analysis incomplete");return await pageInfo()});
 await step("selective cache eviction warns instead of claiming ready",async()=>{let r=await evalJS(`(async()=>{let removed=0;for(let n of await caches.keys()){let c=await caches.open(n);for(let k of await c.keys()){if(new globalThis.URL(k.url).pathname.endsWith('/tree-sitter-rust.wasm')){if(await c.delete(k))removed++}}}document.dispatchEvent(new Event('visibilitychange'));return removed})()`);must(r>=1,"No Rust cache to evict");await waitFor(()=>evalJS("document.querySelector('#offline-status').dataset.cache!=='ready'"),10000);return {removed:r,cache:(await pageInfo()).cache}});
 await step("reconnect repairs missing exact-build cache and preserves draft",async()=>{adb("shell","cmd","connectivity","airplane-mode","disable");adb("shell","svc","wifi","enable");await waitFor(()=>evalJS("navigator.onLine"),30000);offline=false;let r=await evalJS("document.querySelector('#source').value");await ready();must(await evalJS("document.getElementById('source').value")===r,"Lost current source on reconnect");return await pageInfo()});
 await step("repeat airplane launch after repair",async()=>{adb("shell","cmd","connectivity","airplane-mode","enable");adb("shell","svc","wifi","disable");adb("shell","svc","data","disable");offline=true;ws.close();stopBrowser();await sleep(1000);if(installed)info=await openHome();else{await openReady();await ready();info=await pageInfo()}must(info.build===BUILD&&!info.online,"Offline repeat failed");if(standalone)must(info.standalone,"Lost standalone mode");return {info,radio:radio()}});
