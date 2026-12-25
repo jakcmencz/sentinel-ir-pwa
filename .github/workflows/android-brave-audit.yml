@@ -139,18 +139,34 @@ jobs:
           async function setSource(s){
            await evalJS("(()=>{const e=document.querySelector('#source');e.value="+JSON.stringify(s)+";e.setSelectionRange(0,0);e.scrollTop=0;e.scrollLeft=0;e.dispatchEvent(new Event('input',{bubbles:true}));return true})()");
           }
+          async function calibrateNative(){
+            // UIAutomator WebView bounds include Brave's own chrome; use actual
+            // pointer coordinates observed by the live page to calibrate physical taps.
+            for(const [px,py] of [[540,850],[540,1120],[350,680]]){
+              await evalJS("(()=>{window.__calibrated=null;const capture=e=>{const p=e.touches?.[0]||e;window.__calibrated={x:p.clientX,y:p.clientY,type:e.type};e.preventDefault();e.stopImmediatePropagation()};const block=e=>{e.preventDefault();e.stopImmediatePropagation()};window.__calibrationHandlers={capture,block};document.addEventListener('pointerdown',capture,{capture:true,once:true});document.addEventListener('touchstart',capture,{capture:true,once:true,passive:false});document.addEventListener('click',block,{capture:true,once:true});return true})()");
+              adb("shell","input","tap",String(px),String(py));await sleep(550);
+              const c=await evalJS("(()=>{let h=window.__calibrationHandlers;if(h){document.removeEventListener('pointerdown',h.capture,true);document.removeEventListener('touchstart',h.capture,true);document.removeEventListener('click',h.block,true)}return window.__calibrated})()");
+              if(c&&Number.isFinite(c.x)&&Number.isFinite(c.y)){
+                const scale=await evalJS("devicePixelRatio*visualViewport.scale");
+                const origin={x:px-c.x*scale,y:py-c.y*scale,scale,observed:c};
+                record("physical calibration",origin);return origin;
+              }
+            }
+            throw Error("No native pointer event reached active web content");
+          }
+          const toPhysical=(a,x,y)=>[Math.round(a.x+x*a.scale),Math.round(a.y+y*a.scale)];
           async function nativeWebTap(sel,scroll=false){
            if(scroll){await evalJS("document.querySelector("+JSON.stringify(sel)+").scrollIntoView({block:'center',inline:'center'});true");await sleep(600);}
-           const a=await evalJS("(()=>{const r=document.querySelector("+JSON.stringify(sel)+").getBoundingClientRect(),v=visualViewport;return {r:{l:r.left,t:r.top,w:r.width,h:r.height},v:{x:v.offsetLeft,y:v.offsetTop,w:v.width,h:v.height,scale:v.scale}}})()");
-           const ui=nodes(dump());
-           const web=ui.find(n=>n.cls?.includes("WebView")||n.label==="Web View");
-           must(web?.bounds,"Could not identify native WebView bounds");
-           const b=web.bounds.match(/\d+/g).map(Number);
-           const sx=(b[2]-b[0])/a.v.w;
-           const x=Math.round(b[0]+(a.r.l+a.r.w/2-a.v.x)*sx),y=Math.round(b[1]+(a.r.t+a.r.h/2-a.v.y)*sx);
-           record("native tap "+sel,{x,y,web:web.bounds,geometry:a});
-           must(x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3],"Tap outside physical WebView");
-           adb("shell","input","tap",String(x),String(y));await sleep(900);
+           const calibration=await calibrateNative();
+           const a=await evalJS("(()=>{const r=document.querySelector("+JSON.stringify(sel)+").getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2,scale:visualViewport.scale}})()");
+           const [x,y]=toPhysical(calibration,a.x,a.y);
+           record("native calibrated tap "+sel,{x,y,geometry:a});
+           must(x>=0&&x<=1080&&y>=0&&y<=2400,"Calibrated tap outside screen");
+           adb("shell","input","tap",String(x),String(y));await sleep(1000);
+          }
+          async function physicalSwipe(cal,x1,y1,x2,y2){
+           const a=toPhysical(cal,x1,y1),b=toPhysical(cal,x2,y2);
+           adb("shell","input","swipe",String(a[0]),String(a[1]),String(b[0]),String(b[1]),"450");await sleep(650);
           }
           async function inspectTargets(){
             const raw=adb("shell","cat","/proc/net/unix");
@@ -194,14 +210,16 @@ jobs:
              await evalJS("(()=>{let e=document.querySelector('#source-fullscreen-content');e.scrollTop=Math.min(900,e.scrollHeight-e.clientHeight);e.scrollLeft=200;return true})()");
              await sleep(500);
              const get=()=>evalJS("(()=>{let e=document.querySelector('#source-fullscreen-content');return {x:e.scrollLeft,y:e.scrollTop,maxX:e.scrollWidth-e.clientWidth,maxY:e.scrollHeight-e.clientHeight}})()");
+             const cal=await calibrateNative();
+             const box=await evalJS("(()=>{let r=document.querySelector('#source-fullscreen-content').getBoundingClientRect();return {l:r.left,t:r.top,w:r.width,h:r.height}})()");
              const before=await get();
-             adb("shell","input","swipe","870","1300","180","1300","350");await sleep(550);
+             await physicalSwipe(cal,box.l+box.w*.8,box.t+box.h*.5,box.l+box.w*.2,box.t+box.h*.5);
              const horizontally=await get();
-             adb("shell","input","swipe","500","1650","500","700","450");await sleep(550);
+             await physicalSwipe(cal,box.l+box.w*.5,box.t+box.h*.75,box.l+box.w*.5,box.t+box.h*.25);
              const down=await get();
-             adb("shell","input","swipe","500","700","500","1600","450");await sleep(550);
+             await physicalSwipe(cal,box.l+box.w*.5,box.t+box.h*.25,box.l+box.w*.5,box.t+box.h*.75);
              const up=await get();
-             adb("shell","input","swipe","180","1300","870","1300","350");await sleep(650);
+             await physicalSwipe(cal,box.l+box.w*.2,box.t+box.h*.5,box.l+box.w*.8,box.t+box.h*.5);
              const left=await get();
              record("actual Android swipes",{before,horizontally,down,up,left});
              must(horizontally.x>before.x&&down.y>horizontally.y&&up.y<down.y&&left.x<up.x,"One or more real swipes did not move editor");
@@ -230,7 +248,8 @@ jobs:
              adb("shell","input","keycombination","113","31");
              await sleep(900);screen("android-clipboard-copied");
              await hideIme();await evalJS("document.activeElement?.blur();window.__pasteClicks=0;document.querySelector('#paste-code').addEventListener('click',()=>window.__pasteClicks++);true");
-             await nativeWebTap("#paste-code",true);
+             await tap("#paste-code","Paste code");
+             if(!(await evalJS("window.__pasteClicks")))await nativeWebTap("#paste-code",true);
              for(let i=0;i<8;i++){
                if((await source())===first){record("paste success",{clicks:await evalJS("window.__pasteClicks"),offline:await evalJS("!navigator.onLine")});return;}
                const ui=nodes(dump());console.log("Clipboard native UI",ui.filter(x=>x.label).map(x=>x.label).join(" | ").slice(0,1300));
@@ -250,7 +269,7 @@ jobs:
              const before=adb("shell","pm","list","packages").split("\n");
              const label=await evalJS("document.querySelector('#install-button').textContent.trim()");
              record("install-button",label);
-             await nativeWebTap("#install-button",true);
+             await tap("#install-button",label);
              let accepted=false;
              for(let i=0;i<6;i++){
                 const ui=nodes(dump());
