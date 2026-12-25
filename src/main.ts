@@ -72,7 +72,7 @@ let deferredInstallPrompt: BeforeInstallPromptEvent | null = null;
 let openArchive: ((file: File, navigate?: boolean) => void) | undefined;
 let updateServiceWorker: ((reloadPage?: boolean) => Promise<void>) | null = null;
 
-const signalLabels: Record<string, string> = {
+const signalLabels: Readonly<Record<string, string>> = Object.freeze({
   unsafe_deserialization: "Unsafe deserialization",
   process_spawn: "Starts a process",
   child_process_import: "Imports a process-spawning module",
@@ -101,7 +101,7 @@ const signalLabels: Record<string, string> = {
   pipe_to_shell: "Pipes content into a shell",
   reverse_shell: "Possible reverse shell",
   dns_exfiltration: "Possible DNS exfiltration"
-};
+});
 
 function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,

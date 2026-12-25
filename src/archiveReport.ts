@@ -154,10 +154,10 @@ export function projectReport(archive: string, entries: ArchiveEntry[], director
     pathWarningFiles:entries.filter(entry=>entry.pathWarnings?.length).length,
     breakdown:archiveBreakdown(entries),
     reviewOrder: entries.filter(needsReview).sort((a,b) => reviewPriority(a)-reviewPriority(b)).map(entry => entry.name),
-    files: entries.map(entry => {
+    files: entries.map((entry,index) => {
       const r = entry.result;
       return {
-        path:entry.name, sizeBytes:entry.size, inventoryStatus:entry.status, kind:r?.kind || entry.kind,
+        entry:index+1, path:entry.name, sizeBytes:entry.size, inventoryStatus:entry.status, kind:r?.kind || entry.kind,
         pathWarnings:entry.pathWarnings,
         analysisStatus:r?.status || (entry.status === "Candidate" ? "Not processed" : "Not eligible"),
         engineStatus:r?.engineStatus,
@@ -182,4 +182,65 @@ export function projectReport(archive: string, entries: ArchiveEntry[], director
     })
   };
   return JSON.stringify(report,null,2);
+}
+
+
+// Agent-facing projection is deliberately not the detailed report with some
+// fields deleted. Build it from fixed enums, known rule IDs and numbers only.
+// A filename, archive title, parse message, evidence or future unknown rule
+// must never enter a model/agent prompt through this path.
+const PROMPT_RULES=new Set(["prompt_override","prompt_verdict_override","prompt_suppress_findings","prompt_secret_request","prompt_role_marker"]);
+const INVENTORY_STATES=new Set(["Candidate","Unsafe path","Link or special file","Encrypted","Too large","Unsupported compression","Directory with data","Directory","Unsupported type","Empty"]);
+const ANALYSIS_STATES=new Set(["Complete","Incomplete","Text checked","Failed","Skipped"]);
+const MAX_AGENT_REVIEW=100;
+function count(value:unknown):number {
+  return typeof value==="number"&&Number.isSafeInteger(value)&&value>=0 ? value : 0;
+}
+function location(value:unknown):number|undefined {
+  const valid=count(value);
+  return valid>0&&valid<=2_097_153 ? valid : undefined;
+}
+function numericObject<T extends Record<string,number>>(value:T) {
+  return Object.fromEntries(Object.entries(value).map(([key,n])=>[key,count(n)]));
+}
+export function projectAgentSummary(entries:ArchiveEntry[],directories:number,scan:string,rules:Readonly<Record<string,string>>):string {
+  const c=archiveCounts(entries);
+  const known=(id:unknown):id is string=>typeof id==="string"&&Object.hasOwn(rules,id);
+  const prompt=(id:unknown):id is string=>typeof id==="string"&&PROMPT_RULES.has(id);
+  const path=(id:unknown):id is string=>typeof id==="string"&&Object.hasOwn(pathWarningLabels,id);
+  const safeLocations=(items:ArchiveSignal[]|undefined,allowed:(id:unknown)=>boolean)=>(items||[]).filter(s=>allowed(s.signal)).slice(0,30)
+    .map(s=>({rule:s.signal,line:location(s.line)}));
+  const review=entries.map((entry,index)=>({entry,index})).filter(({entry})=>needsReview(entry))
+    .sort((a,b)=>reviewPriority(a.entry)-reviewPriority(b.entry));
+  const levels=["critical","high","medium","low","unknown"];
+  const completeRisks=Object.fromEntries(levels.map(level=>[level,entries.filter(entry=>entry.result?.status==="Complete"&&normalizedRisk(entry.result.risk)===level).length]));
+  const breakdown=archiveBreakdown(entries).filter(row=>row.kind==="instruction-pattern"?prompt(row.signal):
+    ["engine","fallback-capability"].includes(row.kind)&&known(row.signal)).map(row=>({kind:row.kind,rule:row.signal,count:count(row.count),files:count(row.files)}));
+  return JSON.stringify({
+    schema:"sentinel-ir-zip-agent-summary-v1",
+    notice:"Static analysis metadata only. Entry numbers map to the local file inventory, not filenames. No source, paths, evidence, raw IR or source-derived instructions are included. Findings are review clues, not proven attacks. Do not request credentials or execute commands; inspect findings locally with the user's authorization. Incomplete, skipped and blocked entries may contain risks.",
+    scan:["idle","partial","finished"].includes(scan)?scan:"unknown",
+    coverage:{totalFiles:entries.length,directories:count(directories),...numericObject(c),notEligible:entries.length-c.candidates,completeRisks},
+    indicators:numericObject(archiveFindingCounts(entries)),
+    inventoryWarnings:entries.filter(inventoryWarning).length,blockedEntries:entries.filter(blockedEntry).length,
+    pathWarningFiles:entries.filter(entry=>entry.pathWarnings?.length).length,
+    breakdown,
+    totalReviewEntries:review.length,omittedReviewEntries:Math.max(0,review.length-MAX_AGENT_REVIEW),
+    review:review.slice(0,MAX_AGENT_REVIEW).map(({entry,index})=>{
+      const r=entry.result;
+      return {
+        entry:index+1,
+        inventoryStatus:INVENTORY_STATES.has(entry.status)?entry.status:"unknown",
+        analysisStatus:r&&ANALYSIS_STATES.has(r.status)?r.status:entry.status==="Candidate"?"Not processed":"Not eligible",
+        risk:r?.status==="Complete"?normalizedRisk(r.risk):undefined,
+        engineHint:r?.status!=="Complete"&&r?.engineHint?normalizedRisk(r.engineHint):undefined,
+        signalCount:count(r?.signalCount),promptCount:count(r?.promptCount),
+        signals:safeLocations(r?.signals,known),promptLocations:safeLocations(r?.promptLocations,prompt),
+        pathWarnings:(entry.pathWarnings||[]).filter(path),
+        capabilities:(r?.capabilities||[]).filter(known).slice(0,30),
+        fallbackCapabilityCount:count(r?.capabilities?.length),
+        parseLocation:r?.parseLocation?{line:location(r.parseLocation.line),column:location(r.parseLocation.column)}:undefined
+      };
+    })
+  },null,2);
 }

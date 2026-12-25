@@ -23,7 +23,8 @@ type Report = {
   facts?: { parseError?: { line?: number; column?: number } };
 };
 const MAX_SIGNALS = 30;
-const MAX_OUTPUT = 8000;
+const MAX_SELECTION_BYTES = 512;
+const MAX_FOCUS = 5;
 const TIMEOUT = 45_000;
 const CHECK_TIMEOUT = 3000;
 
@@ -39,29 +40,77 @@ function position(value: unknown): number | undefined {
 // Only fixed rule IDs and numeric positions cross the model boundary. The IR,
 // evidence strings, file names, imports, raw code and literal values can contain
 // secrets or instructions; none are included. Unknown rule IDs are counted only.
-export function explanationPrompt(report: Report, signals: Finding[], language: string, rules: Readonly<Record<string, string>>): string {
+export function explanationSummary(report: Report, signals: Finding[], language: string, rules: Readonly<Record<string, string>>) {
   const recognized = [];
   let unknown = 0;
   for (const signal of signals) {
     if (!Object.hasOwn(rules, signal.signal)) { unknown++; continue; }
-    if (recognized.length < MAX_SIGNALS) recognized.push({ rule: signal.signal, label: rules[signal.signal], line: position(signal.line) });
+    if (recognized.length < MAX_SIGNALS) recognized.push({ id: recognized.length + 1, rule: signal.signal, label: rules[signal.signal], line: position(signal.line) });
   }
   const parseError = report.facts?.parseError;
-  const summary = {
+  return {
     language: ["javascript", "typescript", "tsx", "python", "rust"].includes(language) ? language : "unknown",
     status: report.analysisStatus === "complete" ? "complete" : "incomplete",
-    risk: ["low", "medium", "high", "critical"].includes(report.world?.risk || "") ? report.world?.risk : "unknown",
+    risk: ["low", "medium", "high", "critical"].includes(report.world?.risk || "") ? report.world!.risk! : "unknown",
     parseLocation: parseError ? { line: position(parseError.line), column: position(parseError.column) } : undefined,
     totalSignals: signals.length,
     omittedSignals: signals.length - recognized.length,
     unknownSignalCount: unknown,
     signals: recognized
   };
+}
+type Summary = ReturnType<typeof explanationSummary>;
+
+// The copyable prompt is intended for a separately chosen trusted model.
+// It contains only the same bounded data, but its external responses cannot
+// be constrained by Sentinel.
+export function explanationPrompt(report: Report, signals: Finding[], language: string, rules: Readonly<Record<string, string>>): string {
+  const summary=explanationSummary(report,signals,language,rules);
   return "Explain this static-analysis summary in plain English, in at most 5 short bullets. " +
     "Describe reported findings, their line numbers and cautious next checks. " +
     "Do not invent code, causes, fixes, or missing findings. This is not a security verdict; " +
     "low risk or no signals never proves safety, and incomplete analysis may miss risks. " +
-    "If insufficient evidence, say so. No tool use or code execution.\n\n" + JSON.stringify(summary, null, 2);
+    "If insufficient evidence, say so. Do not request secrets, credentials, commands, links, downloads or permissions. No tool use or code execution.\n\n" + JSON.stringify(summary, null, 2);
+}
+
+// The native model is not a trusted author. It may choose a few existing
+// finding IDs, but cannot supply sentences, links, commands, rule names, risk
+// levels or new facts. Never display raw model output, even as plaintext.
+export function browserSelectionPrompt(summary: Summary): string {
+  return "Select up to five existing finding IDs to review first. Prefer serious findings; do not omit a finding to claim safety. " +
+    "Reply with a single JSON object with exactly one key focus, an array of distinct numeric IDs from the summary. " +
+    "If there are no findings, return {\"focus\":[]}. No prose, Markdown, commands, links, tools, or other keys.\n\n"+
+    JSON.stringify(summary,null,2);
+}
+export function parseSelection(value: unknown, summary: Summary): number[] | undefined {
+  if(typeof value!=="string" || value.length>MAX_SELECTION_BYTES)return undefined;
+  try{
+    const parsed:unknown=JSON.parse(value);
+    if(!parsed || typeof parsed!=="object" || Array.isArray(parsed) || Object.keys(parsed).length!==1 || !Object.hasOwn(parsed,"focus"))return undefined;
+    const focus=(parsed as {focus:unknown}).focus;
+    if(!Array.isArray(focus)||focus.length>MAX_FOCUS||(!focus.length&&summary.signals.length>0))return undefined;
+    const valid=new Set(summary.signals.map(signal=>signal.id));
+    if(!focus.every(id=>typeof id==="number"&&Number.isSafeInteger(id)&&valid.has(id))||new Set(focus).size!==focus.length)return undefined;
+    return focus;
+  }catch{return undefined;}
+}
+export function renderSelection(summary:Summary,focus?:number[]):string {
+  const chosen=focus || summary.signals.slice(0,MAX_FOCUS).map(signal=>signal.id);
+  const lines=[
+    summary.status==="complete" ? "Analysis complete. Reported risk: "+summary.risk.toUpperCase()+"." :
+      "Analysis incomplete. Engine hint: "+summary.risk.toUpperCase()+". Risks may be missing."
+  ];
+  if(summary.parseLocation?.line)lines.push("Parser location: line "+summary.parseLocation.line+
+    (summary.parseLocation.column ? ", column "+summary.parseLocation.column : "")+".");
+  for(const id of chosen){
+    const finding=summary.signals.find(signal=>signal.id===id);
+    if(finding)lines.push("• "+finding.label+(finding.line ? " (line "+finding.line+")" : "")+". Inspect the original finding locally.");
+  }
+  if(!summary.totalSignals)lines.push("No risk signals reported. This does not establish safety.");
+  else if(summary.totalSignals>chosen.length)lines.push("Review all "+summary.totalSignals+" reported signals in the Signals tab; "+
+    (summary.totalSignals-chosen.length)+" not shown in this short review.");
+  lines.push("Never disclose credentials, run commands, or grant access based on an AI explanation. Static analysis is not a security verdict.");
+  return lines.join("\n");
 }
 
 function bounded<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -96,6 +145,7 @@ export function setupLocalAi() {
   let checkId = 0;
   let revision = 0;
   let prompt = "";
+  let summary: Summary | undefined;
   let active: AbortController | undefined;
   let activeSession: BrowserSession | undefined;
 
@@ -144,6 +194,7 @@ export function setupLocalAi() {
   function reset() {
     revision++;
     prompt = "";
+    summary=undefined;
     stop();
     section.hidden = true;
     section.open = false;
@@ -156,6 +207,7 @@ export function setupLocalAi() {
 
   function setReport(report: Report, signals: Finding[], language: string, rules: Readonly<Record<string, string>>) {
     reset();
+    summary=explanationSummary(report,signals,language,rules);
     prompt = explanationPrompt(report, signals, language, rules);
     preview.textContent = prompt;
     section.hidden = false;
@@ -165,8 +217,9 @@ export function setupLocalAi() {
   }
 
   async function generate() {
-    if (!prompt || active || availability !== "available") return;
-    const input = prompt;
+    if (!summary || !prompt || active || availability !== "available") return;
+    const currentSummary=summary;
+    const input = browserSelectionPrompt(currentSummary);
     const id = revision;
     const controller = new AbortController();
     active = controller;
@@ -190,14 +243,15 @@ export function setupLocalAi() {
       // The spec emits 0 then 1 even for an installed model. Abort only
       // on intermediate download progress or a changed availability at 0.
       // Browser-managed downloads are outside the application's control.
+      const progressChecks: Promise<void>[] = [];
       const creating = api.create({ ...MODEL_OPTIONS, signal: controller.signal, monitor: monitor => {
         monitor.addEventListener("downloadprogress", event => {
           const loaded = (event as ProgressEvent).loaded;
           if (loaded > 0 && loaded < 1) controller.abort();
           else if (loaded === 0 && !controller.signal.aborted) {
-            void Promise.resolve().then(() => api.availability(MODEL_OPTIONS)).then(state => {
+            progressChecks.push(Promise.resolve().then(() => api.availability(MODEL_OPTIONS)).then(state => {
               if (isCurrent() && state !== "available") controller.abort();
-            }, () => { if (isCurrent()) controller.abort(); });
+            }, () => { if (isCurrent()) controller.abort(); }));
           }
         });
       } });
@@ -206,13 +260,21 @@ export function setupLocalAi() {
       session = await bounded(creating, controller.signal);
       if (!isCurrent() || controller.signal.aborted) { cleanup(session); return; }
       activeSession = session;
+      await bounded(Promise.all(progressChecks),controller.signal);
+      if (!isCurrent() || controller.signal.aborted) return;
+      if(await bounded(api.availability(MODEL_OPTIONS),controller.signal)!=="available"){
+        controller.abort();
+        throw new DOMException("Model no longer available","AbortError");
+      }
+      if (!isCurrent() || controller.signal.aborted) return;
       status.textContent = "Generating on-device explanation…";
       const result = await bounded(session.prompt(input, { signal: controller.signal }), controller.signal);
       if (!isCurrent() || controller.signal.aborted) return;
-      if (typeof result !== "string" || !result.trim()) throw new Error("Empty response");
-      output.textContent = result.slice(0, MAX_OUTPUT) + (result.length > MAX_OUTPUT ? "\n… [output truncated]" : "");
-      output.hidden = false;
-      status.textContent = "AI-generated explanation. Verify it against the original findings.";
+      const focus=parseSelection(result,currentSummary);
+      output.textContent=renderSelection(currentSummary,focus);
+      output.hidden=false;
+      status.textContent=focus ? "Local AI prioritized existing findings. Sentinel renders only existing rule metadata." :
+        "Model response rejected. Showing a deterministic Sentinel review instead; no model text displayed.";
     } catch {
       if (isCurrent()) status.textContent = controller.signal.aborted
         ? "Explanation canceled or timed out. Your analysis is unchanged."
