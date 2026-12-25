@@ -1,3 +1,4 @@
+import { isReloadRequired, RELOAD_REQUIRED_EVENT } from "./buildBoundary";
 export type IntegrityCounts = {
   manifests:number; validManifests:number; invalidManifests:number; skippedManifests:number;
   references:number; matched:number; mismatched:number; missingTargets:number; ambiguous:number; unverified:number;
@@ -72,7 +73,7 @@ export function setupArchiveIntegrity(baseUrl:string, selectedFile:()=>File|null
     pageLabel.textContent=rows.length?"Page "+(page+1)+" of "+pages:"No lists or checksum records";
   }
   function render() {
-    button.disabled=!available&&!worker;
+    button.disabled=isReloadRequired()||(!available&&!worker);
     button.textContent=worker?"Cancel verification":result?"Verify SHA-256 again":"Verify SHA-256";
     summary.hidden=!result;
     details.hidden=!result;
@@ -89,6 +90,7 @@ export function setupArchiveIntegrity(baseUrl:string, selectedFile:()=>File|null
     render();onChanged();
   }
   button.addEventListener("click",()=>{
+    if(isReloadRequired())return;
     if(worker){fail("Verification canceled. No checksum claim retained.");return;}
     const file=selectedFile();
     if(!file||!available)return;
@@ -111,6 +113,10 @@ export function setupArchiveIntegrity(baseUrl:string, selectedFile:()=>File|null
       instance.postMessage({type:"verify-integrity",file});
       render();onChanged();
     } catch {fail("Could not start checksum verification in this browser.");}
+  });
+  document.addEventListener(RELOAD_REQUIRED_EVENT,()=> {
+    if(worker)fail("Verification stopped for app update. No checksum claim retained.");
+    else render();
   });
   prev.addEventListener("click",()=>{page--;renderPage();});
   next.addEventListener("click",()=>{page++;renderPage();});

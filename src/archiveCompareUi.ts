@@ -1,3 +1,4 @@
+import { isReloadRequired, RELOAD_REQUIRED_EVENT, RELOAD_REQUIRED_MESSAGE } from "./buildBoundary";
 import { isZipFile } from "./archiveInventory";
 
 type Status = "Added" | "Removed" | "Changed" | "Same bytes" | "Unknown";
@@ -42,7 +43,7 @@ export function setupArchiveComparison(verifyReadyAfterFailure: () => void): voi
     scanPanel.dataset.preview === "running" || document.getElementById("archive-integrity")?.dataset.verification === "running";
   function updateButton(): void {
     const busy = archiveBusy();
-    compare.disabled = !!worker || !files[0] || !files[1] || busy;
+    compare.disabled = isReloadRequired() || !!worker || !files[0] || !files[1] || busy;
     $("compare-busy-note").hidden = !busy || !files[0] || !files[1];
   }
   function stop(): void {
@@ -139,6 +140,11 @@ export function setupArchiveComparison(verifyReadyAfterFailure: () => void): voi
     message.textContent = "Comparison stopped for another ZIP operation. Compare again when it finishes.";
   }
   document.addEventListener("sentinel-archive-operation", stopForArchive);
+  document.addEventListener(RELOAD_REQUIRED_EVENT, () => {
+    if (worker) { stop(); discard(); panel.dataset.comparison = "idle"; }
+    message.textContent = RELOAD_REQUIRED_MESSAGE;
+    updateButton();
+  });
   new MutationObserver(() => {
     if (archiveBusy()) stopForArchive();
     updateButton();
@@ -161,7 +167,7 @@ export function setupArchiveComparison(verifyReadyAfterFailure: () => void): voi
     compare.focus();
   });
   compare.addEventListener("click", () => {
-    if (worker || !files[0] || !files[1] || archiveBusy()) return;
+    if (isReloadRequired() || worker || !files[0] || !files[1] || archiveBusy()) return;
     discard();
     compare.disabled = true;
     cancel.hidden = false;
