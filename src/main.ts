@@ -27,6 +27,7 @@ type WorkerReply = {
 type PendingRequest = {
   resolve: (value: AnalysisResult) => void;
   reject: (error: Error) => void;
+  timeout: number;
 };
 type BeforeInstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -34,6 +35,8 @@ type BeforeInstallPromptEvent = Event & {
 };
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
+// Leave ample room for slow mobile devices while preventing an endless spinner.
+const ANALYSIS_TIMEOUT_MS = 120_000;
 const MCP_SETUP_COMMAND = "npx -y sentinel-ir-mcp@stable-0.5 setup";
 const BASE_URL = import.meta.env.BASE_URL;
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
@@ -106,15 +109,20 @@ function element<K extends keyof HTMLElementTagNameMap>(
 }
 
 function rejectPending(message: string): void {
-  for (const request of pending.values()) request.reject(new Error(message));
+  for (const request of pending.values()) {
+    window.clearTimeout(request.timeout);
+    request.reject(new Error(message));
+  }
   pending.clear();
 }
 
 function createWorker(): Worker {
   const url = new URL(BASE_URL + "worker.js", window.location.origin);
   const instance = new Worker(url, { name: "sentinel-ir-analysis" });
+  document.documentElement.dataset.engine = "loading";
 
   instance.onmessage = (event: MessageEvent<WorkerReply>) => {
+    if (worker !== instance) return;
     const message = event.data;
     if (message.type === "worker-started" && message.version) {
       $("engine-version").textContent = "v" + message.version;
@@ -137,6 +145,7 @@ function createWorker(): Worker {
     const request = pending.get(message.id);
     if (!request) return;
     pending.delete(message.id);
+    window.clearTimeout(request.timeout);
     if (message.type === "analysis-error") {
       request.reject(new Error(message.error || "Analysis failed."));
     } else if (message.full && message.compact) {
@@ -148,10 +157,19 @@ function createWorker(): Worker {
 
   instance.onerror = event => {
     event.preventDefault();
+    if (worker !== instance) return;
+    document.documentElement.dataset.engine = "error";
     rejectPending(event.message || "The analysis worker stopped.");
     instance.terminate();
     if (worker === instance) worker = null;
     showError(event.message || "The analysis worker stopped.");
+  };
+  instance.onmessageerror = () => {
+    if (worker !== instance) return;
+    document.documentElement.dataset.engine = "error";
+    instance.terminate();
+    worker = null;
+    rejectPending("The analysis worker returned an unreadable response. Try again.");
   };
   return instance;
 }
@@ -162,6 +180,7 @@ function cancelPreviousAnalysis(): void {
   if (!worker || pending.size === 0) return;
   worker.terminate();
   worker = null;
+  document.documentElement.dataset.engine = "idle";
   rejectPending("Analysis was replaced by a newer request.");
 }
 
@@ -172,8 +191,22 @@ function analyzeInWorker(source: string, language: string, target?: string): Pro
   if (target) options.target = target;
 
   return new Promise((resolve, reject) => {
-    pending.set(id, { resolve, reject });
-    activeWorker.postMessage({ type: "analyze", id, source, options });
+    const timeout = window.setTimeout(() => {
+      if (worker !== activeWorker || !pending.has(id)) return;
+      activeWorker.terminate();
+      worker = null;
+      document.documentElement.dataset.engine = "error";
+      rejectPending("Analysis timed out. Your source is unchanged. Try again or use a smaller file.");
+    }, ANALYSIS_TIMEOUT_MS);
+    pending.set(id, { resolve, reject, timeout });
+    try {
+      activeWorker.postMessage({ type: "analyze", id, source, options });
+    } catch (error) {
+      activeWorker.terminate();
+      worker = null;
+      document.documentElement.dataset.engine = "error";
+      rejectPending(error instanceof Error ? error.message : String(error));
+    }
   });
 }
 
@@ -251,6 +284,7 @@ function setEmptyState(mark: string, title: string, detail: string): void {
 }
 
 function resetOutput(): void {
+  $("cancel-analysis").hidden = true;
   currentCompact = null;
   delete document.documentElement.dataset.analysis;
   ($("copy-ir") as HTMLButtonElement).disabled = true;
@@ -518,6 +552,7 @@ async function runAnalysis(navigate = false): Promise<void> {
   analyzeButton.classList.add("is-busy");
   analyzeButton.querySelector("span:first-child")!.textContent = "Analyzing locally…";
   resultPanel.dataset.state = "running";
+  $("cancel-analysis").hidden = false;
   $("result-meta").textContent = "Parsing source with WebAssembly…";
   const riskPill = $("risk-pill");
   riskPill.textContent = "Analyzing";
@@ -581,9 +616,11 @@ async function runAnalysis(navigate = false): Promise<void> {
     $("ir-bytes").textContent = "—";
     $("incomplete-warning").hidden = true;
     showError("Analysis failed: " + (error instanceof Error ? error.message : String(error)));
-    $("result-meta").textContent = "The analysis did not complete.";
+    $("result-meta").textContent = error instanceof Error && error.message.startsWith("Analysis timed out")
+      ? "Analysis timed out. Your source is unchanged." : "The analysis did not complete.";
   } finally {
     if (token === activeRun) {
+      $("cancel-analysis").hidden = true;
       analyzeButton.disabled = sourceByteLength() > MAX_FILE_BYTES;
       analyzeButton.classList.remove("is-busy");
       analyzeButton.querySelector("span:first-child")!.textContent = "Analyze locally";
@@ -1465,6 +1502,11 @@ function initialize(): void {
   });
   analyzeButton.addEventListener("click", () => {
     void runAnalysis(window.matchMedia("(max-width: 980px)").matches);
+  });
+  $("cancel-analysis").addEventListener("click", () => {
+    if (resultPanel.dataset.state !== "running") return;
+    markAnalysisStale();
+    $("result-meta").textContent = "Analysis canceled. Your source is unchanged.";
   });
   $("copy-ir").addEventListener("click", () => { void copyCompactIr(); });
 
