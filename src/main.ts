@@ -3,6 +3,7 @@ import type { ParseError } from "sentinel-ir";
 import { examples } from "./examples";
 import { registerSW } from "virtual:pwa-register";
 import { attemptServiceWorkerUpdate } from "./update.js";
+import { setupArchiveInventory } from "./archiveInventory";
 import { OFFLINE_MCP_INSTALL_COMMAND, buildOfflineMcpConfig } from "./offlineMcp";
 
 type RiskSignal = { signal: string; line: number; evidence?: string };
@@ -64,6 +65,7 @@ let currentCompact: CompactIr | null = null;
 let hasUserSource = false;
 let hasUnsavedChanges = false;
 let deferredInstallPrompt: BeforeInstallPromptEvent | null = null;
+let openArchive: ((file: File, navigate?: boolean) => void) | undefined;
 let updateServiceWorker: ((reloadPage?: boolean) => Promise<void>) | null = null;
 
 const signalLabels: Record<string, string> = {
@@ -664,6 +666,10 @@ async function loadFile(file?: File): Promise<void> {
   if (!file) return;
   // A later file choice, example or edit wins over a slow asynchronous read.
   const revision = ++sourceRevision;
+  if (/\.(?:zip|rar)$/i.test(file.name)) {
+    openArchive?.(file, true);
+    return;
+  }
   clearPasteStatus();
   if (!languageFromFileName(file.name)) {
     showError("Unsupported file extension. Choose JavaScript, TypeScript, TSX, Python or Rust source.");
@@ -1601,6 +1607,7 @@ function initialize(): void {
   setupNetworkAndUpdates();
   setupUnsavedChangesWarning();
   setupMcpIntegration();
+  openArchive = setupArchiveInventory(BASE_URL);
 
   loadExample(examples[0].id);
 }

@@ -37,6 +37,12 @@ The editor is session-only: source is not saved automatically and is lost when y
 
 The analysis worker only allows same-origin fetches and rejects redirects. Its XHR, WebSocket, EventSource and WebTransport interfaces are disabled, and the page has a restrictive Content Security Policy. Source text is sent to the local Web Worker through structured cloning; it is not sent to the hosting server.
 
+## ZIP archive preview (experimental)
+
+Open a ZIP of up to 16 MiB using **Open file** or **ZIP file inventory**. The app reads the archive's declared directory metadata locally, counts source-file candidates, shows why other files are not eligible, and presents the file list in pages of 25. The 1,000-entry cap includes folders. No entry contents are extracted or analyzed yet; a candidate count is not a security result. RAR, nested archives, binary documents and encrypted files are not analyzed. The ZIP worker and its license are bundled in the offline cache. Existing source editor content is not changed.
+
+See the [offline expansion roadmap](ROADMAP.md) for the next steps.
+
 ## Install on your device
 
 ### Windows, macOS, Linux and Android

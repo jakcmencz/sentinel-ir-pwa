@@ -1,0 +1,20 @@
+# Offline expansion roadmap
+
+Priorities: keep source local, preserve drafts, be honest about coverage, and verify offline behavior before broadening scope. Do not equate an inventory, an incomplete result, or a zero-signal result with safety.
+
+| Stage | Scope | Acceptance gate |
+| --- | --- | --- |
+| 1 | ZIP inventory in PWA | Offline cold restart; metadata-only worker; bounded archive and entry counts; summary plus paginated detail; clear errors; existing editor unchanged. |
+| 2 | Bounded ZIP analysis | Analyze supported entries sequentially in memory, never extract to disk or execute. Cap per-entry and total actual output bytes, count limits and elapsed time. Check local headers/CRC, refuse links, encrypted entries, ambiguous paths, unsupported compression and nested archives. Show analyzed/total, skipped/error/incomplete counts, coverage and remaining work; separate detailed view with per-file IR, cancel and retry. Never present incomplete coverage as safe. |
+| 3 | Local-model guide and small offline agent tests | Document a short tool-first instruction for local clients/models; test real tool handshakes, tool selection and interpretation without internet. No claim a cloud model works offline. |
+| 4 | Additional containers | Evaluate TAR/TAR.GZ for source projects, then RAR (including format versions, solid archives, unsupported/encrypted cases, license and WASM bundle size). Do not recurse into nested ZIP/JAR/APK/DOCX automatically. PDFs, Office and executables require separate parsers; they are not supported source languages. |
+| 5 | Reproducible offline MCP bundles | Per-OS/architecture artifact with pinned runtime/dependencies, licenses, checksum/SBOM, local stdio config and offline install/doctor on clean machines. Do not claim a cached website can download a new artifact while disconnected. |
+| 6 | Standalone executable proof of concept | Compare Node SEA and Bun compile against existing engine WASM and SDK. Validate clean Windows x64, Linux x64 and macOS (then ARM64 where supported), no Node/npm/PATH or network, all three tools, root boundaries, packaging, signing and provenance. Do not mistake building an executable for analyzing PE/ELF binaries. |
+| 7 | Optional Git staged-file guard | Inspect actual staged content, not unstaged working tree. Explicit install only; report unsupported/incomplete; configurable blocking policy, no network, no automatic modification of commits. |
+
+Mobile limits are deliberately conservative initially. Increase them only after measured memory/time tests on constrained devices. Feature changes remain in the GitHub PWA/MCP mirrors until reviewed, with the original Playground and GitLab releases unchanged.
+
+References:
+- [zip.js reader API](https://gildas-lormeau.github.io/zip.js/api/classes/ZipReader.html)
+- [Node.js SEA](https://nodejs.org/api/single-executable-applications.html)
+- [Bun executable compiler](https://bun.com/docs/compiler)

@@ -17,6 +17,7 @@
     "test": "npm run build && node --test"
   },
   "dependencies": {
+    "@zip.js/zip.js": "2.28.2",
     "sentinel-ir": "0.5.30"
   },
   "devDependencies": {

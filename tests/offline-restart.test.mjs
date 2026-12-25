@@ -5,6 +5,7 @@ import { readFile, mkdtemp, rm } from "node:fs/promises";
 import { extname, resolve, relative, join } from "node:path";
 import { tmpdir } from "node:os";
 import { chromium } from "playwright";
+import { sampleArchive } from "./archive-fixtures.mjs";
 import test from "node:test";
 
 const root = resolve(process.env.PWA_OFFLINE_AUDIT_DIST || "dist");
@@ -141,6 +142,10 @@ test("installed cache survives a browser restart with the host unreachable and a
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     assert.match(copied, /analysisStatus/);
     // Real clipboard on a cold persistent profile with the origin stopped.
+    await page.locator("#archive-input").setInputFiles({name:"offline.zip",mimeType:"application/zip",buffer:sampleArchive()});
+    await page.waitForSelector('#archive-panel[data-state="done"]');
+    assert.match(await page.locator("#archive-summary").innerText(), /30\/120 files are analysis candidates/);
+    assert.match(await page.locator("#source").inputValue(), /edited_offline/);
     const pasted = "const pastedOffline = true;";
     await page.evaluate(text => navigator.clipboard.writeText(text), pasted);
     await page.locator("#paste-code").tap();

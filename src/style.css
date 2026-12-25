@@ -1114,3 +1114,19 @@ body.source-editor-mode .editor-panel {
 }
 
 
+
+/* Keep archive metadata out of the main editor and render only one page. */
+.archive-panel { margin-top: 16px; }
+.archive-note, #archive-status, .archive-summary p { overflow-wrap: anywhere; color: #9eb0bb; font-size: .78rem; line-height: 1.5; }
+.archive-note { margin: 0 0 12px; }
+.archive-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.archive-actions .button { min-height: 44px; }
+.archive-summary { margin: 12px 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.archive-summary strong { color: var(--mint); overflow-wrap: anywhere; }
+.archive-summary p { margin: 6px 0 0; }
+#archive-detail summary { color: var(--mint); cursor: pointer; min-height: 44px; padding-block: 10px; }
+.archive-list { padding: 0; margin: 0 0 10px; list-style: none; }
+.archive-list li { display: grid; gap: 3px; border-top: 1px solid var(--line); padding: 9px 0; min-width: 0; }
+.archive-name { overflow-wrap: anywhere; font-size: .8rem; }
+.archive-entry-meta, #archive-page { font-size: .72rem; color: #9eb0bb; }
+.archive-pagination { justify-content: space-between; }
