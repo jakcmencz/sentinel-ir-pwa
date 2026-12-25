@@ -54,7 +54,7 @@ jobs:
           curl --fail --location --retry 3 'https://github.com/brave/brave-browser/releases/download/v1.101.68/BraveMonox64.apk' --output /tmp/brave.apk
           echo 'ec376578de4af94e9339bd557d91d3e766a6437d8000a1f16308448e695051ce  /tmp/brave.apk' | sha256sum --check
           adb install --abi x86_64 /tmp/brave.apk
-          adb shell cmd role add-role-holder --user 0 android.app.role.BROWSER com.brave.browser
+          adb shell cmd role add-role-holder --user 0 android.app.role.BROWSER com.brave.browser || echo "Role API unavailable; continue through native UI"
           adb shell cmd role get-role-holders --user 0 android.app.role.BROWSER || true
           node --version
           cat > /tmp/test.mjs <<'EOF'
@@ -115,13 +115,13 @@ jobs:
               console.log("Brave UI:",ui.filter(x=>x.label).map(x=>x.label).join(" | ").slice(0,2000));
               // First-run UI of the disposable emulator; decline optional sharing.
               if(ui.some(x=>x.label==="Set Brave as your default browser app?")) {
-                let brave=ui.find(x=>x.label==="Brave"); if(brave)nativeTap(brave);
+                let brave=ui.find(x=>x.label==="Brave"); if(brave){console.log("Select Brave:",brave.bounds);nativeTap(brave);}
                 await sleep(500);
-                let set=nodes(dump()).find(x=>x.label==="Set as default"); if(set)nativeTap(set);
+                let set=nodes(dump()).find(x=>x.label==="Set as default"); if(set){console.log("Confirm default:",set.bounds);nativeTap(set);}
                 await sleep(1500);continue;
               }
               let n=ui.find(x=>/^(Not now|No thanks|Skip|Maybe later|Continue|Get started|Start browsing|Done|Accept and continue|No, thanks|Dismiss|Cancel)$/i.test(x.label||""));
-              if(n){nativeTap(n);await sleep(1200);continue;}
+              if(n){console.log("Onboarding tap:",n.label,n.bounds);nativeTap(n);await sleep(1200);continue;}
               if(i%4===3)launch();
             }
             throw Error("Could not reach Brave page via Android DevTools. See screenshots.");
