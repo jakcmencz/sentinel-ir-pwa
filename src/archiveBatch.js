@@ -2,6 +2,7 @@
 // without native DecompressionStream. It never needs a worker or network fetch.
 import { configure } from "@zip.js/zip.js/lib/zip-core-native.js";
 import { ArchiveLimitError, classify, MAX_SOURCE_BYTES, readDirectory } from "./archiveReader.js";
+import { decodeSource } from "./sourceText.js";
 import { archiveKind, archiveScanPriority } from "./archiveKinds.js";
 import { reviewArchiveText } from "./archiveTextReview.js";
 
@@ -52,11 +53,7 @@ function languageFor(name) {
 }
 
 function decode(bytes) {
-  let encoding = "utf-8";
-  if (bytes[0] === 255 && bytes[1] === 254) encoding = "utf-16le";
-  if (bytes[0] === 254 && bytes[1] === 255) encoding = "utf-16be";
-  const source = new TextDecoder(encoding, { fatal: true }).decode(bytes);
-  if (source.includes("\u0000")) throw new Error("Source is binary");
+  const source = decodeSource(bytes);
   if (new TextEncoder().encode(source).length > MAX_SOURCE_BYTES) throw new OutputLimitError("Decoded source exceeds 2 MiB");
   return source;
 }

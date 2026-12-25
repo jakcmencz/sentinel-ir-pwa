@@ -543,10 +543,40 @@ test("large lists page through every signal and retain original source lines", a
   await page.close();
 });
 
+test("direct file decoding is strict and preserves the editor on invalid input", async () => {
+  const page = await browser.newPage();
+  try {
+    page.on("dialog", dialog => dialog.accept());
+    await page.goto(appUrl);
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    const text = "const name = 'čaj';";
+    const open = (name, buffer) => page.setInputFiles("#file-input", { name, mimeType: "text/plain", buffer });
+    for (const [name, buffer] of [
+      ["utf8.js", Buffer.from("\uFEFF" + text)],
+      ["le.js", Buffer.from("\uFEFF" + text, "utf16le")],
+      ["be.js", Buffer.from("\uFEFF" + text, "utf16le").swap16()]
+    ]) {
+      await open(name, buffer);
+      await page.waitForFunction(n => document.getElementById("file-name").textContent === n &&
+        document.getElementById("result-panel").dataset.state === "done", name);
+      assert.equal(await page.inputValue("#source"), text);
+    }
+    for (const bytes of [[47,47,255,10,49], [47,47,0,10,49], [255,254,1]]) {
+      await open("invalid.js", Buffer.from(bytes));
+      await page.waitForSelector("#error-message:not([hidden])", { timeout: 3000 });
+      assert.match(await page.textContent("#error-message"), /UTF-8/);
+      assert.equal(await page.inputValue("#source"), text);
+      assert.equal(await page.textContent("#file-name"), "be.js");
+    }
+  } finally { await page.close(); }
+});
+
 test("slow file reads cannot overwrite a newer edit or example", async () => {
   const page = await browser.newPage();
   await page.addInitScript(() => {
-    File.prototype.text = () => new Promise(resolve => { window.completeRead = resolve; });
+    File.prototype.arrayBuffer = () => new Promise(resolve => {
+      window.completeRead = text => resolve(new TextEncoder().encode(text).buffer);
+    });
   });
   await page.goto(appUrl);
   await page.waitForSelector('#result-panel[data-state="done"]');
