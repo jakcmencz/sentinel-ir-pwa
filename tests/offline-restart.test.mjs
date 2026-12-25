@@ -158,7 +158,7 @@ test("installed cache survives a browser restart with the host unreachable and a
     assert.match(await page.locator("#archive-summary").innerText(), /30\/120 files are analysis candidates/);
     await page.locator("#archive-analyze").tap();
     await page.waitForSelector('#archive-panel[data-scan="finished"]',{timeout:120000});
-    assert.match(await page.locator("#archive-summary").innerText(), /30\/120 files analyzed \(25%\)/);
+    assert.match(await page.locator("#archive-summary").innerText(), /30\/120 files checked \(25%\)/);
     assert.match(await page.locator("#archive-summary").innerText(), /30 complete · 0 incomplete · 0 failed/);
     // New project-review workflow works with the actual origin stopped.
     await page.locator("#archive-copy-report").tap();
@@ -187,7 +187,7 @@ test("installed cache survives a browser restart with the host unreachable and a
       {name:"nested.zip",content:makeZip([])}
     ])});
     await page.waitForSelector('#archive-panel[data-scan="finished"]',{timeout:120000});
-    assert.match(await page.locator("#archive-summary").innerText(),/3\/4 files analyzed \(75%\)/);
+    assert.match(await page.locator("#archive-summary").innerText(),/3\/4 files checked \(75%\)/);
     assert.match(await page.locator("#archive-review-count").innerText(),/2 files to review/);
     await page.locator("#archive-copy-report").tap();
     await page.waitForFunction(()=>document.querySelector("#archive-report-status").textContent.includes("copied"));

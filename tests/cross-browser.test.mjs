@@ -126,14 +126,14 @@ test("cross-browser smoke test", { skip: !browserSelected }, async () => {
   await page.locator("#archive-input").setInputFiles({name:"offline.zip",mimeType:"application/zip",buffer:sampleArchive()});
   await page.waitForSelector('#archive-panel[data-state="done"]');
   assert.match(await page.locator("#archive-summary").innerText(), /30\/120 files are analysis candidates/);
-  assert.match(await page.locator("#archive-summary").innerText(), /0 files analyzed/);
+  assert.match(await page.locator("#archive-summary").innerText(), /0 files checked/);
   await page.locator("#archive-detail summary").click();
   assert.equal(await page.locator("#archive-list li").count(), 25);
   await page.locator("#archive-next").click();
   assert.match(await page.locator("#archive-page").innerText(), /Page 2 of 5/);
   await page.locator("#archive-analyze").click();
   await page.waitForSelector('#archive-panel[data-scan="finished"]',{timeout:120000});
-  assert.match(await page.locator("#archive-summary").innerText(),/30\/120 files analyzed/);
+  assert.match(await page.locator("#archive-summary").innerText(),/30\/120 files checked/);
   assert.match(await page.locator("#archive-summary").innerText(),/30 complete · 0 incomplete · 0 failed/);
   assert.equal(await page.locator("#archive-review").isVisible(),true);
   const reviewDownload = page.waitForEvent("download");
@@ -162,7 +162,7 @@ test("cross-browser smoke test", { skip: !browserSelected }, async () => {
     {name:".github/workflows/test.yml",content:'steps:\n - run: echo ${{ toJSON(secrets) }}'}
   ])});
   await page.waitForSelector('#archive-panel[data-scan="finished"]',{timeout:120000});
-  assert.match(await page.locator("#archive-summary").innerText(),/3\/3 files analyzed \(100%\)/);
+  assert.match(await page.locator("#archive-summary").innerText(),/3\/3 files checked \(100%\)/);
   assert.match(await page.locator("#archive-summary").innerText(),/2 text-only checks/);
   assert.match(await page.locator("#archive-review-count").innerText(),/2 files to review/);
   assert.match(await page.locator(".archive-priority-item").first().innerText(),/CRITICAL engine hint/);
@@ -268,9 +268,9 @@ test("one-level gzip/USTAR inspection is local or explicitly unexpanded if nativ
     await page.waitForSelector('#archive-panel[data-scan="finished"]',{timeout:45000});
     const summary=await page.locator("#archive-summary").innerText();
     if(gzipAvailable){
-      assert.match(summary,/3\/3 files analyzed/);assert.match(summary,/1 nested TGZ expanded/);
+      assert.match(summary,/3\/3 files checked/);assert.match(summary,/1 nested TGZ expanded/);
     }else{
-      assert.match(summary,/1\/2 files analyzed/);assert.match(summary,/nested archive not expanded/i);
+      assert.match(summary,/1\/2 files checked/);assert.match(summary,/nested archive not expanded/i);
     }
     assert.deepEqual(errors,[]);assert.deepEqual(outside,[]);
   }finally{await context.close();}

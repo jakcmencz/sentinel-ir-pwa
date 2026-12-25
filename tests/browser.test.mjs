@@ -1743,7 +1743,7 @@ test("ZIP inventory is local, paginated and keeps existing source untouched", as
     };
     await open(sampleArchive());
     assert.match(await page.locator("#archive-summary").innerText(), /30\/120 files are analysis candidates/);
-    assert.match(await page.locator("#archive-summary").innerText(), /0 files analyzed \(0%\) · 90 not eligible · 1 folder/);
+    assert.match(await page.locator("#archive-summary").innerText(), /0 files checked \(0%\) · 90 not eligible · 1 folder/);
     assert.equal(await page.locator("#archive-detail").getAttribute("open"), null);
     await page.locator("#archive-detail summary").tap();
     assert.equal(await page.locator("#archive-list li").count(), 25);
@@ -1892,7 +1892,7 @@ test("ZIP batch analyzes real code offline with honest coverage, separate IR and
     await open(sampleArchive());
     assert.equal(await page.evaluate(hasWarning), false);
     await scan();
-    assert.match(await page.locator("#archive-summary").innerText(),/30\/120 files analyzed \(25%\)/);
+    assert.match(await page.locator("#archive-summary").innerText(),/30\/120 files checked \(25%\)/);
     assert.match(await page.locator("#archive-summary").innerText(),/30 complete · 0 incomplete · 0 failed/);
     assert.equal(await page.evaluate(hasWarning), true, "unsaved archive report must warn before reload");
     assert.equal(await page.locator("#source").inputValue(), original);
@@ -1915,7 +1915,7 @@ test("ZIP batch analyzes real code offline with honest coverage, separate IR and
     // Cancel a request to discard existing results.
     page.once("dialog", dialog=>dialog.dismiss());
     await page.locator("#archive-input").setInputFiles({name:"new.zip",mimeType:"application/zip",buffer:makeZip([])});
-    assert.match(await page.locator("#archive-summary").innerText(),/30\/120 files analyzed/);
+    assert.match(await page.locator("#archive-summary").innerText(),/30\/120 files checked/);
     page.once("dialog", dialog=>dialog.accept());
     await page.locator("#archive-clear").tap();
     assert.equal(await page.evaluate(hasWarning), false);
@@ -1930,12 +1930,58 @@ test("ZIP batch analyzes real code offline with honest coverage, separate IR and
       {name:"document.pdf",content:"not a source file"},
     ]));
     await scan();
-    assert.match(await page.locator("#archive-summary").innerText(),/5\/6 files analyzed \(83%\)/);
+    assert.match(await page.locator("#archive-summary").innerText(),/5\/6 files checked \(83%\)/);
     assert.match(await page.locator("#archive-summary").innerText(),/4 complete · 1 incomplete · 0 failed/);
     assert.equal(await page.locator("#source").inputValue(),"const draft = true;");
     assert.equal(await page.locator("#result-panel").getAttribute("data-state"),"stale");
     assert.deepEqual(requests, []);
   } finally { await context.close(); }
+});
+
+test("ZIP headline distinguishes full parses from files checked only as text or with incomplete syntax", async () => {
+  const page = await browser.newPage({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+  try {
+    await page.goto(appUrl);
+    const buffer = makeZip([
+      { name: "notes.md", content: "Ordinary notes" },
+      { name: "main.js", content: "const n = 1;" },
+      { name: "invalid.py", content: "def demo(:\n pass" }
+    ]);
+    await page.setInputFiles("#archive-input", { name: "mixed.zip", mimeType: "application/zip", buffer });
+    await page.waitForSelector('#archive-panel[data-scan="finished"]');
+    assert.equal(await page.locator("#archive-summary > strong").innerText(), "1/3 files fully parsed");
+    const text = await page.innerText("#archive-summary");
+    assert.match(text, /3\/3 files checked \(100%\)/);
+    assert.match(text, /1 incomplete/);
+    assert.match(text, /1 text-only check/);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  } finally { await page.close(); }
+});
+
+test("ZIP progress avoids a summary rebuild for every deferred file", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(appUrl);
+    await page.evaluate(() => {
+      window.summaryChanges = 0;
+      new MutationObserver(records => window.summaryChanges += records.length)
+        .observe(document.querySelector("#archive-summary"), { childList: true });
+    });
+    const buffer = makeZip(Array.from({ length: 300 }, (_, i) => ({ name: i + ".md", content: "Notes" })));
+    await page.setInputFiles("#archive-input", { name: "docs.zip", mimeType: "application/zip", buffer });
+    await page.waitForSelector('#archive-panel[data-scan="partial"]');
+    // At most one update per inspected item, plus inventory/start/finish.
+    assert.ok(await page.evaluate(() => window.summaryChanges <= 110));
+    assert.equal(await page.locator("#archive-summary > strong").innerText(), "0/300 files fully parsed");
+    assert.match(await page.innerText("#archive-summary"), /100 text-only checks/);
+    assert.equal(await page.innerText("#archive-resume"), "Continue remaining (200)");
+    await page.click("#archive-resume");
+    await page.waitForFunction(() => document.querySelector("#archive-resume").innerText.includes("(100)"));
+    await page.click("#archive-resume");
+    await page.waitForSelector('#archive-panel[data-scan="finished"]');
+    assert.match(await page.innerText("#archive-summary"), /300 text-only checks/);
+    assert.ok(await page.isHidden("#archive-resume"));
+  } finally { await page.close(); }
 });
 
 test("ZIP batch cancellation and timeout preserve accumulated results and allow retry", async () => {
@@ -1976,7 +2022,7 @@ test("ZIP batch cancellation and timeout preserve accumulated results and allow 
     await page.waitForFunction(()=>document.querySelector("#source").value === "const parallelDraft = true;");
     await page.locator("#archive-clear").click();
     await page.waitForSelector('#archive-panel[data-scan="partial"]');
-    assert.match(await page.locator("#archive-summary").innerText(),/1\/120 files analyzed/);
+    assert.match(await page.locator("#archive-summary").innerText(),/1\/120 files checked/);
     assert.match(await page.locator("#archive-status").innerText(),/canceled/);
     page.once("dialog",d=>d.accept());
     await page.locator("#archive-analyze").click();
@@ -1984,11 +2030,11 @@ test("ZIP batch cancellation and timeout preserve accumulated results and allow 
     await page.clock.fastForward(125000);
     await page.waitForSelector('#archive-panel[data-scan="partial"]');
     assert.match(await page.locator("#archive-status").innerText(),/timed out/);
-    assert.match(await page.locator("#archive-summary").innerText(),/1\/120 files analyzed/);
+    assert.match(await page.locator("#archive-summary").innerText(),/1\/120 files checked/);
     page.once("dialog",d=>d.accept());
     await page.locator("#archive-analyze").click();
     await page.waitForSelector('#archive-panel[data-scan="finished"]');
-    assert.match(await page.locator("#archive-summary").innerText(),/30\/120 files analyzed/);
+    assert.match(await page.locator("#archive-summary").innerText(),/30\/120 files checked/);
   } finally { await context.close(); }
 });
 
@@ -3128,7 +3174,7 @@ test("ZIP remains analyzable when the worker lacks native DecompressionStream", 
     await page.locator("#archive-analyze").tap();
     await page.waitForSelector('#archive-panel[data-scan="finished"]',{timeout:120000});
     assert.equal(modified,true);
-    assert.match(await page.locator("#archive-summary").innerText(),/30\/120 files analyzed \(25%\)/);
+    assert.match(await page.locator("#archive-summary").innerText(),/30\/120 files checked \(25%\)/);
     assert.match(await page.locator("#archive-summary").innerText(),/30 complete · 0 incomplete · 0 failed/);
     assert.deepEqual(external,[]);
   } finally { await context.close(); }
@@ -3148,7 +3194,7 @@ test("mobile ZIP file chooser accepts MIME-only archives and clearly explains no
     assert.match(await page.locator("#archive-status").innerText(),/Select Analyze candidates/);
     await page.locator("#archive-analyze").tap();
     await page.waitForSelector('#archive-panel[data-scan="finished"]');
-    assert.match(await page.locator("#archive-summary").innerText(),/1\/1 files analyzed \(100%\)/);
+    assert.match(await page.locator("#archive-summary").innerText(),/1\/1 files checked \(100%\)/);
     assert.equal(await page.locator("#archive-analyze").innerText(),"Analyze again");
     page.on("dialog", dialog=>dialog.accept());
     const [next]=await Promise.all([page.waitForEvent("filechooser"),page.locator('label[for="archive-input"]').tap()]);
@@ -3220,7 +3266,7 @@ test("ZIP project audit surfaces risk across pages, file findings, filters and s
     assert.equal(await page.locator("#archive-review").isVisible(),false);
     await page.locator("#archive-analyze").tap();
     await page.waitForSelector('#archive-panel[data-scan="finished"]',{timeout:120000});
-    assert.match(await page.locator("#archive-summary").innerText(),/32\/33 files analyzed \(96%\)/);
+    assert.match(await page.locator("#archive-summary").innerText(),/32\/33 files checked \(96%\)/);
     assert.match(await page.locator("#archive-review-count").innerText(),/2 files to review/);
     const top=page.locator(".archive-priority-item").first();
     assert.match(await top.innerText(),/src\/postinstall\.js.*CRITICAL/s);
@@ -3272,7 +3318,7 @@ test("ZIP project audit surfaces risk across pages, file findings, filters and s
     await page.waitForFunction(()=>document.querySelector("#file-name").textContent==="src/postinstall.js" && document.querySelector("#result-panel").dataset.state==="done");
     assert.match(await page.locator("#source").inputValue(),/PRIVATE_PROJECT_TOKEN/);
     assert.equal(await page.locator("#risk-pill").textContent(),"critical");
-    assert.match(await page.locator("#archive-summary").innerText(),/32\/33 files analyzed/);
+    assert.match(await page.locator("#archive-summary").innerText(),/32\/33 files checked/);
     for(const width of [320,360,390,768,1280]){
       await page.setViewportSize({width,height:720});
       assert.ok(await page.evaluate(()=> document.documentElement.scrollWidth <= document.documentElement.clientWidth+1),String(width));
@@ -3307,7 +3353,7 @@ test("late ZIP source read cannot overwrite a newer editor revision", async () =
     await page.locator("#source").fill("const newerDraft = true;");
     await page.waitForFunction(()=>document.querySelector("#archive-source-status").textContent.includes("Editor unchanged"));
     assert.equal(await page.locator("#source").inputValue(),"const newerDraft = true;");
-    assert.match(await page.locator("#archive-summary").innerText(),/1\/1 files analyzed/);
+    assert.match(await page.locator("#archive-summary").innerText(),/1\/1 files checked/);
   } finally {await context.close();}
 });
 
@@ -3337,7 +3383,7 @@ test("opening a ZIP automatically inspects source, CI and prompt-like repository
     // No click on Analyze: selecting the ZIP must start the actual scan.
     await page.waitForSelector('#archive-panel[data-scan="finished"]',{timeout:120000});
     const summary=await page.locator("#archive-summary").innerText();
-    assert.match(summary,/6\/7 files analyzed \(85%\)/);
+    assert.match(summary,/6\/7 files checked \(85%\)/);
     assert.match(summary,/2 complete · 0 incomplete · 0 failed/);
     assert.match(summary,/4 text-only checks/);
     assert.match(summary,/Possible prompt injection/);
@@ -3402,7 +3448,7 @@ test("large ZIP continuation preserves earlier findings offline, with blocked en
     ]);
     await page.locator("#archive-input").setInputFiles({name:"project.zip",mimeType:"application/zip",buffer:zip});
     await page.waitForSelector('#archive-panel[data-scan="partial"]',{timeout:120000});
-    assert.match(await page.locator("#archive-summary").innerText(),/100\/106 files analyzed/);
+    assert.match(await page.locator("#archive-summary").innerText(),/100\/106 files checked/);
     assert.match(await page.locator("#archive-resume").innerText(),/Continue remaining \(5\)/);
     assert.match(await page.locator("#archive-status").innerText(),/Batch limit reached/);
     const copy=async()=>{
@@ -3416,7 +3462,7 @@ test("large ZIP continuation preserves earlier findings offline, with blocked en
     assert.equal(before.inventoryWarnings,1);
     await page.locator("#archive-resume").tap();
     await page.waitForSelector('#archive-panel[data-scan="finished"]',{timeout:120000});
-    assert.match(await page.locator("#archive-summary").innerText(),/105\/106 files analyzed \(99%\)/);
+    assert.match(await page.locator("#archive-summary").innerText(),/105\/106 files checked \(99%\)/);
     assert.ok(await page.locator("#archive-resume").isHidden());
     const report=await copy();
     assert.equal(report.coverage.skippedByBudget,0);
@@ -3463,7 +3509,7 @@ test("ZIP metadata review exposes deceptive paths, special directory entries and
     ]);
     const open=async(buffer)=>{await page.locator("#archive-input").setInputFiles({name:"metadata.zip",mimeType:"application/zip",buffer});await page.waitForSelector('#archive-panel[data-scan="finished"]',{timeout:120000})};
     await open(zip);
-    assert.match(await page.locator("#archive-summary").innerText(),/11\/14 files analyzed/);
+    assert.match(await page.locator("#archive-summary").innerText(),/11\/14 files checked/);
     assert.match(await page.locator("#archive-summary").innerText(),/Path warnings\s*8 entries/);
     assert.match(await page.locator("#archive-summary").innerText(),/Blocked archive entries\s*3/);
     assert.equal(await page.locator("#archive-review-count").innerText(),"11 files to review");
@@ -3629,7 +3675,7 @@ test("npm-style nested TGZ inside ZIP expands offline with real leaf analysis, s
     ]);
     await page.locator("#archive-input").setInputFiles({name:"release.zip",mimeType:"application/zip",buffer:zip});
     await page.waitForSelector('#archive-panel[data-scan="finished"]',{timeout:45000});
-    assert.match(await page.locator("#archive-summary").innerText(),/5\/6 files analyzed/);
+    assert.match(await page.locator("#archive-summary").innerText(),/5\/6 files checked/);
     assert.match(await page.locator("#archive-summary").innerText(),/1 nested TGZ expanded/);
     const [download]=await Promise.all([page.waitForEvent("download"),page.locator("#archive-download-report").tap()]);
     const {readFile}=await import("node:fs/promises");

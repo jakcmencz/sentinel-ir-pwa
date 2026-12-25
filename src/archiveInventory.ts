@@ -50,6 +50,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
   let entries: Entry[] = [];
   let page = 0, directories = 0, expandedArchives = 0;
   let worker: Worker | null = null;
+  let progressFrame: number | undefined;
   let timer: number | undefined;
   let revision = 0;
   let selectedFile: File | null = null;
@@ -77,6 +78,8 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
   }
 
   function stop(): void {
+    if (progressFrame !== undefined) cancelAnimationFrame(progressFrame);
+    progressFrame = undefined;
     window.clearTimeout(timer);
     worker?.terminate();
     worker = null;
@@ -285,20 +288,20 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     const headline = document.createElement("strong");
     const candidateText = c.candidates + "/" + entries.length + " files are analysis candidates"
       + (entries.length ? " (" + coverage(c.candidates, entries.length) + ")" : "");
-    const analyzedText = (analyzed ? analyzed + "/" + entries.length : "0") + " files analyzed"
+    const checkedText = (analyzed ? analyzed + "/" + entries.length : "0") + " files checked"
       + (entries.length ? " (" + coverage(analyzed, entries.length) + ")" : "");
     const inventoryOnly = panel.dataset.scan === "idle";
-    // On a completed project the real coverage, not the initial estimate,
-    // is the primary headline the user needs to act on.
-    headline.textContent = inventoryOnly ? candidateText : analyzedText;
+    // Coverage includes text checks and incomplete parses. Put the narrower
+    // number first so even a text-only project cannot imply a full parse.
+    headline.textContent = inventoryOnly ? candidateText : c.complete + "/" + entries.length + " files fully parsed";
     const hint = document.createElement("p");
-    hint.textContent = (inventoryOnly ? analyzedText : candidateText)
+    hint.textContent = checkedText + (inventoryOnly ? "" : " across all check types · " + candidateText)
       + " · " + (entries.length - c.candidates) + " not eligible · " + directories + (directories === 1 ? " folder" : " folders")
       + (expandedArchives ? " · " + expandedArchives + " nested TGZ expanded (coverage counts contained files)" : "");
     const result = document.createElement("p");
     result.textContent = c.complete + " complete · " + c.incomplete + " incomplete · " + c.failed + " failed · "
       + c.skipped + " skipped by budget · " + (c.candidates - c.processed) + " candidates not processed"
-      + (c.textChecked ? " · " + c.textChecked + " text-only checks" : "");
+      + (c.textChecked ? " · " + c.textChecked + (c.textChecked === 1 ? " text-only check" : " text-only checks") : "");
     const excluded = document.createElement("p");
     const reasons = new Map<string, number>();
     for (const entry of entries) {
@@ -555,10 +558,19 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
             engineStatus:message.engineStatus, engineHint:message.engineHint, capabilities:message.capabilities, operations:message.operations, engineInstructionCount:message.engineInstructionCount,
             linesInspected:message.linesInspected, flaggedLines:message.flaggedLines,
             promptCount:message.promptCount, promptLocations:message.promptLocations, promptKinds:message.promptKinds, promptCapped:message.promptCapped};
-          const c = counts();
-          state.textContent = "Analyzing ZIP locally… " + (c.processed - c.skipped) + "/" + c.candidates + " candidates processed";
           reportChanged(true);
-          renderSummary();
+          // Keep the result immediately, including when a user cancels or
+          // backgrounds the tab. Only the live DOM update can wait a frame.
+          // Deferred files do not advance progress. Finish renders all counts.
+          if (message.status !== "Skipped" && progressFrame === undefined) {
+            progressFrame = requestAnimationFrame(() => {
+              progressFrame = undefined;
+              if (token !== revision || panel.dataset.scan !== "running") return;
+              const c = counts();
+              state.textContent = "Analyzing ZIP locally… " + (c.processed - c.skipped) + "/" + c.candidates + " candidates processed";
+              renderSummary();
+            });
+          }
         } else if (message.type === "batch-done") {
           finishScan("ZIP analysis finished. Review coverage and per-file results.");
         } else if (message.type === "batch-error") {
