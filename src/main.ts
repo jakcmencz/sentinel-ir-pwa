@@ -971,7 +971,7 @@ type OfflineStatusReply = { build: string; total: number; missing: number };
 let offlineCheckRevision = 0;
 let offlineRegistrationFailed = false;
 
-function checkActiveWorkerCache(controller: ServiceWorker, repair: boolean): Promise<OfflineStatusReply> {
+function checkActiveWorkerCache(controller: ServiceWorker, repair: boolean, peerCheck = false): Promise<OfflineStatusReply> {
   return new Promise((resolve, reject) => {
     const channel = new MessageChannel();
     const timeout = window.setTimeout(() => {
@@ -983,11 +983,11 @@ function checkActiveWorkerCache(controller: ServiceWorker, repair: boolean): Pro
       channel.port1.close();
       resolve(event.data as OfflineStatusReply);
     };
-    controller.postMessage({ type: "SENTINEL_OFFLINE_STATUS", repair }, [channel.port2]);
+    controller.postMessage({ type: "SENTINEL_OFFLINE_STATUS", repair, peerCheck }, [channel.port2]);
   });
 }
 
-async function refreshOfflineStatus(): Promise<void> {
+async function refreshOfflineStatus(peerCheck = false): Promise<void> {
   const revision = ++offlineCheckRevision;
   const badge = $("offline-status");
   const label = badge.lastElementChild!;
@@ -1013,7 +1013,7 @@ async function refreshOfflineStatus(): Promise<void> {
     // Check the active worker's exact revision keys and bytes; a complete cache
     // needs no network. A connected browser can restore missing assets,
     // with an integrity check inside the worker.
-    let result = await checkActiveWorkerCache(controller, false);
+    let result = await checkActiveWorkerCache(controller, false, peerCheck);
     if (revision !== offlineCheckRevision) return;
     const build = import.meta.env.VITE_APP_BUILD_SHA || "local";
     if (result.build !== build || controller !== navigator.serviceWorker.controller) {
@@ -1021,7 +1021,7 @@ async function refreshOfflineStatus(): Promise<void> {
       label.textContent = "Reload to verify offline cache";
       return;
     }
-    if (result.missing > 0 && navigator.onLine) {
+    if (result.missing > 0 && navigator.onLine && !peerCheck) {
       badge.dataset.cache = "checking";
       label.textContent = "Repairing offline cache";
       result = await checkActiveWorkerCache(controller, true);
@@ -1069,6 +1069,16 @@ function setupNetworkAndUpdates(): void {
 
   window.addEventListener("online", refreshConnection);
   window.addEventListener("offline", refreshConnection);
+  // Two visible windows can share a damaged cache without changing focus
+  // or connectivity. A notice only triggers local verification. Never set
+  // "ready" from a message or initiate a second repair in another window.
+  navigator.serviceWorker?.addEventListener("message", event => {
+    const controller = navigator.serviceWorker.controller;
+    if (!controller || event.source !== controller || event.data?.type !== "SENTINEL_CACHE_CHANGE"
+        || event.data.build !== (import.meta.env.VITE_APP_BUILD_SHA || "local")) return;
+    const ready = $("offline-status").dataset.cache === "ready";
+    if (event.data.incomplete === ready) void refreshOfflineStatus(true);
+  });
   // Some browser/PWA contexts update navigator.onLine without delivering an
   // online/offline event. Detect only a changed boolean while visible, not by
   // polling a network endpoint or repeatedly hashing the offline cache.

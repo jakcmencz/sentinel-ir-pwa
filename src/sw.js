@@ -122,6 +122,16 @@ self.addEventListener("message", event => {
       }
       const missing = await missingAssets();
       port.postMessage({ build, total: assets.length, missing: missing.length });
+      // Alert the other windows we control only on damage or a repair.
+      // Peer verification must not fan out into another round of checks.
+      if (!event.data.peerCheck && (missing.length || event.data.repair)) {
+        const notice = { type: "SENTINEL_CACHE_CHANGE", build, incomplete: missing.length > 0 };
+        const windows = await self.clients.matchAll({ type: "window" }).catch(() => []);
+        for (const client of windows) {
+          if (client.id === event.source?.id) continue;
+          try { client.postMessage(notice); } catch { /* Window closed during notification. */ }
+        }
+      }
     } catch {
       port.postMessage({ build, total: assets.length, missing: assets.length });
     } finally {
