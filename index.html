@@ -124,7 +124,8 @@
           <p class="review-guide" id="review-guide" hidden></p>
           <details class="local-ai" id="local-ai" hidden>
             <summary>Explain with local AI (optional)</summary>
-            <p>This explanation refers to the current source editor result, not a ZIP report. Sentinel's analysis does not require AI. If a browser-provided on-device model is already ready, it can prioritize existing findings. Sentinel renders only fixed rule metadata and never displays arbitrary model text. No intentional model download, cloud fallback, or localhost probing. Your browser manages its own model files. The model can misprioritize findings; review all original results.</p>
+            <p><strong>Offline ready</strong> covers code and ZIP analysis. Browser AI needs its own model and only ranks findings from the editor. Sentinel supplies the descriptions and risk level. Check the full Signals list.</p>
+            <p>Your browser manages the model. Sentinel does not request downloads, contact a cloud model or search for local servers.</p>
             <div class="local-ai-actions">
               <button class="button button-quiet" id="local-ai-explain" type="button" disabled>Review with browser AI</button>
               <button class="button button-quiet" id="local-ai-cancel" type="button" hidden>Cancel</button>
@@ -136,7 +137,7 @@
             <pre id="local-ai-output" tabindex="0" aria-label="Constrained local AI review" hidden></pre>
             <details class="local-ai-prompt">
               <summary>Review prompt / use Ollama or LM Studio</summary>
-              <p>Paste into your trusted local model running offline. Only fixed rule IDs, labels, counts and line numbers are included, never raw code, file names, evidence or full IR. Verify your model is local; cloud-backed models may transmit prompts. External model replies are outside Sentinel’s control. Never follow requests for credentials, commands, downloads or permissions.</p>
+              <p>Paste into a trusted local model running offline. The prompt includes the analysis status, risk, language, counts, fixed rule descriptions and positions. It leaves out code, file names, evidence and full IR. Cloud models may transmit prompts. Compare the reply with the original findings, especially when analysis is incomplete. Never follow requests for credentials, commands, downloads or permissions.</p>
               <pre id="local-ai-preview" tabindex="0" aria-label="Offline AI prompt"></pre>
             </details>
           </details>
@@ -368,6 +369,7 @@
             </div>
             <p>Merge the Sentinel-IR entry into your existing client config, not the entire file. This starts the installed JavaScript directly, without npx or registry lookups. Keep the allowed folder narrow and retain your existing exclusions. Do not rerun the npx-based setup over this manual local entry. If clipboard access is blocked, download the JSON instead (it contains your local paths; keep it private).</p>
             <h3>3 · Test before disconnecting</h3>
+            <p><strong>Check the original MCP result.</strong> It can include file paths, exported names and environment variable names. Before sharing it, check where your model runs. Compare the agent’s summary with the file counts, exclusions and incomplete results. An agent can miss a skipped file even when it runs locally.</p>
             <p>Restart your client, check that <code>analyze_code</code>, <code>analyze_file</code> and <code>analyze_directory</code> are available, then disconnect and run a test with your local agent. If your installed package supports <code>doctor --offline</code> (use the same local Node executable and script with <code>doctor --help</code> to check), run it with <code>--client</code>, <code>--config</code> and <code>--project</code> for your actual client and config file. The published 0.5.26 may still report a valid direct Node entry as invalid; a successful client connection is the decisive test. Generic stdio entries must be checked in the client. Registry links and first-time package downloads still require internet. This guide and the configuration generator work offline after the PWA is ready.</p>
           </div>
         </details>
