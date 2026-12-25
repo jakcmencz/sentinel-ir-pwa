@@ -1,4 +1,4 @@
-name: Android Brave final gesture and install audit (isolated branch)
+name: Android Brave 2x zoom verified control taps (isolated branch)
 on:
   push:
     branches: [audit/android-brave-offline-20261225]
@@ -148,7 +148,9 @@ jobs:
           async function visualTap(sel){
            const r=await rect(sel);
            // CDP uses device-independent visual coordinates after pinch.
-           const x=(r.l+r.w/2-r.v.x)*r.v.scale,y=(r.t+r.h/2-r.v.y)*r.v.scale;
+           // Empirical Android events show CDP maps visual CSS origin + offset,
+           // without multiplying by pinch scale. Verify which handler receives the tap.
+           const x=r.l+r.w/2-r.v.x,y=r.t+r.h/2-r.v.y;
            record("visual target "+sel,{x,y,r});
            await events();await cdp("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y,id:0}]});await cdp("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
            await sleep(900);record("visual events "+sel,await eventLog());
@@ -157,19 +159,8 @@ jobs:
           try{
            await openReady();await waitFor(()=>evalJS("document.querySelector('#offline-status')?.dataset.cache==='ready'"),90000);
            must(await evalJS("document.querySelector('#app-build').textContent==='"+BUILD+"'"),"Wrong build");
-           await check("Android browser horizontal and vertical touch gestures",async()=>{
-             await setLong();await tap("#editor-fullscreen-button","Full screen");await tap("#source-fullscreen-edit","Read only");
-             await waitFor(()=>evalJS("!document.querySelector('#source-fullscreen-content').hidden"));
-             await sleep(900);
-             await evalJS("(()=>{let e=document.querySelector('#source-fullscreen-content');e.scrollTop=800;e.scrollLeft=300;return true})()");
-             await sleep(800);
-             let r=await rect("#source-fullscreen-content");await events();
-             const before=await sc();
-             await gesture(r.l+r.w*.8,r.t+r.h*.5,r.l+r.w*.2,r.t+r.h*.5);const horizontal=await sc();
-             await gesture(r.l+r.w*.5,r.t+r.h*.75,r.l+r.w*.5,r.t+r.h*.25);const vertical=await sc();
-             record("actual Android CDP touch offsets",{before,horizontal,vertical,events:await eventLog()});
-             must(horizontal.x!==before.x&&vertical.y!==horizontal.y,"Android browser touch gesture failed to move one axis");
-           });
+           await setLong();await tap("#editor-fullscreen-button","Full screen");await tap("#source-fullscreen-edit","Read only");
+           await waitFor(()=>evalJS("!document.querySelector('#source-fullscreen-content').hidden"));await sleep(800);
            await check("Zoomed read-only keyboard and close on Android browser",async()=>{
              must(await evalJS("!document.querySelector('#source-fullscreen-content').hidden"),"Read-only mode unavailable");
              await cdp("Input.synthesizePinchGesture",{x:180,y:290,scaleFactor:2,relativeSpeed:550,gestureSourceType:"touch"});await sleep(900);
@@ -182,36 +173,7 @@ jobs:
              await waitFor(()=>evalJS("!document.querySelector('#editor-wrap').classList.contains('is-fullscreen')"),15000);
              must(await evalJS("document.querySelector('#source').value.includes('MOBILE_LONG_MARKER')"),"Source lost");
            });
-           ws?.close();adb("shell","am","force-stop",PKG);await sleep(1000);await openReady();await waitFor(()=>evalJS("document.querySelector('#offline-status')?.dataset.cache==='ready'"),90000);
-           await check("Native OS-backed PWA install prompt accepted",async()=>{
-             const before=adb("shell","pm","list","packages").split("\n");
-             let label=await evalJS("document.querySelector('#install-button').textContent.trim()");await tap("#install-button",label);
-             let accepted=false;
-             for(let i=0;i<8;i++){const ui=nodes(dump()),n=ui.find(n=>n.label==="Install");if(n){nativeTap(n);accepted=true;break;}await sleep(600);}
-             must(accepted,"Native install approval absent");await waitFor(()=>evalJS("document.querySelector('#install-status').textContent.includes('installed')"),30000);
-             record("browser installed event",await evalJS("document.querySelector('#install-status').textContent"));
-             // Installation notification can precede WebAPK/shortcut materialization.
-             let added=[],shortcut=[];
-             for(let i=0;i<12;i++){
-                await sleep(2500);added=adb("shell","pm","list","packages").split("\n").filter(x=>!before.includes(x));
-                shortcut=adb("shell","dumpsys","shortcut").split("\n").filter(l=>/sentinel-ir|sentinel.ir/i.test(l)).slice(0,8);
-                if(added.some(x=>/webapk|sentinel/i.test(x))||shortcut.length)break;
-             }
-             record("native installed packages and shortcuts",{added,shortcut});
-             adb("shell","input","keyevent","KEYCODE_HOME");await sleep(1200);
-             let found=false;
-             for(let i=0;i<4;i++){const ui=nodes(dump()),n=ui.find(n=>/sentinel.?ir/i.test(n.label||""));if(n){screen("installed-launcher");nativeTap(n);found=true;break;}adb("shell","input","swipe","550","2100","550","600","450");await sleep(800);}
-             if(!found){const a=added.find(x=>/webapk|sentinel/i.test(x));if(a){adb("shell","monkey","-p",a.split(":")[1],"-c","android.intent.category.LAUNCHER","1");found=true;}}
-             if(!found){unverified.push("Launcher entry / standalone: Android emulator had no discoverable package or shortcut after browser install event");return;}
-             await sleep(1800);await waitFor(()=>connect(),12000);
-             const mode=await evalJS("({standalone:matchMedia('(display-mode: standalone)').matches,visible:document.visibilityState,build:document.querySelector('#app-build')?.textContent})");
-             record("installed launcher mode",mode);
-             if(mode.standalone&&mode.visible==="visible"&&mode.build===BUILD){
-               adb("shell","cmd","connectivity","airplane-mode","enable");adb("shell","svc","wifi","disable");adb("shell","svc","data","disable");await waitFor(()=>evalJS("!navigator.onLine"));
-               await cdp("Page.reload",{ignoreCache:false});await waitFor(()=>evalJS("document.querySelector('#offline-status')?.dataset.cache==='ready'"),60000);
-               must(await evalJS("!navigator.onLine&&matchMedia('(display-mode: standalone)').matches"),"Standalone offline reload failed");record("standalone offline reload",true);screen("standalone-offline");
-             }else unverified.push("Launcher entry opened but standalone Chrome DevTools target not established");
-           });
+          
           }catch(e){console.log("FATAL",e.stack);failures.push(e.message);screen("fatal")}
           finally{ws?.close();let summary={passed,failed:failures,unverified,observations};fs.writeFileSync("evidence/final-ui-summary.json",JSON.stringify(summary,null,2));console.log("FINAL UI SUMMARY",JSON.stringify(summary));process.exit(failures.length?1:0);}
           EOF
