@@ -90,13 +90,19 @@ export function archiveBreakdown(entries: ArchiveEntry[]) {
 
 // Separate complete parser risk, fallback hints and instruction-like text.
 // No heuristic or missing parse is a confirmed harmful/clean verdict.
+// Metadata blocks are review clues, not engine findings. Keep them separate
+// from the numeric security indicators, but make them visible to the user.
+export function inventoryWarning(entry: ArchiveEntry): boolean {
+  return ["Unsafe path","Link or special file","Encrypted","Too large","Unsupported compression"].includes(entry.status);
+}
+
 export function reviewPriority(entry: ArchiveEntry): number {
   const r = entry.result;
   if (r?.status === "Complete" && r.risk === "critical") return 0;
   if (r?.status === "Complete" && r.risk === "high" || hasFallbackFlags(r) && r?.engineHint === "critical") return 1;
   if (hasPromptFlags(r) || r?.status === "Incomplete" || r?.status === "Failed") return 2;
   if (hasFallbackFlags(r)) return 3;
-  if (r?.promptCapped) return 4;
+  if (r?.promptCapped || inventoryWarning(entry)) return 4;
   if (r?.status === "Complete") return ({critical:0,high:1,medium:3,low:5,unknown:4} as Record<string,number>)[normalizedRisk(r.risk)];
   if (r?.status === "Text checked") return r.promptCapped ? 4 : 5;
   return r?.status === "Skipped" ? 6 : entry.status === "Candidate" ? 7 : 8;
@@ -134,6 +140,7 @@ export function projectReport(archive: string, entries: ArchiveEntry[], director
       complete:c.complete, incomplete:c.incomplete, textChecked:c.textChecked, failed:c.failed, skippedByBudget:c.skipped,
       candidatesNotProcessed:c.candidates-c.processed, notEligible:entries.length-c.candidates, completeRisks },
     indicators:archiveFindingCounts(entries),
+    inventoryWarnings:entries.filter(inventoryWarning).length,
     breakdown:archiveBreakdown(entries),
     reviewOrder: entries.filter(needsReview).sort((a,b) => reviewPriority(a)-reviewPriority(b)).map(entry => entry.name),
     files: entries.map(entry => {

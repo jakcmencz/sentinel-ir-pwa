@@ -35,6 +35,6 @@ self.onmessage = async ({ data }) => {
     const full = await ir.analyzeAsync(source, options);
     return { compact: ir.compress(full), signals: full.facts?.riskSignals || [] };
   },
-    message => self.postMessage(message));
+    message => self.postMessage(message), undefined, {completedIndices:data.completedIndices,remainingDetailBytes:data.remainingDetailBytes});
   running = false;
 };

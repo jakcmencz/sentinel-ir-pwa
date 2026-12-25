@@ -39,7 +39,7 @@ The analysis worker only allows same-origin fetches and rejects redirects. Its X
 
 ## ZIP project analysis (experimental)
 
-Open a ZIP of up to 16 MiB using **Open file** or **Open ZIP**. The app validates the archive directory and automatically inspects eligible source code, scripts, CI files and repository text locally. Turn off **Analyze automatically** for inventory-only mode. The 1,000-entry cap includes folders; the batch limits remain 100 files, 16 MiB actual decompressed bytes, 2 MiB per-entry, 90 seconds scheduling (120-second watchdog). The result separates complete AST parses, incomplete parses, text-only checks, skipped and failed files; rule locations and compact IR are available where supported. No files are extracted to disk or executed. RAR, nested archives, binary documents and encrypted files remain unsupported. Nothing is declared safe simply because no patterns matched. The ZIP workers and licenses are cached offline. Canceling keeps completed results; rerunning or closing can discard the unsaved report. See **Automatic ZIP security review** below for scope and limits.
+Open a ZIP of up to 16 MiB using **Open file** or **Open ZIP**. The app validates the archive directory and automatically inspects eligible source code, scripts, CI files and repository text locally. Turn off **Analyze automatically** for inventory-only mode. The 1,000-entry cap includes folders; the batch limits remain 100 files, 16 MiB actual decompressed bytes, 2 MiB per-entry, 90 seconds scheduling (120-second watchdog). The result separates complete AST parses, incomplete parses, text-only checks, skipped and failed files; rule locations and compact IR are available where supported. No files are extracted to disk or executed. RAR, nested archives, binary documents and encrypted files remain unsupported. Nothing is declared safe simply because no patterns matched. The ZIP workers and licenses are cached offline. Canceling keeps completed results; **Continue remaining** resumes only unprocessed or budget-skipped candidates. **Analyze again** restarts after confirmation, and closing can discard the unsaved report. See **Automatic ZIP security review** below for scope and limits.
 
 See the [offline expansion roadmap](ROADMAP.md) for the next steps.
 
@@ -149,8 +149,12 @@ remains unchanged.
 
 Both **Open file** and **Open ZIP** accept ZIP archives (including common
 mobile ZIP MIME types when a file name lacks its extension). The default is automatic inspection after inventory validation; disable **Analyze automatically** to use inventory-only mode. The inventory lists unsupported containers, binary documents, encrypted entries and other skips separately. A ZIP containing no supported source or repository text files is not an analysis failure. Limits are 16 MiB archive size, 1,000 entries, 100 candidate
-attempts and 16 MiB of decompressed source per batch. For larger projects,
-create a source-only ZIP excluding dependency directories and build output.
+attempts and 16 MiB of decompressed source per batch. When a batch reaches
+a limit, **Continue remaining** inspects another bounded batch without
+re-analyzing completed or failed entries. The retained compact IR budget is
+2 MiB across the entire report; rule locations and counts remain when IR is
+omitted. For projects exceeding the archive or entry limits, create smaller
+source-only ZIPs excluding dependency directories and build output.
 The pinned ZIP library's local JS decoder handles browsers without native
 decompression; no external decoder or download is required. The included
 [zlib-streams-ts](https://github.com/gildas-lormeau/zlib-streams-ts) fallback
@@ -160,8 +164,9 @@ provided in the offline third-party notices.
 ### Review a whole ZIP project
 
 After the scan, **Review first** points to the highest reported risks and files
-whose analysis is incomplete or failed, even if they are buried on later
-inventory pages. Select a file to see its reported rule locations and compact
+whose analysis is incomplete or failed, as well as blocked archive metadata
+(e.g. symlinks, encrypted or oversized entries), even if buried on later
+inventory pages. Blocked entries are not counted as engine findings. Select a file to see its reported rule locations and compact
 IR (when available); use the file type/status filter and path search to find
 specific files. **Open source in editor** reads just the selected eligible
 entry locally, rechecks its CRC and output limits, and preserves the archive
@@ -203,5 +208,6 @@ proof of safety. Text location and match caps are explicit. The JSON report
 (v2) contains names, rule IDs/locations and counts, not raw code or evidence.
 Agent instructions and scripts/CI receive priority within the same 100-file
 and 16 MiB batch limits; ordinary source then other repository text follow.
-Skipped files remain listed; binary documents and nested archives remain
-unsupported. Larger projects should be split into bounded source archives.
+Skipped files remain listed and can be continued in another bounded batch.
+Binary documents and nested archives remain unsupported. Archives beyond
+the size or entry limits should be split into bounded source archives.

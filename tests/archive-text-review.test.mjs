@@ -29,6 +29,6 @@ test("prompt occurrence caps are explicit and normalization does not hide line n
 test("classifies full engine source and script/CI targets, agent docs and unsupported containers distinctly",()=>{
   for(const name of ["src/x.js","src/x.tsx","src/x.py","src/x.rs"]) assert.equal(archiveKind(name),"source");
   for(const name of ["build.sh",".github/workflows/check.yml","project\\.github\\workflows\\check.yaml","Jenkinsfile","Makefile","package.json","Dockerfile","install.php"])assert.equal(archiveKind(name),"script");
-  for(const name of ["README.md","AGENTS.md",".cursor/rules/test.mdc",".cursorrules","settings.json","notes.txt"])assert.equal(archiveKind(name),"text");
+  for(const name of ["README.md","AGENTS.md","GEMINI",".cursor/rules/test.mdc",".cursorrules","settings.json","notes.txt"])assert.equal(archiveKind(name),"text");
   for(const name of ["nested.zip","archive.rar","doc.pdf","doc.docx","app.exe","id_rsa",".env"])assert.equal(archiveKind(name),undefined);
 });
