@@ -44,6 +44,9 @@ testCase("README puts the live app and first-run instructions at the top", async
   assert.match(firstSection, /\[Browse the source code\]\(https:\/\/github\.com\/jakcmencz\/sentinel-ir-pwa\)/);
   assert.match(firstSection, /No installation, account, or API key is required/i);
   assert.match(firstSection, /Offline ready/);
+  assert.match(firstSection, /Offline-first code and ZIP analysis/);
+  assert.match(firstSection, /Offline MCP.*Node\.js and dependencies must already be installed/);
+  assert.match(firstSection, /fully offline agent also needs a local model/);
   assert.match(firstSection, /not saved automatically/i);
 });
 
