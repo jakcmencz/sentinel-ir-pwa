@@ -120,7 +120,8 @@ jobs:
           node -p "require('./node_modules/sentinel-ir-mcp/package.json').version"
           node -p "require('./node_modules/sentinel-ir/package.json').version"
           node -p 'JSON.stringify({platform:process.platform,arch:process.arch,execPath:process.execPath,versions:process.versions})'
-          test -f node_modules/sentinel-ir-mcp/scripts/offline-agent-smoke.cjs
+          test -f node_modules/sentinel-ir-mcp/bin/sentinel-ir-mcp.js
+          if test -f node_modules/sentinel-ir-mcp/scripts/offline-agent-smoke.cjs; then echo 'Published smoke included'; else echo 'Published 0.5.26 does not include mirror smoke script; use independent reference client'; fi
           EOF
           adb shell -T "run-as com.termux /system/bin/sh -c 'cat > files/home/audit-setup.sh'" < /tmp/setup.sh
           timeout 900 adb shell -T "run-as com.termux /system/bin/sh files/home/audit-env.sh audit-setup.sh" 2>&1 | tee evidence/setup.log
@@ -146,9 +147,9 @@ jobs:
           set -eu
           node -e 'fetch("https://registry.npmjs.org/sentinel-ir-mcp",{method:"HEAD",signal:AbortSignal.timeout(8000)}).then(r=>{console.error("OFFLINE CONTROL FAILED",r.status);process.exit(1)}).catch(e=>{console.log("OFFLINE CONTROL",e.name,e.message,e.cause?.code||"")})'
           cd "$HOME/sentinel-offline-tool"
-          # The published package smoke is a real Node SDK client -> real STDIO server.
+          # Reference SDK smoke client -> unmodified published STDIO server.
           set +e
-          node node_modules/sentinel-ir-mcp/scripts/offline-agent-smoke.cjs
+          node "$HOME/sentinel-offline-tool/offline-agent-smoke.cjs" --entrypoint "$HOME/sentinel-offline-tool/node_modules/sentinel-ir-mcp/bin/sentinel-ir-mcp.js"
           smoke=$?
           echo "PACKAGED SMOKE EXIT=$smoke"
           node "$HOME/android-mcp-regression.mjs" "$HOME/sentinel-offline-tool/node_modules/sentinel-ir-mcp/bin/sentinel-ir-mcp.js" --output "$HOME/audit-report.json"
@@ -157,6 +158,7 @@ jobs:
           test "$smoke" = 0 && test "$regression" = 0
           EOF
           adb shell -T "run-as com.termux /system/bin/sh -c 'cat > files/home/audit-offline.sh'" < /tmp/offline.sh
+          adb shell -T "run-as com.termux /system/bin/sh -c 'cat > files/home/sentinel-offline-tool/offline-agent-smoke.cjs'" < audit/offline-agent-smoke.cjs
           adb shell -T "run-as com.termux /system/bin/sh -c 'cat > files/home/android-mcp-regression.mjs'" < audit/android-mcp-regression.mjs
           set +e
           run_termux audit-offline.sh 2>&1 | tee evidence/offline.log
