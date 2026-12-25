@@ -2449,7 +2449,8 @@ test("missed online event still restores the offline cache", async () => {
         }
       }
     });
-    await page.waitForFunction(()=>document.querySelector("#offline-status").textContent.includes("incomplete"));
+    await page.waitForFunction(()=>document.querySelector("#offline-status").textContent.includes("incomplete")
+      && document.querySelector("#network-status").dataset.state === "offline");
     assert.equal(await page.locator("#network-status").getAttribute("data-state"),"offline");
     await page.evaluate(()=>{window.testOnline = true;});
     await page.waitForSelector('#offline-status[data-cache="ready"]');
