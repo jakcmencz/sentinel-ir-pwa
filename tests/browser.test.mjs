@@ -2885,6 +2885,13 @@ test("offline MCP guide builds portable local stdio configurations without netwo
     await tools.fill("/home/you/tools/sentinel-ir-local");
     await project.fill("/"); // refuse whole disk
     assert.equal(await copy.isDisabled(), true);
+    // A POSIX directory literally named a space is not its parent. Do not
+    // silently trim the requested root and grant the wider directory.
+    for (const bad of ["/home/you/project/ ", "/home/you/project ", " /home/you/project"]) {
+      await project.fill(bad);
+      assert.equal(await copy.isDisabled(), true, JSON.stringify(bad));
+      assert.equal(await download.isDisabled(), true, JSON.stringify(bad));
+    }
     await project.fill("/home/you/PRIVATE_MCP_PROJECT");
     await page.locator("#mcp-offline-excludes").fill("secrets\nconfig/prod.js");
     assert.equal(await copy.isEnabled(), true);

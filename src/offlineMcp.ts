@@ -6,14 +6,20 @@ type LocalPath = { value: string; windows: boolean };
 // This is only a formatter. We cannot inspect the user's device, resolve
 // environment variables, symlinks or home directories, or grant access.
 function localAbsolutePath(raw: string): LocalPath | null {
-  const value = raw.trim();
-  if (!value || /[\u0000-\u001f]/.test(value)) return null;
+  // Never trim a filesystem path: "/project/ " can name a different (and
+  // narrower) folder than "/project". Reject ambiguous surrounding whitespace
+  // instead of silently granting the parent folder to the local MCP server.
+  const value = raw;
+  if (!value || value !== value.trim() || /[\u0000-\u001f]/.test(value)) return null;
   const windows = /^[a-zA-Z]:[\\/]/.test(value);
   // UNC/network roots and shell placeholders are not local absolute paths.
   if (!windows && (!value.startsWith("/") || value.startsWith("//"))) return null;
   const normalized = windows ? value.replace(/\//g, "\\").replace(/[\\]+$/, "") : value.replace(/\/+$/, "");
   const parts = normalized.split(windows ? "\\" : "/");
   if (parts.includes(".") || parts.includes("..")) return null;
+  // Win32 can normalize trailing dots/spaces in path segments. Reject those
+  // aliases and invalid filename characters instead of guessing the target.
+  if (windows && parts.slice(1).some(part => /[ .]$|[<>:"|?*]/.test(part))) return null;
   if (!normalized || /^[a-zA-Z]:$/.test(normalized)) return null;
   return { value: normalized, windows };
 }
@@ -29,9 +35,9 @@ export type ConfigInput = {
 export function buildOfflineMcpConfig(input: ConfigInput): { json: string; error: string } {
   const tools = localAbsolutePath(input.tools);
   const project = localAbsolutePath(input.project);
-  if (!tools || !project) return { json: "", error: "Enter absolute local folder paths, not a whole disk, network share, or shell placeholder." };
+  if (!tools || !project) return { json: "", error: "Enter exact absolute local folder paths without surrounding whitespace, ambiguous Windows names, whole disks or network shares." };
   if (tools.windows !== project.windows) return { json: "", error: "Use paths from the same operating system." };
-  const node = input.node.trim();
+  const node = input.node;
   if (!/^node(?:\.exe)?$/i.test(node)) {
     const executable = localAbsolutePath(node);
     if (!executable || executable.windows !== tools.windows || /[\\/]$/.test(node))
