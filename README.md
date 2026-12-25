@@ -1,8 +1,15 @@
 # Sentinel-IR PWA
 
-[🚀 **Launch the live app**](https://jakcmencz.github.io/sentinel-ir-pwa/) · [Install on a device](#install-on-your-device) · [Browse the source code](https://github.com/jakcmencz/sentinel-ir-pwa)
+**Offline-first code and ZIP analysis in your browser (WebAssembly), plus a local MCP server for AI agents. No source uploads. No API key required.**
+
+[🚀 **Launch the live app**](https://jakcmencz.github.io/sentinel-ir-pwa/) · [Install on a device](#install-on-your-device) · [Offline MCP setup](#prepare-an-offline-mcp-server) · [Browse the source code](https://github.com/jakcmencz/sentinel-ir-pwa)
 
 **No installation, account, or API key is required.** Open the app directly in your browser.
+
+- **Offline PWA:** after the first connected visit and the **Offline ready** status, analyze code and ZIP projects even with Wi-Fi and mobile data turned off.
+- **Offline MCP:** prepare the separate local [Sentinel-IR MCP server](https://github.com/jakcmencz/sentinel-ir-mcp) once, then use its stdio analysis tools without an internet connection. Node.js and dependencies must already be installed; a fully offline agent also needs a local model. [See the offline setup](#prepare-an-offline-mcp-server).
+
+The deterministic engine works independently of AI and never executes the inspected code.
 
 ## Start here
 
@@ -18,7 +25,7 @@
 
 An installable, offline-first browser app for [sentinel-ir](https://www.npmjs.com/package/sentinel-ir). It analyzes JavaScript, TypeScript, TSX, Python and Rust in a Web Worker using WebAssembly.
 
-**Your source code stays in the browser. It is not uploaded and is never executed by this app.** There is no API, server-side parser, AI model, API key, account or analytics script.
+**Your source code stays in the browser. It is not uploaded and is never executed by this app.** There is no hosted analysis API, server-side parser, required AI model, API key, account or analytics script. Optional on-device AI is separate from the deterministic analysis.
 
 The editor is session-only: source is not saved automatically and is lost when you close or reload the page. Copy or save your work elsewhere before leaving.
 
