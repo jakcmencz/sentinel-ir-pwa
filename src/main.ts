@@ -3,6 +3,7 @@ import type { ParseError } from "sentinel-ir";
 import { examples } from "./examples";
 import { registerSW } from "virtual:pwa-register";
 import { attemptServiceWorkerUpdate } from "./update.js";
+import { setupLocalAi } from "./localAi";
 import { setupArchiveInventory } from "./archiveInventory";
 import { OFFLINE_MCP_INSTALL_COMMAND, buildOfflineMcpConfig } from "./offlineMcp";
 
@@ -62,6 +63,7 @@ let activeRun = 0;
 let sourceRevision = 0;
 let fileName: string | null = null;
 let currentCompact: CompactIr | null = null;
+let localAi: ReturnType<typeof setupLocalAi> | undefined;
 let hasUserSource = false;
 let hasUnsavedChanges = false;
 let archiveUnsaved = false;
@@ -290,6 +292,7 @@ function setEmptyState(mark: string, title: string, detail: string): void {
 function resetOutput(): void {
   $("cancel-analysis").hidden = true;
   currentCompact = null;
+  localAi?.reset();
   delete document.documentElement.dataset.analysis;
   ($("copy-ir") as HTMLButtonElement).disabled = true;
   delete resultsJump.dataset.risk;
@@ -588,6 +591,7 @@ async function runAnalysis(navigate = false): Promise<void> {
     renderSignals(signals, incomplete);
     renderGuidance(result.compact, signals, language);
     renderFacts(result.compact, signals);
+    localAi?.setReport(result.compact, signals, language, signalLabels);
 
     const compactJson = JSON.stringify(result.compact, null, 2);
     $("ir-output").textContent = compactJson;
@@ -1623,6 +1627,7 @@ function initialize(): void {
   setupNetworkAndUpdates();
   setupUnsavedChangesWarning();
   setupMcpIntegration();
+  localAi = setupLocalAi();
   openArchive = setupArchiveInventory(BASE_URL, unsaved => {
     archiveUnsaved = unsaved;
     archiveRevision++;

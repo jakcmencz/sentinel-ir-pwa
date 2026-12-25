@@ -28,6 +28,7 @@
       </header>
       <div class="cache-status-row">
         <span class="status-chip cache-chip" id="offline-status" data-cache="checking" role="status" aria-live="polite" aria-atomic="true"><span class="status-dot"></span><span>Preparing offline cache</span></span>
+        <span class="status-chip cache-chip" id="local-ai-status" data-state="checking" role="status" aria-live="polite" aria-atomic="true"><span class="status-dot"></span><span>Checking browser AI</span></span>
         <button class="button button-quiet offline-retry" id="retry-offline" type="button" hidden>Retry offline setup</button>
       </div>
     </div>
@@ -113,6 +114,23 @@
           <p class="stale-warning" id="stale-warning" role="status" aria-live="polite" hidden>Analyze again to check the edited code.</p>
           <div class="incomplete-warning" id="incomplete-warning" role="status" hidden></div>
           <p class="review-guide" id="review-guide" hidden></p>
+          <details class="local-ai" id="local-ai" hidden>
+            <summary>Explain with local AI (optional)</summary>
+            <p>Sentinel's analysis does not require AI. If a browser-provided on-device model is already ready, it can explain a limited summary. No automatic download, cloud fallback, or localhost probing. AI text can be wrong.</p>
+            <div class="local-ai-actions">
+              <button class="button button-quiet" id="local-ai-explain" type="button" disabled>Explain with browser AI</button>
+              <button class="button button-quiet" id="local-ai-cancel" type="button" hidden>Cancel</button>
+              <button class="button button-quiet" id="local-ai-check" type="button">Check model</button>
+              <button class="button button-quiet" id="local-ai-copy" type="button" disabled>Copy offline AI prompt</button>
+            </div>
+            <p id="local-ai-message" role="status" aria-live="polite"></p>
+            <pre id="local-ai-output" tabindex="0" aria-label="AI-generated explanation" hidden></pre>
+            <details class="local-ai-prompt">
+              <summary>Review prompt / use Ollama or LM Studio</summary>
+              <p>Paste into your trusted local model running offline. Only fixed rule IDs, labels, counts and line numbers are included, never raw code, file names, evidence or full IR. Verify your model is local; cloud-backed models may transmit prompts.</p>
+              <pre id="local-ai-preview" tabindex="0" aria-label="Offline AI prompt"></pre>
+            </details>
+          </details>
           <nav class="tabs" role="tablist" aria-label="Analysis output">
             <button class="tab-button is-active" id="tab-button-signals" role="tab" aria-controls="tab-signals" tabindex="0" data-tab="signals" type="button" aria-selected="true">Signals <span id="signal-count">0</span></button>
             <button class="tab-button" id="tab-button-facts" role="tab" aria-controls="tab-facts" tabindex="-1" data-tab="facts" type="button" aria-selected="false">Facts</button>
