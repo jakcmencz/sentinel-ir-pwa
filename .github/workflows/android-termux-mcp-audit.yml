@@ -1,0 +1,152 @@
+name: Android Termux MCP offline audit (isolated branch)
+on:
+  push:
+    branches: [audit/android-termux-mcp-20261225]
+    paths: ['.github/workflows/android-termux-mcp-audit.yml']
+permissions:
+  contents: read
+jobs:
+  android-termux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Boot Android and test real Termux MCP
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          test -c /dev/kvm
+          sudo chmod 666 /dev/kvm
+          echo "KVM available"
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "SDK root: $ANDROID_HOME"
+          ls -la "$ANDROID_HOME" "$ANDROID_HOME/cmdline-tools"
+          tool="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          test -n "$tool"
+          export PATH="$(dirname "$tool"):$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          sdkmanager --install 'platform-tools' 'emulator' 'system-images;android-33;google_apis;x86_64'
+          unset ANDROID_SDK_HOME
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd --force --name sentinel-audit --package 'system-images;android-33;google_apis;x86_64' --device 'pixel_6' --path "$ANDROID_AVD_HOME/sentinel-audit.avd"
+          ls -la "$ANDROID_AVD_HOME"
+          avdmanager list avd
+          emulator -list-avds
+          test -f "$ANDROID_AVD_HOME/sentinel-audit.avd/config.ini"
+          if ! test -f "$ANDROID_AVD_HOME/sentinel-audit.ini"; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-33\n' "$ANDROID_AVD_HOME/sentinel-audit.avd" > "$ANDROID_AVD_HOME/sentinel-audit.ini"
+          fi
+          emulator -avd sentinel-audit -accel on -gpu swiftshader_indirect -no-window -no-audio -no-snapshot -no-boot-anim -memory 3072 > evidence/emulator.log 2>&1 &
+          emu_pid=$!
+          sleep 5
+          if ! kill -0 "$emu_pid"; then cat evidence/emulator.log; exit 1; fi
+          timeout 300 adb wait-for-device || { cat evidence/emulator.log; exit 1; }
+          for i in $(seq 1 120); do 
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
+            sleep 3
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell input keyevent 82
+          adb shell wm size 1080x2400
+          adb shell wm density 440
+          # Official release asset and its upstream SHA256 manifest.
+          release='https://github.com/termux/termux-app/releases/download/v0.118.3'
+          apk='termux-app_v0.118.3+github-debug_x86_64.apk'
+          manifest='termux-app_v0.118.3+github-debug_sha256sums'
+          curl --fail --location --retry 3 "$release/$manifest" -o "/tmp/$manifest"
+          curl --fail --location --retry 3 "$release/$apk" -o "/tmp/$apk"
+          cd /tmp
+          awk -v file="$apk" '$2==file || $2=="*"file || $2=="./"file {print}' "$manifest" > termux-check.sha256
+          test "$(wc -l < termux-check.sha256)" = 1
+          sha256sum --check termux-check.sha256
+          cat termux-check.sha256
+          cd "$GITHUB_WORKSPACE"
+          adb install --abi x86_64 "/tmp/$apk"
+          adb shell am start -n com.termux/com.termux.app.TermuxActivity
+          # Bootstrap runs through the app itself. No RUN_COMMAND grant, no adb root.
+          for i in $(seq 1 100); do
+            if adb shell "run-as com.termux test -x /data/data/com.termux/files/usr/bin/bash"; then break; fi
+            sleep 3
+          done
+          adb shell "run-as com.termux test -x /data/data/com.termux/files/usr/bin/bash"
+          adb exec-out screencap -p > evidence/termux-bootstrap.png
+          adb shell dumpsys package com.termux | grep -E 'version(Name|Code)|DEBUGGABLE' | head -10
+          adb shell getprop ro.build.version.release
+          adb shell getprop ro.product.cpu.abi
+          cat > /tmp/termux-env.sh <<'EOF'
+          #!/system/bin/sh
+          export PREFIX=/data/data/com.termux/files/usr
+          export HOME=/data/data/com.termux/files/home
+          export PATH="$PREFIX/bin:/system/bin"
+          export TMPDIR="$PREFIX/tmp"
+          export LD_LIBRARY_PATH="$PREFIX/lib"
+          export TERM=xterm-256color
+          export LANG=en_US.UTF-8
+          cd "$HOME" || exit 1
+          exec "$PREFIX/bin/bash" "$@"
+          EOF
+          # adb stdin writes only a synthetic test script into the disposable app sandbox.
+          adb shell -T "run-as com.termux /system/bin/sh -c 'cat > files/home/audit-env.sh'" < /tmp/termux-env.sh
+          run_termux() {
+            adb shell -T "run-as com.termux /system/bin/sh files/home/audit-env.sh $*"
+          }
+          cat > /tmp/setup.sh <<'EOF'
+          set -euxo pipefail
+          id
+          uname -a
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y -o Dpkg::Options::=--force-confnew nodejs-lts
+          node --version
+          npm --version
+          test "$(node -p process.platform)" = android
+          mkdir -p "$HOME/sentinel-offline-tool"
+          cd "$HOME/sentinel-offline-tool"
+          npm init -y >/dev/null
+          v="$(npm view sentinel-ir-mcp@stable-0.5 version)"
+          case "$v" in 0.5.*) ;; *) echo "Unexpected stable tag: $v"; exit 1;; esac
+          npm install --save-exact --no-fund --no-audit "sentinel-ir-mcp@$v"
+          node -p "require('./node_modules/sentinel-ir-mcp/package.json').version"
+          node -p "require('./node_modules/sentinel-ir/package.json').version"
+          node -p 'JSON.stringify({platform:process.platform,arch:process.arch,execPath:process.execPath,versions:process.versions})'
+          test -f node_modules/sentinel-ir-mcp/scripts/offline-agent-smoke.cjs
+          EOF
+          adb shell -T "run-as com.termux /system/bin/sh -c 'cat > files/home/audit-setup.sh'" < /tmp/setup.sh
+          timeout 900 adb shell -T "run-as com.termux /system/bin/sh files/home/audit-env.sh audit-setup.sh" 2>&1 | tee evidence/setup.log
+          # Verify the same installed runtime online before disabling radios.
+          cat > /tmp/online.sh <<'EOF'
+          set -eu
+          node -e 'fetch("https://registry.npmjs.org/sentinel-ir-mcp",{method:"HEAD",signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)process.exit(1);console.log("ONLINE CONTROL",r.status)}).catch(e=>{console.error(e.message);process.exit(1)})'
+          EOF
+          adb shell -T "run-as com.termux /system/bin/sh -c 'cat > files/home/audit-online.sh'" < /tmp/online.sh
+          run_termux audit-online.sh | tee evidence/online.log
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          sleep 8
+          adb shell settings get global airplane_mode_on | tr -d '\r' | tee evidence/airplane.txt
+          adb shell settings get global wifi_on | tr -d '\r' | tee evidence/wifi.txt
+          adb shell settings get global mobile_data | tr -d '\r' | tee evidence/mobile_data.txt
+          test "$(cat evidence/airplane.txt)" = 1
+          test "$(cat evidence/wifi.txt)" = 0
+          test "$(cat evidence/mobile_data.txt)" = 0
+          adb shell dumpsys connectivity > evidence/connectivity.txt
+          cat > /tmp/offline.sh <<'EOF'
+          set -eu
+          node -e 'fetch("https://registry.npmjs.org/sentinel-ir-mcp",{method:"HEAD",signal:AbortSignal.timeout(8000)}).then(r=>{console.error("OFFLINE CONTROL FAILED",r.status);process.exit(1)}).catch(e=>{console.log("OFFLINE CONTROL",e.name,e.message,e.cause?.code||"")})'
+          cd "$HOME/sentinel-offline-tool"
+          # The published package smoke is a real Node SDK client -> real STDIO server.
+          node node_modules/sentinel-ir-mcp/scripts/offline-agent-smoke.cjs
+          EOF
+          adb shell -T "run-as com.termux /system/bin/sh -c 'cat > files/home/audit-offline.sh'" < /tmp/offline.sh
+          run_termux audit-offline.sh 2>&1 | tee evidence/offline.log
+          adb exec-out screencap -p > evidence/termux-airplane.png
+      - name: Save diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-termux-mcp-evidence
+          path: evidence/
+          retention-days: 7
