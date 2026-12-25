@@ -613,6 +613,7 @@ async function runAnalysis(navigate = false): Promise<void> {
     if (token !== activeRun) return;
     resetOutput();
     resultPanel.dataset.state = "error";
+    verifyReadyAfterFailure();
     const failedPill = $("risk-pill");
     failedPill.textContent = "Unknown";
     failedPill.className = "risk-pill risk-idle";
@@ -1014,6 +1015,12 @@ async function refreshOfflineStatus(): Promise<void> {
     label.textContent = "Offline cache not verified";
     retry.hidden = !navigator.onLine;
   }
+}
+
+// Cache eviction can happen while a tab stays visible and offline. Check
+// the active worker once after a failed operation, never once per ZIP file.
+function verifyReadyAfterFailure(): void {
+  if ($("offline-status").dataset.cache === "ready") void refreshOfflineStatus();
 }
 
 function setupNetworkAndUpdates(): void {
@@ -1645,7 +1652,7 @@ function initialize(): void {
   openArchive = setupArchiveInventory(BASE_URL, unsaved => {
     archiveUnsaved = unsaved;
     archiveRevision++;
-  }, signalLabels, () => sourceRevision, openArchiveSource);
+  }, signalLabels, () => sourceRevision, openArchiveSource, verifyReadyAfterFailure);
 
   loadExample(examples[0].id);
 }
