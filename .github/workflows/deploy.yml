@@ -65,7 +65,16 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Install ${{ matrix.browser }} for browser smoke tests
-        run: npx playwright install --with-deps ${{ matrix.browser }}
+        timeout-minutes: 8
+        # A stalled browser/CDN download must not hold the PR for hours.
+        # Retry once on failure, but never skip the actual smoke test.
+        run: |
+          if timeout --kill-after=10s 180s npx playwright install --with-deps ${{ matrix.browser }}; then
+            exit 0
+          fi
+          echo 'Browser installation failed or timed out; retrying once.'
+          sleep 5
+          timeout --kill-after=10s 180s npx playwright install --with-deps ${{ matrix.browser }}
 
       - name: Build production assets
         env:
