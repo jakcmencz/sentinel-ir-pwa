@@ -140,6 +140,14 @@ test("installed cache survives a browser restart with the host unreachable and a
     await page.locator("#copy-ir").click();
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     assert.match(copied, /analysisStatus/);
+    // Real clipboard on a cold persistent profile with the origin stopped.
+    const pasted = "const pastedOffline = true;";
+    await page.evaluate(text => navigator.clipboard.writeText(text), pasted);
+    await page.locator("#paste-code").tap();
+    await page.waitForFunction(text => document.querySelector("#source").value === text
+      && document.querySelector("#result-panel").dataset.state === "done", pasted);
+    assert.equal(JSON.parse(await page.locator("#ir-output").textContent()).analysisStatus, "complete");
+
 
     // Internal supporting content and a bookmarked URL also work offline.
     await page.locator("#source").fill("");

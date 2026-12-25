@@ -69,8 +69,10 @@
             <label class="select-wrap language-wrap" for="language-select"><span class="sr-only">Language</span><select id="language-select" aria-label="Analysis language">
               <option value="auto">Auto detect</option><option value="javascript">JavaScript</option><option value="typescript">TypeScript</option><option value="tsx">TSX</option><option value="python">Python</option><option value="rust">Rust</option>
             </select></label>
+            <button type="button" class="button button-file" id="paste-code"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="5" width="14" height="16" rx="2"/><path d="M17 5V3H9v2M3 9v8h4"/></svg> Paste code</button>
             <label class="button button-file" for="file-input"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg> Open file<input id="file-input" type="file" accept=".js,.mjs,.cjs,.jsx,.ts,.mts,.cts,.tsx,.py,.pyi,.rs"></label>
           </div>
+          <p id="paste-status" class="paste-status" role="status" hidden></p>
           <button type="button" class="result-jump" id="view-results" aria-controls="result-panel" disabled>Waiting for analysis</button>
           <div class="editor-wrap" id="editor-wrap">
             <div class="editor-topline"><button class="editor-fullscreen-button" id="editor-fullscreen-button" type="button" aria-expanded="false" aria-controls="editor-wrap"><span aria-hidden="true">⛶</span> Full screen</button><span class="editor-dots"><i></i><i></i><i></i></span><span id="file-name">example.js</span><span class="editor-language" id="editor-language">AUTO</span></div>

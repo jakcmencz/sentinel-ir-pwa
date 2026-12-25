@@ -649,6 +649,7 @@ function loadExample(id: string, navigate = false): void {
     return;
   }
   sourceRevision++;
+  clearPasteStatus();
   selectExample(id);
   sourceArea.value = sample.source;
   hasUserSource = false;
@@ -663,6 +664,7 @@ async function loadFile(file?: File): Promise<void> {
   if (!file) return;
   // A later file choice, example or edit wins over a slow asynchronous read.
   const revision = ++sourceRevision;
+  clearPasteStatus();
   if (!languageFromFileName(file.name)) {
     showError("Unsupported file extension. Choose JavaScript, TypeScript, TSX, Python or Rust source.");
     return;
@@ -690,6 +692,56 @@ async function loadFile(file?: File): Promise<void> {
   } catch {
     if (revision === sourceRevision) showError("The selected file could not be read.");
   }
+}
+
+function clearPasteStatus(): void {
+  $("paste-status").hidden = true;
+  $("paste-status").textContent = "";
+}
+
+function showPasteStatus(message: string): void {
+  $("paste-status").textContent = message;
+  $("paste-status").hidden = false;
+}
+
+async function pasteCode(): Promise<void> {
+  const revision = ++sourceRevision;
+  clearPasteStatus();
+  let contents: string;
+  try {
+    // Read only in the button's user gesture, never on page load. Browsers can
+    // require explicit permission or decline access (including in PWA mode).
+    contents = await navigator.clipboard.readText();
+  } catch {
+    if (revision !== sourceRevision) return;
+    showPasteStatus("Clipboard access unavailable. Tap and hold in the editor and select Paste, or use Ctrl / ⌘ + V.");
+    sourceArea.focus({ preventScroll: true });
+    return;
+  }
+  if (revision !== sourceRevision) return;
+  if (!contents.trim()) {
+    showPasteStatus("The clipboard does not contain code text.");
+    return;
+  }
+  if (sourceByteLength(contents) > MAX_FILE_BYTES) {
+    showPasteStatus("Clipboard text exceeds the 2 MiB limit. Your current code is unchanged.");
+    return;
+  }
+  if (contents === sourceArea.value) {
+    showPasteStatus("This code is already in the editor.");
+    return;
+  }
+  // Prompt only after a successful read/validation, and only if needed.
+  // Never replace a newer edit when a permission prompt took a long time.
+  if (!confirmSourceReplacement() || revision !== sourceRevision) return;
+  sourceArea.value = contents;
+  hasUserSource = true;
+  hasUnsavedChanges = true;
+  selectExample("");
+  languageSelect.value = "auto";
+  setFileName(null);
+  clearError();
+  void runAnalysis();
 }
 
 function setupTabs(): void {
@@ -1511,6 +1563,7 @@ function initialize(): void {
   });
   sourceArea.addEventListener("input", () => {
     sourceRevision++;
+    clearPasteStatus();
     clearError();
     hasUserSource = true;
     hasUnsavedChanges = true;
@@ -1539,6 +1592,7 @@ function initialize(): void {
     markAnalysisStale();
     $("result-meta").textContent = "Analysis canceled. Your source is unchanged.";
   });
+  $("paste-code").addEventListener("click", () => { void pasteCode(); });
   $("copy-ir").addEventListener("click", () => { void copyCompactIr(); });
 
   setupTabs();

@@ -302,6 +302,7 @@ h1 span { color: var(--mint); display: inline-block; }
   white-space: nowrap;
   font-size: .76rem;
 }
+.paste-status { margin: 0 0 11px; color: var(--amber); font-size: .78rem; line-height: 1.5; }
 .button-file:focus-within { outline: 2px solid var(--mint); outline-offset: 3px; }
 .button-file input {
   position: absolute;
@@ -1088,8 +1089,8 @@ body.source-editor-mode .editor-panel {
   .mcp-copy-button { width: 100%; }
   .toolbar { gap: 7px; }
   .select-wrap { flex: 1 1 100%; }
-  .language-wrap { flex: 1 1 52%; }
-  .button-file { flex: 1 1 42%; justify-content: center; }
+  .language-wrap { flex: 1 1 100%; }
+  .toolbar .button-file { flex: 1 1 calc(50% - 7px); justify-content: center; }
   #source { height: 310px; padding: 12px; font-size: 16px; }
   .select-wrap select { font-size: 16px; }
   .editor-footer { font-size: .61rem; }
