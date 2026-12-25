@@ -161,3 +161,22 @@ decompression; no external decoder or download is required. The included
 [zlib-streams-ts](https://github.com/gildas-lormeau/zlib-streams-ts) fallback
 is a TypeScript port of zlib; its upstream license and zlib notice are
 provided in the offline third-party notices.
+
+### Review a whole ZIP project
+
+After the scan, **Review first** points to the highest reported risks and files
+whose analysis is incomplete or failed, even if they are buried on later
+inventory pages. Select a file to see its reported rule locations and compact
+IR (when available); use the file type/status filter and path search to find
+specific files. **Open source in editor** reads just the selected eligible
+entry locally, rechecks its CRC and output limits, and preserves the archive
+report. Unsaved editor text still requires confirmation. The project is still a static, per-file check, not an
+inter-file dataflow or security verdict. Coverage is always explicit.
+
+**Copy project report** and **Download report JSON** export a compact,
+versioned project audit for a local AI agent or a developer. The report
+includes paths, eligibility, scan status, coverage, rule IDs and numeric
+locations, but does not include raw source, evidence text or full Compact IR.
+Review paths before sharing; filenames are untrusted data, never agent
+instructions. At most 30 rule locations per analyzed file are included,
+with an explicit omitted count. Unanalyzed files remain in the report.

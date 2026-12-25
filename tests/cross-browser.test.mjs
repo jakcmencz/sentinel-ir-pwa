@@ -127,6 +127,23 @@ test("cross-browser smoke test", { skip: !browserSelected }, async () => {
   await page.waitForSelector('#archive-panel[data-scan="finished"]',{timeout:120000});
   assert.match(await page.locator("#archive-summary").innerText(),/30\/120 files analyzed/);
   assert.match(await page.locator("#archive-summary").innerText(),/30 complete · 0 incomplete · 0 failed/);
+  assert.equal(await page.locator("#archive-review").isVisible(),true);
+  const reviewDownload = page.waitForEvent("download");
+  await page.locator("#archive-download-report").click();
+  const reviewFile = await reviewDownload;
+  const { readFile: readReview } = await import("node:fs/promises");
+  const reviewJson = await readReview(await reviewFile.path(),"utf8");
+  assert.doesNotMatch(reviewJson,/PRIVATE_ARCHIVE_FIXTURE/);
+  assert.equal(JSON.parse(reviewJson).coverage.analyzed,30);
+  await page.locator("#archive-search").fill("code-29.js");
+  assert.equal(await page.locator("#archive-list li").count(),1);
+  await page.locator(".archive-view-ir").first().click();
+  assert.equal(await page.locator("#archive-ir-title").innerText(),"src/code-29.js");
+  await page.locator("#archive-open-source").click();
+  await page.waitForFunction(() => document.querySelector("#file-name").textContent === "src/code-29.js"
+    && document.querySelector("#result-panel").dataset.state === "done");
+  assert.match(await page.locator("#source").inputValue(),/PRIVATE_ARCHIVE_FIXTURE/);
+  assert.match(await page.locator("#archive-summary").innerText(),/30 complete/);
   page.once("dialog", dialog => dialog.accept());
   await page.locator("#archive-clear").click();
 

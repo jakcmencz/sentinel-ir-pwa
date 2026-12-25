@@ -1174,3 +1174,33 @@ body.source-editor-mode .editor-panel {
     justify-items: start;
   }
 }
+
+.archive-review {
+  border: 1px solid var(--line); border-radius: 9px;
+  margin: 12px 0; padding: 12px; min-width: 0;
+  background: var(--panel-strong);
+}
+.archive-review-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px; }
+.archive-review h3 { margin: 0 0 7px; font-size: .95rem; }
+#archive-review-count { color: var(--muted); font-size: .76rem; }
+.archive-priority { list-style: none; margin: 0 0 12px; padding: 0; }
+.archive-priority li + li { margin-top: 6px; }
+.archive-priority button {
+  display: grid; width: 100%; text-align: left; gap: 4px; max-width: 100%;
+  padding: 9px 10px; white-space: normal; overflow-wrap: anywhere;
+}
+.archive-priority button span { color: var(--muted); font-size: .75rem; }
+.archive-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.archive-filters label { flex: 1 1 130px; min-width: 0; display: grid; gap: 4px; font-size: .74rem; color: var(--muted); }
+.archive-filters input, .archive-filters select {
+  min-width: 0; width: 100%; min-height: 44px; padding: 7px; font-size: 16px;
+  color: var(--text); background: var(--panel-strong); border: 1px solid var(--line); border-radius: 7px;
+}
+.archive-file-findings { margin: 8px 0 12px; padding-inline-start: 20px; font-size: .8rem; color: var(--muted); overflow-wrap: anywhere; }
+.archive-file-findings li { margin: 5px 0; }
+.archive-priority button strong { color: var(--text); font-size: .85rem; }
+.archive-priority [data-priority="0"] { border-color: var(--red); }
+.archive-priority [data-priority="0"] span, #archive-file-result[data-priority="0"] { color: var(--red); }
+.archive-priority [data-priority="1"], .archive-priority [data-priority="2"] { border-color: var(--amber); }
+.archive-priority [data-priority="1"] span, .archive-priority [data-priority="2"] span, #archive-file-result[data-priority="1"], #archive-file-result[data-priority="2"] { color: var(--amber); }
+#archive-file-result { font-weight: 650; }
