@@ -475,6 +475,36 @@ body.source-editor-mode .editor-panel {
 }
 .editor-wrap.is-fullscreen.is-narrow .source-fullscreen-heading .panel-kicker { display: none; }
 .editor-wrap.is-fullscreen.is-narrow .source-fullscreen-hint { display: none; }
+/* Pinch zoom changes the visual viewport without changing media queries.
+   Size the action row against the editor itself and keep Close reachable. */
+.editor-wrap.is-fullscreen.is-narrow {
+  container: fullscreen-editor / inline-size;
+}
+.editor-wrap.is-fullscreen.is-narrow .source-fullscreen-actions {
+  flex: 1 1 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+@container fullscreen-editor (max-width: 205px) {
+  .source-fullscreen-heading { display: none; }
+  .editor-wrap.is-narrow .source-fullscreen-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(24px, 30%, 34px);
+  }
+  .editor-wrap.is-narrow .source-fullscreen-actions .button {
+    padding-inline: 1px;
+    font-size: clamp(.5rem, 9.5cqi, .64rem);
+    overflow-wrap: anywhere;
+  }
+  .editor-wrap.is-narrow .source-fullscreen-actions .source-fullscreen-close {
+    font-size: 1.15rem;
+    grid-column: 2;
+    grid-row: 1 / 3;
+    width: 100%;
+    height: 100%;
+  }
+}
 #source-fullscreen-content {
   flex: 1 1 0;
   min-width: 0;

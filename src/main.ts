@@ -1444,6 +1444,25 @@ function setupFullscreenSourceViewer(syncTouchMode: () => void): void {
     if (reading) setReading(false);
     else focusKeyboard();
   });
+  // While the read-only pane coasts, Chromium on touch devices can
+  // deliver a complete tap to Keyboard without generating a click. Keep
+  // focus in that user gesture. Ignore drags, long presses and pinches.
+  let keyboardTap: { id: number; time: number } | null = null;
+  keyboardButton.addEventListener("touchstart", event => {
+    keyboardTap = reading && event.touches.length === 1
+      ? { id: event.touches[0].identifier, time: event.timeStamp } : null;
+  }, { passive: true });
+  const cancelKeyboardTap = () => { keyboardTap = null; };
+  keyboardButton.addEventListener("touchmove", cancelKeyboardTap, { passive: true });
+  keyboardButton.addEventListener("touchcancel", cancelKeyboardTap, { passive: true });
+  keyboardButton.addEventListener("touchend", event => {
+    const tap = keyboardTap;
+    keyboardTap = null;
+    if (!tap || !opened || !reading || event.touches.length ||
+        event.changedTouches[0]?.identifier !== tap.id || event.timeStamp - tap.time > 450) return;
+    if (event.cancelable) event.preventDefault();
+    setReading(false);
+  }, { passive: false });
   const closeFullscreen = (): void => {
     if (!opened) return;
     const previous = reading ? content : sourceArea;
