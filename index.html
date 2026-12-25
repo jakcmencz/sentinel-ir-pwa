@@ -78,14 +78,21 @@
           <div class="editor-wrap" id="editor-wrap">
             <div class="editor-topline"><button class="editor-fullscreen-button" id="editor-fullscreen-button" type="button" aria-expanded="false" aria-controls="editor-wrap"><span aria-hidden="true">⛶</span> Full screen</button><span class="editor-dots"><i></i><i></i><i></i></span><span id="file-name">example.js</span><span class="editor-language" id="editor-language">AUTO</span></div>
             <header class="source-fullscreen-toolbar" hidden>
+                  <h1 class="sr-only">Fullscreen source editor</h1>
                   <div class="source-fullscreen-heading">
                     <span class="panel-kicker">FULLSCREEN SOURCE</span>
                     <strong id="source-fullscreen-name">example.js</strong>
                     <span class="source-fullscreen-count" id="source-fullscreen-count">0 lines</span>
                   </div>
                   <div class="source-fullscreen-actions">
-                    <button class="button button-quiet" id="source-fullscreen-keyboard" type="button" aria-label="Show keyboard">Keyboard</button>
-                    <button class="button button-quiet" id="source-fullscreen-edit" type="button" aria-pressed="false">Read only</button>
+                    <button class="button button-quiet" id="source-fullscreen-keyboard" type="button" aria-label="Show keyboard">
+                      <span>Keyboard</span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8"/></svg>
+                    </button>
+                    <button class="button button-quiet" id="source-fullscreen-edit" type="button" aria-pressed="false">
+                      <span id="source-fullscreen-mode">Read only</span>
+                      <svg class="read-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+                      <svg class="edit-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12 4 4L8 20H4Z M14 6l4 4"/></svg>
+                    </button>
                     <button class="button button-quiet source-fullscreen-close" id="source-fullscreen-close" type="button" aria-label="Close fullscreen source editor">×</button>
                   </div>
                 </header>

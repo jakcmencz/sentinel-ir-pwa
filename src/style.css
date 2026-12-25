@@ -477,8 +477,8 @@ body.source-editor-mode .editor-panel {
 .editor-wrap.is-fullscreen.is-narrow .source-fullscreen-hint { display: none; }
 /* Pinch zoom changes the visual viewport without changing media queries.
    Size the action row against the editor itself and keep Close reachable. */
-.editor-wrap.is-fullscreen.is-narrow {
-  container: fullscreen-editor / inline-size;
+.editor-wrap.is-fullscreen {
+  container: fullscreen-editor / size;
 }
 .editor-wrap.is-fullscreen.is-narrow .source-fullscreen-actions {
   flex: 1 1 100%;
@@ -486,7 +486,7 @@ body.source-editor-mode .editor-panel {
   flex-wrap: wrap;
   gap: 4px;
 }
-@container fullscreen-editor (max-width: 205px) {
+@container fullscreen-editor (max-width: 205px) and (height > 180px) {
   .source-fullscreen-heading { display: none; }
   .editor-wrap.is-narrow .source-fullscreen-actions {
     display: grid;
@@ -546,6 +546,76 @@ body.source-editor-mode .editor-panel {
   .source-fullscreen-actions { gap: 4px; }
   .source-fullscreen-actions .button { padding-inline: 7px; }
   #source-fullscreen-content { padding: 12px; font-size: 16px; }
+}
+/* A keyboard or landscape zoom can leave less height than a two-row
+   toolbar. Measure the editor itself, which follows visualViewport. */
+.source-fullscreen-actions svg { display: none; }
+@container fullscreen-editor (max-height: 180px) {
+  .editor-wrap.is-fullscreen .source-fullscreen-heading,
+  .editor-wrap.is-fullscreen .source-fullscreen-hint { display: none; }
+  .editor-wrap.is-fullscreen .source-fullscreen-toolbar,
+  .editor-wrap.is-fullscreen.is-narrow .source-fullscreen-toolbar {
+    min-height: 0;
+    padding: env(safe-area-inset-top) max(2px, env(safe-area-inset-right)) 0 max(2px, env(safe-area-inset-left));
+  }
+  .editor-wrap.is-fullscreen .source-fullscreen-actions,
+  .editor-wrap.is-fullscreen.is-narrow .source-fullscreen-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) clamp(24px, 30%, 44px);
+    gap: 2px;
+    width: 100%;
+    max-width: 260px;
+    margin-left: auto;
+  }
+  .editor-wrap.is-fullscreen .source-fullscreen-actions .button {
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    height: clamp(24px, 36cqh, 44px);
+    padding: 0;
+    line-height: 1;
+    display: grid;
+    place-items: center;
+  }
+  .editor-wrap.is-fullscreen #source,
+  .editor-wrap.is-fullscreen #source-fullscreen-content {
+    padding-block: 0;
+    padding-inline: max(4px, env(safe-area-inset-left)) max(4px, env(safe-area-inset-right));
+  }
+}
+/* The Android IME can leave less than 30 CSS px at 3x in landscape.
+   Give the source the full height and dock the same controls on its right. */
+@container fullscreen-editor (max-height: 52px) {
+  .editor-wrap.is-fullscreen .source-fullscreen-toolbar {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: calc(80px + env(safe-area-inset-right));
+    border: 0;
+  }
+  .editor-wrap.is-fullscreen .source-fullscreen-actions .button {
+    height: min(100cqh, 44px);
+    transform: none;
+  }
+  .editor-wrap.is-fullscreen #source,
+  .editor-wrap.is-fullscreen #source-fullscreen-content {
+    width: calc(100% - 80px - env(safe-area-inset-right));
+    line-height: 1.25;
+    padding-right: 4px;
+  }
+}
+@container fullscreen-editor (max-height: 180px) and ((max-width: 205px) or (max-height: 52px)) {
+  /* Keep the same buttons, focus, accessible names and touch handlers. */
+  .source-fullscreen-actions span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  #source-fullscreen-keyboard svg,
+  #source-fullscreen-edit[aria-pressed="false"] .read-icon,
+  #source-fullscreen-edit[aria-pressed="true"] .edit-icon { display: block; }
 }
 #source::placeholder { color: #80939d; opacity: 1; }
 .drop-overlay {

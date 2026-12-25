@@ -1372,6 +1372,7 @@ function setupFullscreenSourceViewer(syncTouchMode: () => void): void {
   const openButton = $<HTMLButtonElement>("editor-fullscreen-button");
   const closeButton = $<HTMLButtonElement>("source-fullscreen-close");
   const modeButton = $<HTMLButtonElement>("source-fullscreen-edit");
+  const modeLabel = $("source-fullscreen-mode");
   const keyboardButton = $<HTMLButtonElement>("source-fullscreen-keyboard");
   const hint = editor.querySelector<HTMLElement>(".source-fullscreen-hint")!;
   const viewport = window.visualViewport;
@@ -1437,7 +1438,7 @@ function setupFullscreenSourceViewer(syncTouchMode: () => void): void {
       sourceArea.scrollTop = top;
       sourceArea.scrollLeft = left;
     }
-    modeButton.textContent = reading ? "Edit" : "Read only";
+    modeLabel.textContent = reading ? "Edit" : "Read only";
     modeButton.setAttribute("aria-pressed", String(reading));
     hint.textContent = reading ? "Swipe to scroll · Long-press to select · Edit to type" :
       "Tap the code or Keyboard to type · Swipe to scroll";
@@ -1459,7 +1460,7 @@ function setupFullscreenSourceViewer(syncTouchMode: () => void): void {
     document.body.classList.add("source-editor-mode");
     editor.classList.add("is-fullscreen");
     openButton.setAttribute("aria-expanded", "true");
-    modeButton.textContent = "Read only";
+    modeLabel.textContent = "Read only";
     modeButton.setAttribute("aria-pressed", "false");
     hint.textContent = "Tap the code or Keyboard to type · Swipe to scroll";
     window.scrollTo(0, 0);
