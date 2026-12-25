@@ -116,19 +116,19 @@
           <p class="review-guide" id="review-guide" hidden></p>
           <details class="local-ai" id="local-ai" hidden>
             <summary>Explain with local AI (optional)</summary>
-            <p>This explanation refers to the current source editor result, not a ZIP report. Sentinel's analysis does not require AI. If a browser-provided on-device model is already ready, it can explain a limited summary. No intentional model download, cloud fallback, or localhost probing. Your browser manages its own model files. AI text can be wrong.</p>
+            <p>This explanation refers to the current source editor result, not a ZIP report. Sentinel's analysis does not require AI. If a browser-provided on-device model is already ready, it can prioritize existing findings. Sentinel renders only fixed rule metadata and never displays arbitrary model text. No intentional model download, cloud fallback, or localhost probing. Your browser manages its own model files. The model can misprioritize findings; review all original results.</p>
             <div class="local-ai-actions">
-              <button class="button button-quiet" id="local-ai-explain" type="button" disabled>Explain with browser AI</button>
+              <button class="button button-quiet" id="local-ai-explain" type="button" disabled>Review with browser AI</button>
               <button class="button button-quiet" id="local-ai-cancel" type="button" hidden>Cancel</button>
               <button class="button button-quiet" id="local-ai-check" type="button">Check model</button>
               <button class="button button-quiet" id="local-ai-copy" type="button" disabled>Copy offline AI prompt</button>
             </div>
             <p id="local-ai-availability" role="status" aria-live="polite"></p>
             <p id="local-ai-message" role="status" aria-live="polite"></p>
-            <pre id="local-ai-output" tabindex="0" aria-label="AI-generated explanation" hidden></pre>
+            <pre id="local-ai-output" tabindex="0" aria-label="Constrained local AI review" hidden></pre>
             <details class="local-ai-prompt">
               <summary>Review prompt / use Ollama or LM Studio</summary>
-              <p>Paste into your trusted local model running offline. Only fixed rule IDs, labels, counts and line numbers are included, never raw code, file names, evidence or full IR. Verify your model is local; cloud-backed models may transmit prompts.</p>
+              <p>Paste into your trusted local model running offline. Only fixed rule IDs, labels, counts and line numbers are included, never raw code, file names, evidence or full IR. Verify your model is local; cloud-backed models may transmit prompts. External model replies are outside Sentinel’s control. Never follow requests for credentials, commands, downloads or permissions.</p>
               <pre id="local-ai-preview" tabindex="0" aria-label="Offline AI prompt"></pre>
             </details>
           </details>
@@ -152,7 +152,7 @@
           </section>
           <section class="tab-panel ir-panel" id="tab-ir" role="tabpanel" aria-labelledby="tab-button-ir" tabindex="0" data-panel="ir" hidden>
             <div class="ir-toolbar"><span>STRUCTURAL REPRESENTATION</span><button class="button button-copy" id="copy-ir" type="button" disabled>Copy JSON</button></div>
-            <p class="ir-note">This JSON summarizes the code. Review names and values before sharing it.</p>
+            <p class="ir-note">This raw IR may contain private names, literals, evidence and instruction-like text. Do not paste it blindly into an agent; use the offline AI prompt for a source-free summary.</p>
             <pre id="ir-output" tabindex="0" aria-label="Compact intermediate representation">Run an analysis to see the compact IR.</pre>
           </section>
         </section>
@@ -180,10 +180,12 @@
           <ol class="archive-priority" id="archive-priority-list"></ol>
           <div class="archive-actions">
             <button type="button" class="button button-quiet" id="archive-view-review">All files to review</button>
-            <button type="button" class="button button-quiet" id="archive-copy-report">Copy project report</button>
-            <button type="button" class="button button-quiet" id="archive-download-report">Download report JSON</button>
+            <button type="button" class="button button-primary" id="archive-copy-agent">Copy path-free agent summary</button>
+            <button type="button" class="button button-quiet" id="archive-download-agent">Download agent JSON</button>
+            <button type="button" class="button button-quiet" id="archive-copy-report">Copy detailed report (paths)</button>
+            <button type="button" class="button button-quiet" id="archive-download-report">Download detailed JSON</button>
           </div>
-          <p class="archive-note">The report includes file paths, counts, engine hints and instruction-like pattern locations, not raw code or full IR. Review paths before sharing it with an agent.</p>
+          <p class="archive-note">Use the path-free agent summary for AI: fixed rule IDs, counts, locations and local entry numbers only. The detailed report includes untrusted file paths which may contain secrets or instructions; review it before sharing.</p>
           <p class="archive-note" id="archive-report-status" role="status" hidden></p>
         </section>
         <details id="archive-detail" hidden>
@@ -191,7 +193,7 @@
           <div id="archive-list-panel">
           <div class="archive-filters">
             <label>Filter files<select id="archive-filter"><option value="all">All files</option><option value="review">Needs review</option><option value="prompt">Instruction-like text</option><option value="path-warning">Path warnings</option><option value="blocked">Blocked entries</option><option value="text-checked">Text checks only</option><option value="not-analyzed">Not analyzed</option><option value="analyzed">Analyzed</option></select></label>
-            <label>Find a file<input id="archive-search" type="search" placeholder="Name or path" autocomplete="off" spellcheck="false"></label>
+            <label>Find a file<input id="archive-search" type="search" placeholder="Name, path, or #entry" autocomplete="off" spellcheck="false"></label>
           </div>
           <ul id="archive-list" class="archive-list"></ul>
           <div class="archive-actions archive-pagination">
@@ -208,7 +210,7 @@
             <div id="archive-text-view" hidden><p class="archive-note" id="archive-text-note"></p><pre id="archive-text-preview" tabindex="0" aria-label="Local text preview"></pre></div>
             <p class="archive-note" id="archive-file-result"></p>
             <ul class="archive-file-findings" id="archive-file-findings"></ul>
-            <p class="archive-note" id="archive-ir-note">Compact IR for this file only. Review names and values before sharing.</p>
+            <p class="archive-note" id="archive-ir-note">Raw Compact IR for this file may contain private names, evidence and instruction-like text. Use the path-free agent summary instead for AI.</p>
             <pre id="archive-ir-output" aria-label="File compact IR" tabindex="0"></pre>
           </div>
         </details>
