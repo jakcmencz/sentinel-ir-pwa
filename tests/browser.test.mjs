@@ -1137,6 +1137,66 @@ test("focused code editor scrolls vertically and horizontally after pinch zoom",
 
 
 
+test("Keyboard switches from a coasting read-only view on the first tap", async () => {
+  const page = await browser.newPage({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true });
+  try {
+    await page.goto(appUrl);
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    await page.fill("#source", "// sample line\n".repeat(1100));
+    await page.locator("#source").evaluate(el => { el.setSelectionRange(0, 0); el.scrollTop = 0; });
+    await page.tap("#editor-fullscreen-button");
+    await page.tap("#source-fullscreen-edit");
+    const cdp = await page.context().newCDPSession(page);
+    const finger = (type, y) => cdp.send("Input.dispatchTouchEvent", {
+      type, touchPoints: y === undefined ? [] : [{ x: 160, y, id: 1 }]
+    });
+    await finger("touchStart", 610);
+    for (let i = 1; i <= 9; i++) {
+      await finger("touchMove", 610 - i * 41);
+      await delay(18);
+    }
+    await finger("touchEnd");
+    await page.waitForFunction(() => document.getElementById("source-fullscreen-content").scrollTop > 30);
+    await page.tap("#source-fullscreen-keyboard");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "source");
+    await page.keyboard.insertText("edited");
+    assert.ok((await page.inputValue("#source")).includes("edited"));
+  } finally { await page.close(); }
+});
+
+test("zoomed fullscreen keeps controls within the visible width in both modes", async () => {
+  const page = await browser.newPage({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true });
+  try {
+    const cdp = await page.context().newCDPSession(page);
+    await page.goto(appUrl);
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    await page.tap("#editor-fullscreen-button");
+    for (const reading of [false, true]) {
+      if (reading) await page.tap("#source-fullscreen-edit");
+      for (const scale of [2, 3, 4]) {
+        await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: scale });
+        await page.waitForFunction(s => Math.abs(visualViewport.scale - s) < 0.02 &&
+          Math.abs(document.getElementById("editor-wrap").clientWidth - visualViewport.width) < 1, scale);
+        const fits = await page.evaluate(() => {
+          const v = visualViewport;
+          const controls = [...document.querySelectorAll(".source-fullscreen-actions button")];
+          return controls.length === 3 && controls.every(button => {
+            const r = button.getBoundingClientRect();
+            return r.width >= 24 && r.height >= 24 && r.left >= v.offsetLeft - 1 &&
+              r.right <= v.offsetLeft + v.width + 1 && r.top >= v.offsetTop - 1 && r.bottom <= v.offsetTop + v.height + 1;
+          });
+        });
+        assert.ok(fits, "fullscreen controls at " + scale + "x, reading=" + reading);
+      }
+      await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
+      await page.waitForFunction(() => visualViewport.scale < 1.01);
+    }
+    await page.tap("#source-fullscreen-keyboard");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "source");
+    await page.tap("#source-fullscreen-close");
+  } finally { await page.close(); }
+});
+
 test("fullscreen opens an editable source, tracks the visible viewport and preserves edits", async () => {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true
