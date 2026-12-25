@@ -2551,6 +2551,49 @@ test("warns before leaving when a visitor has unsaved source changes", async () 
 });
 
 
+test("an offline parser failure invalidates a second visible window without losing its draft", async () => {
+  const context = await browser.newContext({ serviceWorkers: "allow" });
+  try {
+    const first = await context.newPage();
+    const other = await context.newPage();
+    const ready = '#offline-status[data-cache="ready"]';
+    for (const page of [first, other]) {
+      await page.goto(appUrl);
+      await page.waitForSelector(ready);
+    }
+    await other.fill("#source", "// local draft in another window");
+    await context.setOffline(true);
+    for (const page of [first, other]) {
+      await page.waitForFunction(() => !navigator.onLine && document.querySelector("#network-status").dataset.state === "offline");
+      await page.waitForSelector(ready);
+    }
+    // Let the initial setup and connection-change checks finish BEFORE
+    // changing the shared cache. No subsequent focus or visibility event.
+    await delay(1600);
+    await other.waitForSelector(ready);
+    await first.evaluate(async () => {
+      const bucket = (await caches.keys()).find(name => name.includes("precache"));
+      const cache = await caches.open(bucket);
+      const key = (await cache.keys()).find(k => new URL(k.url).pathname.endsWith("/tree-sitter-rust.wasm"));
+      if (!key) throw new Error("Missing Rust fixture");
+      await cache.put(key, new Response("damaged", { headers: { "Content-Type": "application/wasm" } }));
+    });
+    await first.selectOption("#example-select", "rust-command");
+    await first.waitForSelector('#result-panel[data-state="error"]');
+    for (const page of [first, other]) {
+      await page.waitForFunction(() => document.querySelector("#offline-status").textContent.includes("Offline cache incomplete"),
+        null, { timeout: 5000 });
+    }
+    await context.setOffline(false);
+    for (const page of [first, other]) await page.waitForSelector(ready);
+    assert.equal(await other.inputValue("#source"), "// local draft in another window");
+    await context.setOffline(true);
+    await first.click("#analyze-button");
+    await first.waitForSelector('#result-panel[data-state="done"]');
+    assert.equal(JSON.parse(await first.textContent("#ir-output")).analysisStatus, "complete");
+  } finally { await context.close(); }
+});
+
 test("offline status rechecks cache completeness when the connection drops", async () => {
   const context = await browser.newContext({ serviceWorkers: "allow" });
   const page = await context.newPage();
