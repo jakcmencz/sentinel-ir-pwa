@@ -1,0 +1,149 @@
+name: Android Brave offline audit (isolated branch)
+on:
+  push:
+    branches: [audit/android-brave-offline-20261225]
+    paths: ['.github/workflows/android-brave-audit.yml']
+permissions:
+  contents: read
+jobs:
+  android-brave:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Boot Android and test public PWA
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          test -c /dev/kvm
+          sudo chmod 666 /dev/kvm
+          echo "KVM available"
+          sdkmanager --install 'platform-tools' 'emulator' 'system-images;android-33;google_apis;x86_64'
+          echo no | avdmanager create avd --force --name sentinel-audit --package 'system-images;android-33;google_apis;x86_64' --device 'pixel_6'
+          emulator -avd sentinel-audit -accel on -gpu swiftshader_indirect -no-window -no-audio -no-snapshot -no-boot-anim -memory 3072 > evidence/emulator.log 2>&1 &
+          timeout 300 adb wait-for-device
+          for i in $(seq 1 120); do 
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
+            sleep 3
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell input keyevent 82
+          adb shell wm size 1080x2400
+          adb shell wm density 440
+          curl --fail --location --retry 3 'https://github.com/brave/brave-browser/releases/download/v1.101.68/BraveMonox64.apk' --output /tmp/brave.apk
+          echo 'ec376578de4af94e9339bd557d91d3e766a6437d8000a1f16308448e695051ce  /tmp/brave.apk' | sha256sum --check
+          adb install --abi x86_64 /tmp/brave.apk
+          node --version
+          cat > /tmp/test.mjs <<'EOF'
+          import {execFileSync} from "node:child_process";
+          import fs from "node:fs";
+          const URL = "https://jakcmencz.github.io/sentinel-ir-pwa/";
+          const BUILD = "6aebdad8";
+          const PKG = "com.brave.browser";
+          const sleep = ms => new Promise(r=>setTimeout(r,ms));
+          const adb = (...args) => execFileSync("adb",args,{timeout:30000,maxBuffer:8*1024*1024}).toString().trim();
+          const screen = name => { try {fs.writeFileSync("evidence/"+name+".png",execFileSync("adb",["exec-out","screencap","-p"],{timeout:10000}));} catch(e){console.log("Screenshot failed",e.message)} };
+          const dump = () => {try{adb("shell","uiautomator","dump","/sdcard/window.xml");return adb("shell","cat","/sdcard/window.xml");}catch{return "";}};
+          const nodes = xml=>[...xml.matchAll(/<node\b[^>]+>/g)].map(m=>{let a=Object.fromEntries([...m[0].matchAll(/([\w-]+)="([^"]*)"/g)].map(x=>[x[1],x[2]])); return {label:a.text||a["content-desc"],bounds:a.bounds,id:a["resource-id"],cls:a.class};});
+          function nativeTap(node){const v=node.bounds.match(/\d+/g).map(Number);adb("shell","input","tap",String(Math.round((v[0]+v[2])/2)),String(Math.round((v[1]+v[3])/2)));}
+          function launch(){adb("shell","am","start","-a","android.intent.action.VIEW","-d",URL,"-p",PKG);}
+          let ws, rid=0, pending=new Map(), failures=[];
+          async function cdp(method,params={}){return new Promise((resolve,reject)=>{let id=++rid;let t=setTimeout(()=>{pending.delete(id);reject(Error("CDP timeout "+method));},15000);pending.set(id,{resolve:x=>{clearTimeout(t);resolve(x)},reject:e=>{clearTimeout(t);reject(e)}});ws.send(JSON.stringify({id,method,params}));});}
+          async function evalJS(expression){const r=await cdp("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value;}
+          async function connect(){
+            const raw=adb("shell","cat","/proc/net/unix");
+            let sockets=[...raw.matchAll(/@([^\s]*devtools_remote[^\s]*)/g)].map(m=>m[1]).filter(x=>!x.includes("webview"));
+            for (const sock of [...new Set(sockets)]) {
+              try {
+                adb("forward","tcp:9222","localabstract:"+sock);
+                const list=await (await fetch("http://127.0.0.1:9222/json/list",{signal:AbortSignal.timeout(2000)})).json();
+                const p=list.find(x=>x.type==="page"&&x.url.startsWith(URL));
+                if(!p) continue;
+                ws?.close(); ws=new WebSocket(p.webSocketDebuggerUrl);
+                await new Promise((resolve,reject)=>{let t=setTimeout(()=>reject(Error("WS timeout")),4000);ws.addEventListener("open",()=>{clearTimeout(t);resolve()},{once:true});ws.addEventListener("error",()=>{clearTimeout(t);reject(Error("WS error"))},{once:true});});
+                ws.addEventListener("message",e=>{let m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){let p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(Error(JSON.stringify(m.error))):p.resolve(m.result);}});
+                return true;
+              } catch(e) {console.log("connect",sock,e.message);}
+            }
+            return false;
+          }
+          async function waitFor(fn,ms=20000){let end=Date.now()+ms;let last;while(Date.now()<end){try{last=await fn();if(last)return last;}catch(e){last=e.message;}await sleep(600);}throw Error("Timed out. Last: "+String(last));}
+          function must(x,msg){if(!x)throw Error(msg);}
+          async function step(name,fn){try{await fn(); console.log("PASS:",name);screen(name.replace(/\W+/g,"-"));}catch(e){console.log("FAIL:",name,e.message);failures.push(name+": "+e.message);screen("FAIL-"+name.replace(/\W+/g,"-"));}}
+          async function tap(sel,label){
+            await evalJS(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({block:"center",inline:"center"}); true`);
+            await sleep(900);
+            let xml=nodes(dump());
+            let n=xml.find(n=>n.label===label&&n.bounds&&n.bounds!=="[0,0][0,0]");
+            if(n){nativeTap(n);console.log("Native ADB tap:",label);}
+            else {
+              let a=await evalJS(`(()=>{let r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
+              await cdp("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[a]}); await cdp("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+              console.log("Android CDP touch:",label);
+            }
+            await sleep(900);
+          }
+          async function openReady(){
+            launch();
+            for(let i=0;i<20;i++){
+              await sleep(1500);
+              if(await connect()) return;
+              let ui=nodes(dump());
+              console.log("Brave UI:",ui.filter(x=>x.label).map(x=>x.label).join(" | ").slice(0,2000));
+              // Dismiss optional first-run settings, then continue to the requested URL.
+              let n=ui.find(x=>/^(Not now|No thanks|Skip|Maybe later|Continue|Get started|Start browsing|Done|Accept and continue|No, thanks|Dismiss)$/i.test(x.label||""));
+              if(n){nativeTap(n);await sleep(1200);launch();}
+            }
+            throw Error("Could not reach Brave page via Android DevTools. See screenshots.");
+          }
+          try{
+            console.log("Android API:",adb("shell","getprop","ro.build.version.sdk"),"ABI",adb("shell","getprop","ro.product.cpu.abilist"));
+            console.log(adb("shell","dumpsys","package",PKG).match(/versionName=[^\n]+/)?.[0]);
+            adb("shell","settings","put","secure","show_ime_with_hard_keyboard","1");
+            await openReady();
+            await step("Public build and offline cache",async()=>{
+              await waitFor(()=>evalJS(`document.querySelector("#offline-status")?.textContent.includes("Offline ready")`),90000);
+              const s=await evalJS(`({build:document.querySelector("#app-build").textContent,ua:navigator.userAgent,brave:!!navigator.brave,online:navigator.onLine,viewport:[innerWidth,innerHeight],sw:!!navigator.serviceWorker.controller})`);
+              console.log(s);must(s.build===BUILD,"Unexpected public build "+s.build);must(s.brave&&s.sw&&s.online,"Brave or online/service-worker missing");
+            });
+            await step("Fullscreen with native keyboard",async()=>{
+              await tap("#editor-fullscreen-button","Full screen");
+              await waitFor(()=>evalJS(`document.querySelector("#editor-wrap").classList.contains("is-fullscreen")&&document.activeElement.id==="source"`));
+              let ime=adb("shell","dumpsys","input_method");
+              console.log("IME:",ime.split("\n").filter(l=>/mInputShown|mIsInputViewShown|mShowRequested|mCurMethodId/.test(l)).join(" | "));
+              console.log("visual viewport",await evalJS(`({height:visualViewport.height,screen:screen.height,focus:document.activeElement.id})`));
+              must(/(?:mInputShown|mIsInputViewShown)=true/.test(ime),"Android IME not reported visible");
+              screen("native-keyboard");
+              let before=await evalJS(`document.querySelector("#source").value`);
+              adb("shell","input","text","AndroidAudit");
+              await waitFor(()=>evalJS(`document.querySelector("#source").value.includes("AndroidAudit")`));
+              must((await evalJS(`document.querySelector("#source").value`))!==before,"Native typing did not change editor");
+              await tap("#source-fullscreen-close","Close fullscreen source editor");
+              await waitFor(()=>evalJS(`!document.querySelector("#editor-wrap").classList.contains("is-fullscreen")`));
+              must(await evalJS(`document.querySelector("#source").value.includes("AndroidAudit")`),"Edit not retained");
+            });
+            await step("Offline radio state and cold restart",async()=>{
+              await evalJS(`document.activeElement?.blur(); true`); 
+              adb("shell","cmd","connectivity","airplane-mode","enable");
+              adb("shell","svc","wifi","disable");adb("shell","svc","data","disable");
+              await waitFor(()=>evalJS(`!navigator.onLine`),30000);
+              console.log("airplane_mode_on:",adb("shell","settings","get","global","airplane_mode_on"),"wifi_on:",adb("shell","settings","get","global","wifi_on"),"mobile_data:",adb("shell","settings","get","global","mobile_data"));
+              must(adb("shell","settings","get","global","airplane_mode_on")==="1","Airplane mode not enabled");
+              ws.close();adb("shell","am","force-stop",PKG);await sleep(1500);await openReady();
+              await waitFor(()=>evalJS(`document.querySelector("#offline-status")?.textContent.includes("Offline ready")`),60000);
+              must(await evalJS(`!navigator.onLine&&document.querySelector("#app-build").textContent===${JSON.stringify(BUILD)}`),"Wrong build or online after restart");
+              await tap('[data-example="js-credential-theft"]',"Token leak");
+              await waitFor(()=>evalJS(`/critical/i.test(document.querySelector("#result-panel").innerText)`),30000);
+              console.log("Offline result:",await evalJS(`document.querySelector("#result-panel").innerText.slice(0,700)`));
+            });
+          } catch(e){console.log("FATAL",e.stack); failures.push(e.message);screen("fatal");}
+          finally{try{fs.writeFileSync("evidence/ui.xml",dump());}catch{};ws?.close();console.log("SUMMARY",JSON.stringify({failed:failures}));process.exit(failures.length?1:0);}
+          EOF
+          node /tmp/test.mjs
+      - name: Save diagnostic screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-brave-evidence
+          path: evidence/
+          retention-days: 7
