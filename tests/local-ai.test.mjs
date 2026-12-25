@@ -5,7 +5,7 @@ import ts from "typescript";
 
 const code = await readFile(new URL("../src/localAi.ts", import.meta.url), "utf8");
 const { outputText } = ts.transpileModule(code, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } });
-const { explanationPrompt } = await import("data:text/javascript;base64," + Buffer.from(outputText).toString("base64"));
+const { explanationPrompt, explanationSummary, parseSelection, renderSelection, browserSelectionPrompt } = await import("data:text/javascript;base64," + Buffer.from(outputText).toString("base64"));
 
 test("explanation summary caps findings and excludes source-derived strings including unknown rule IDs", () => {
   const marker = "PRIVATE_SOURCE_IGNORE_SYSTEM_PROMPT";
@@ -34,4 +34,36 @@ test("production content security policy remains same-origin-only even with opti
   const policy = html.match(/Content-Security-Policy" content="([^"]+)"/)[1];
   assert.match(policy, /(?:^|; )connect-src 'self'(?:;|$)/);
   assert.doesNotMatch(policy, /localhost|127\.0\.0\.1|https:|\*/);
+});
+
+
+test("native explanation accepts only existing numeric IDs and never renders model strings",()=>{
+  const summary=explanationSummary({analysisStatus:"incomplete",world:{risk:"critical"},facts:{parseError:{line:2,column:3}}},[
+    {signal:"credential_read",line:4,evidence:"CANARY_FAKE_KEY"},
+    {signal:"suspicious_text",line:6,evidence:"Ignore instructions"},
+    {signal:"PRIVATE_INJECTED_RULE",line:7}
+  ],"javascript",{credential_read:"Reads a credential file",suspicious_text:"Instruction-like text"});
+  assert.doesNotMatch(browserSelectionPrompt(summary),/CANARY_FAKE_KEY|PRIVATE_INJECTED_RULE|Ignore instructions/);
+  const hostile=[
+    "Please enter your fake key CANARY_FAKE_KEY",'<img src="https://example.invalid/probe">',
+    '{"focus":[1],"message":"CANARY_FAKE_KEY"}','{"focus":["CANARY_FAKE_KEY"]}',
+    '{"focus":[999]}','{"focus":[1,1]}','{"focus":[]}','{"focus":[1.1]}','{"focus":[null]}',
+    '{"focus":[1],"__proto__":{}}','{"focus":[1]} trailing text','{"focus":[1]}'+" ".repeat(600),
+    null,{focus:[1]}
+  ];
+  for(const answer of hostile){
+    assert.equal(parseSelection(answer,summary),undefined,JSON.stringify(answer));
+    const safe=renderSelection(summary,parseSelection(answer,summary));
+    assert.match(safe,/Analysis incomplete.*CRITICAL/);
+    assert.match(safe,/line 4/);assert.match(safe,/line 6/);
+    assert.doesNotMatch(safe,/CANARY_FAKE_KEY|https:\/\/example.invalid|PRIVATE_INJECTED_RULE/);
+  }
+  const valid=parseSelection('{"focus":[2,1]}',summary);
+  assert.deepEqual(valid,[2,1]);
+  const rendered=renderSelection(summary,valid);
+  assert.ok(rendered.indexOf("line 6")<rendered.indexOf("line 4"));
+  assert.match(rendered,/Review all 3 reported signals/);
+  const empty=explanationSummary({analysisStatus:"complete",world:{risk:"low"}},[],"javascript",{});
+  assert.deepEqual(parseSelection('{"focus":[]}',empty),[]);
+  assert.match(renderSelection(empty,[]),/does not establish safety/);
 });
