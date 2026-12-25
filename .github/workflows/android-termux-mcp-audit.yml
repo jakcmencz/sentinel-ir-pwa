@@ -140,6 +140,15 @@ jobs:
           node -p "require('./package.json').version"
           node -p "require('./node_modules/sentinel-ir/package.json').version"
           test -f bin/sentinel-ir-mcp.js
+          # Build the candidate as its normal npm package; direct config uses the documented package suffix.
+          npm pack --ignore-scripts --pack-destination "$HOME" >/dev/null
+          mkdir -p "$HOME/sentinel-mcp-patch-install"
+          cd "$HOME/sentinel-mcp-patch-install"
+          npm init -y >/dev/null
+          npm install --save-exact --no-fund --no-audit "$HOME/sentinel-ir-mcp-0.5.26.tgz"
+          node -p "require('./node_modules/sentinel-ir-mcp/package.json').version"
+          node -p "require('./node_modules/sentinel-ir/package.json').version"
+          test -f node_modules/sentinel-ir-mcp/bin/sentinel-ir-mcp.js
           touch "$HOME/mcp-patch-ready"
           EOF
           adb shell -T "run-as com.termux /system/bin/sh -c 'cat > files/home/audit-patch-setup.sh'" < /tmp/patch-setup.sh
@@ -177,12 +186,13 @@ jobs:
           patch=125
           if test -f "$HOME/mcp-patch-ready"; then
             echo "BEGIN EXACT PATCH 4685b068cef5c4f01c6a8641401c1594d90c7565"
-            node "$HOME/android-mcp-regression.mjs" "$HOME/sentinel-mcp-patch/bin/sentinel-ir-mcp.js" --output "$HOME/patch-audit-report.json"
+            node "$HOME/android-mcp-regression.mjs" "$HOME/sentinel-mcp-patch-install/node_modules/sentinel-ir-mcp/bin/sentinel-ir-mcp.js" --output "$HOME/patch-audit-report.json"
             patch=$?
             echo "PATCH 50-CASE REGRESSION EXIT=$patch"
           else
             echo "PATCH NOT TESTED: online dependency setup did not complete"
           fi
+          # Published failures are already evidence. Candidate success is reported separately.
           test "$smoke" = 0 && test "$regression" = 0 && test "$patch" = 0
           EOF
           adb shell -T "run-as com.termux /system/bin/sh -c 'cat > files/home/audit-offline.sh'" < /tmp/offline.sh
