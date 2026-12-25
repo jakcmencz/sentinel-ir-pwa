@@ -25,9 +25,24 @@ jobs:
           test -n "$tool"
           export PATH="$(dirname "$tool"):$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           sdkmanager --install 'platform-tools' 'emulator' 'system-images;android-33;google_apis;x86_64'
-          echo no | avdmanager create avd --force --name sentinel-audit --package 'system-images;android-33;google_apis;x86_64' --device 'pixel_6'
+          unset ANDROID_SDK_HOME
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd --force --name sentinel-audit --package 'system-images;android-33;google_apis;x86_64' --device 'pixel_6' --path "$ANDROID_AVD_HOME/sentinel-audit.avd"
+          ls -la "$ANDROID_AVD_HOME"
+          avdmanager list avd
+          emulator -list-avds
+          test -f "$ANDROID_AVD_HOME/sentinel-audit.avd/config.ini"
+          if ! test -f "$ANDROID_AVD_HOME/sentinel-audit.ini"; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-33\n' "$ANDROID_AVD_HOME/sentinel-audit.avd" > "$ANDROID_AVD_HOME/sentinel-audit.ini"
+          fi
           emulator -avd sentinel-audit -accel on -gpu swiftshader_indirect -no-window -no-audio -no-snapshot -no-boot-anim -memory 3072 > evidence/emulator.log 2>&1 &
-          timeout 300 adb wait-for-device
+          emu_pid=$!
+          sleep 5
+          if ! kill -0 "$emu_pid"; then cat evidence/emulator.log; exit 1; fi
+          timeout 300 adb wait-for-device || { cat evidence/emulator.log; exit 1; }
           for i in $(seq 1 120); do 
             if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
             sleep 3
