@@ -360,6 +360,14 @@ test("all five language grammars work offline and requests stay on this origin",
     }));
     assert.ok(layout.scrollWidth <= layout.clientWidth + 1,
       "layout must not overflow horizontally at " + width + "px");
+    const padding=await page.evaluate(()=>{
+      const keys=[".editor-panel","#result-panel","#archive-panel",".mcp-integration"];
+      return keys.map(selector=>getComputedStyle(document.querySelector(selector)).paddingLeft);
+    });
+    assert.equal(padding[2],padding[0],"ZIP panel must match editor padding at "+width+"px");
+    assert.equal(padding[2],padding[1],"ZIP panel must match result padding at "+width+"px");
+    if(width<=620)assert.equal(padding[2],padding[3],"mobile cards must share padding");
+
     assert.equal(await page.locator("#offline-status").isVisible(), true,
       "offline readiness must remain visible at " + width + "px");
   }
