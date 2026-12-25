@@ -7,8 +7,8 @@
 ## Start here
 
 1. **[Open Sentinel-IR PWA](https://jakcmencz.github.io/sentinel-ir-pwa/).** The first visit needs an internet connection.
-2. **Try Token leak, AI model or Broken code.** Each shortcut checks an example and takes you to the findings. The example menu has 16 samples in five languages, including two simple comparisons. You can also paste code, choose **Open file** or drop a supported source file into the editor.
-3. **Select Analyze locally after editing** or press **Ctrl / ⌘ + Enter**. Examples and opened files are analyzed automatically. On a phone, **View results** takes you past the editor and **Back to code** returns you to the input.
+2. **Try Token leak, AI model or Broken code.** Each shortcut checks an example and takes you to the findings. The example menu has 16 samples in five languages, including two simple comparisons. You can also choose **Paste code** to read your clipboard, choose **Open file**, or drop a supported source file into the editor.
+3. **Select Analyze locally after editing** or press **Ctrl / ⌘ + Enter**. Examples, opened files and code inserted with **Paste code** are analyzed automatically. If the browser denies clipboard access, use normal paste in the editor. On a phone, **View results** takes you past the editor and **Back to code** returns you to the input.
 4. **Select a finding** to highlight the relevant line. If you see **Incomplete**, check the language and syntax. Try adding the missing closing parenthesis in **Broken code**, then analyze again.
 5. **Wait for Offline ready before disconnecting.** This confirms that the browser cached the app shell and parser files.
 
@@ -24,7 +24,7 @@ The editor is session-only: source is not saved automatically and is lost when y
 
 ## What it does
 
-- Start with a harmless JavaScript example, paste code, open a supported source file, or drag and drop one.
+- Start with a harmless JavaScript example, use the **Paste code** button, open a supported source file, or drag and drop one. Clipboard reads are user-initiated, work offline when the browser permits, and never replace existing code after a permission refusal, empty clipboard or oversized text.
 - Choose a language or use best-effort language detection. Automatic detection is a convenience, not a parser guarantee.
 - The editor and file picker share a 2 MiB UTF-8 source limit. Oversized pasted text is blocked before parsing.
 - **Full screen** expands the original editor without opening a separate dialog. Tap the code or **Keyboard** for typing. Use **Read only** to browse or select text without the keyboard, then **Edit** to resume. Closing full screen retains your edits.

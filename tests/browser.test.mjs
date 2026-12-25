@@ -1565,6 +1565,87 @@ test("fullscreen source viewer remains scrollable when opened after page pinch z
 });
 
 
+test("Paste code reads the real clipboard offline and safely handles refusals and newer edits", async () => {
+  const context = await browser.newContext({ viewport: { width: 320, height: 720 },
+    isMobile: true, hasTouch: true, serviceWorkers: "allow" });
+  try {
+    const page = await context.newPage();
+    const leaked = [];
+    context.on("request", request => {
+      if (request.url().includes("PRIVATE_PASTE_FIXTURE") || (request.postData() || "").includes("PRIVATE_PASTE_FIXTURE"))
+        leaked.push(request.url());
+    });
+    await page.goto(appUrl);
+    await page.waitForSelector('#offline-status[data-cache="ready"]', { timeout: 60000 });
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
+    await context.setOffline(true);
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    const first = 'def offline():\n    return "PRIVATE_PASTE_FIXTURE"\n';
+    await page.evaluate(text => navigator.clipboard.writeText(text), first);
+    await page.locator("#paste-code").tap();
+    await page.waitForFunction(text => document.querySelector("#source").value === text &&
+      document.querySelector("#result-panel").dataset.state === "done", first);
+    assert.equal(await page.locator("#file-name").textContent(), "untitled");
+    assert.equal(await page.locator("#language-select").inputValue(), "auto");
+    assert.match(await page.locator("#result-meta").textContent(), /^PYTHON/);
+    const originalIR = await page.locator("#ir-output").textContent();
+    assert.equal(JSON.parse(originalIR).analysisStatus, "complete");
+
+    const next = "const next = true;";
+    await page.evaluate(text => navigator.clipboard.writeText(text), next);
+    page.once("dialog", dialog => dialog.dismiss());
+    await page.locator("#paste-code").tap();
+    assert.equal(await page.locator("#source").inputValue(), first);
+    assert.equal(await page.locator("#ir-output").textContent(), originalIR);
+
+    // Empty and oversized reads never ask to replace the buffer.
+    await page.evaluate(() => navigator.clipboard.writeText("   "));
+    await page.locator("#paste-code").tap();
+    await page.waitForFunction(() => document.querySelector("#paste-status").textContent.includes("does not contain"));
+    assert.equal(await page.locator("#source").inputValue(), first);
+    await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+      configurable:true, value:{readText: async () => "é".repeat(1024 * 1024 + 1)}
+    }));
+    await page.locator("#paste-code").tap();
+    await page.waitForFunction(() => document.querySelector("#paste-status").textContent.includes("2 MiB"));
+    assert.equal(await page.locator("#source").inputValue(), first);
+    assert.equal(await page.locator("#ir-output").textContent(), originalIR);
+
+    // Permission denial/unavailable API keeps the editor contents and gives the
+    // normal paste fallback rather than pretending the clipboard was read.
+    await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+      configurable:true, value:{readText: async () => { throw new DOMException("denied", "NotAllowedError"); }}
+    }));
+    await page.locator("#paste-code").tap();
+    await page.waitForFunction(() => document.querySelector("#paste-status").textContent.includes("Clipboard access unavailable"));
+    assert.equal(await page.locator("#source").inputValue(), first);
+    assert.equal(await page.locator("#ir-output").textContent(), originalIR);
+
+    // Slow permission response must never replace a newer typed edit.
+    await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+      configurable:true, value:{readText: () => new Promise(resolve => { window.finishPaste = resolve; })}
+    }));
+    await page.locator("#paste-code").tap();
+    await page.waitForFunction(() => typeof window.finishPaste === "function");
+    await page.locator("#source").fill("const newerDraft = true;");
+    await page.evaluate(() => window.finishPaste("const staleClipboard = true;"));
+    await page.waitForTimeout(100);
+    assert.equal(await page.locator("#source").inputValue(), "const newerDraft = true;");
+    assert.equal(await page.locator("#result-panel").getAttribute("data-state"), "stale");
+    await page.evaluate(() => delete navigator.clipboard);
+    // A real subsequent clipboard read succeeds with explicit replacement.
+    await page.evaluate(text => navigator.clipboard.writeText(text), next);
+    page.once("dialog", dialog => dialog.accept());
+    await page.locator("#paste-code").tap();
+    await page.waitForFunction(text => document.querySelector("#source").value === text &&
+      document.querySelector("#result-panel").dataset.state === "done", next);
+    assert.deepEqual(leaked, []);
+    const bounds = await page.locator("#paste-code").boundingBox();
+    assert.ok(bounds && bounds.height >= 44 && bounds.x >= 0 && bounds.x + bounds.width <= 320);
+  } finally { await context.close(); }
+});
+
 test("MCP onboarding shows the supported setup command and handles clipboard failure", async () => {
   const context = await browser.newContext();
   const page = await context.newPage();
