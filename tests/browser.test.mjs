@@ -2834,11 +2834,14 @@ test("an older clipboard request cannot mark an edited MCP configuration as copi
     await page.fill("#mcp-offline-tools", "/tools/sentinel-ir-local");
     for (const result of ["resolve", "reject"]) {
       await project.fill("/example/first");
+      await page.evaluate(() => { delete window.pendingCopy; });
       await button.tap();
+      await page.waitForFunction(() => !!window.pendingCopy);
       assert.match(await page.evaluate(() => window.pendingCopy.value), /example\/first/);
       await project.fill(result === "resolve" ? "/example/second" : "/");
       const expected = await status.innerText();
       await page.evaluate(key => window.pendingCopy[key](), result);
+      await page.waitForFunction(async () => !(await navigator.locks.query()).held.some(lock => lock.name === "sentinel-ir-pwa:clipboard-write"));
       assert.equal(await button.innerText(), "Copy configuration");
       assert.equal(await status.innerText(), expected);
       assert.equal(await button.isDisabled(), result === "reject");
@@ -2869,6 +2872,7 @@ test("offline MCP guide builds portable local stdio configurations without netwo
     assert.equal(await page.locator("#mcp-offline-install-command").textContent(), install);
     await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
     await page.locator("#copy-mcp-offline-install").tap();
+    await page.waitForFunction(() => document.getElementById("mcp-offline-install-status").textContent.startsWith("Copied."));
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), install);
     const check = "npm ls --offline --prefix sentinel-ir-local --all sentinel-ir-mcp sentinel-ir";
     assert.equal(await page.textContent("#mcp-offline-versions"), check);
@@ -2918,6 +2922,7 @@ test("offline MCP guide builds portable local stdio configurations without netwo
       configurable: true, value: () => Promise.reject(new Error("clipboard denied"))
     }));
     await copy.tap();
+    await page.waitForFunction(() => document.getElementById("mcp-offline-config-status").textContent.includes("Download JSON"));
     assert.match(await page.locator("#mcp-offline-config-status").textContent(), /Download JSON/);
     const requested = page.waitForEvent("download");
     await download.tap();
@@ -2940,6 +2945,7 @@ test("offline MCP guide builds portable local stdio configurations without netwo
         "C:\\Work Space\\PRIVATE_MCP_PROJECT"]
     } } });
     await copy.tap();
+    await page.waitForFunction(() => document.getElementById("mcp-offline-config-status").textContent.startsWith("Copied."));
     assert.deepEqual(JSON.parse(await page.evaluate(() => navigator.clipboard.readText())), windows);
     await page.locator("#mcp-offline-client").selectOption("stdio");
     assert.deepEqual(JSON.parse(await page.locator("#mcp-offline-config").textContent()), {
@@ -3900,6 +3906,7 @@ test("offline clipboard serializes private IR and path-free exports across panel
       }});
     });
     await page.tap("#copy-ir");
+    await page.waitForFunction(() => window.pendingCopies.length === 1);
     await page.tap("#archive-copy-agent");
     await page.waitForFunction(() => document.getElementById("archive-report-status").textContent.includes("Another copy is still pending"));
     assert.equal(await page.evaluate(() => window.pendingCopies.length), 1);
@@ -3908,13 +3915,16 @@ test("offline clipboard serializes private IR and path-free exports across panel
     await page.tap("#analyze-button");
     await page.waitForSelector('#result-panel[data-state="done"]');
     await page.evaluate(() => window.pendingCopies[0].resolve());
+    await page.waitForFunction(async () => !(await navigator.locks.query()).held.some(lock => lock.name === "sentinel-ir-pwa:clipboard-write"));
     assert.equal(await page.textContent("#copy-ir"), "Copy JSON");
     await page.tap("#archive-copy-agent");
+    await page.waitForFunction(() => window.pendingCopies.length === 2);
     await page.evaluate(() => window.pendingCopies[1].resolve());
     await page.waitForFunction(() => document.getElementById("archive-report-status").textContent.includes("Path-free agent summary copied"));
     assert.doesNotMatch(await page.evaluate(() => window.clipboardValue), /SYNTHETIC_/);
     // Reverse direction: a pending archive write also blocks other panels.
     await page.tap("#archive-copy-report");
+    await page.waitForFunction(() => window.pendingCopies.length === 3);
     await page.locator("#local-ai > summary").tap();
     await page.tap("#local-ai-copy");
     await page.waitForFunction(() => document.getElementById("local-ai-message").textContent.includes("Another copy is still pending"));
@@ -3927,8 +3937,10 @@ test("offline clipboard serializes private IR and path-free exports across panel
     await page.waitForFunction(() => document.getElementById("mcp-copy-status").textContent.includes("Another copy is still pending"));
     assert.equal(await page.evaluate(() => window.pendingCopies.length), 3);
     await page.evaluate(() => window.pendingCopies[2].reject(Error("denied")));
+    await page.waitForFunction(() => document.getElementById("archive-report-status").textContent.includes("Clipboard unavailable"));
     await page.waitForFunction(() => !document.getElementById("archive-copy-agent").disabled);
     await page.tap("#copy-mcp-command");
+    await page.waitForFunction(() => window.pendingCopies.length === 4);
     await page.evaluate(() => window.pendingCopies[3].resolve());
     await page.waitForFunction(() => document.getElementById("mcp-copy-status").textContent.startsWith("Copied."));
   } finally { await page.close(); }
@@ -4010,7 +4022,7 @@ test("same-origin Chromium clipboard lock refuses concurrent writes from another
     await second.waitForFunction(()=>document.querySelector("#archive-report-status").textContent.includes("Another copy is still pending"));
     await first.bringToFront();
     await first.evaluate(()=>window.releaseTestClipboard());
-    await first.waitForFunction(()=>!document.getElementById("copy-ir").disabled);
+    await first.waitForFunction(()=>document.getElementById("copy-ir").textContent==="Copied");
     await first.evaluate(()=>delete navigator.clipboard);
     await second.bringToFront();
     await second.tap("#archive-copy-agent");

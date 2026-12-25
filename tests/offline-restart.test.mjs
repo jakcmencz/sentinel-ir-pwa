@@ -140,6 +140,7 @@ test("installed cache survives a browser restart with the host unreachable and a
     await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(url).origin });
     await page.getByRole("tab", {name: "Compact IR"}).click();
     await page.locator("#copy-ir").click();
+    await page.waitForFunction(()=>document.getElementById("copy-ir").textContent==="Copied");
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     assert.match(copied, /analysisStatus/);
     // The local-model handoff is entirely available even after a cold restart
