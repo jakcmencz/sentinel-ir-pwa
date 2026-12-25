@@ -54,11 +54,22 @@ async function tap(sel,label){
 }
 async function openReady(){
   launch();
-  for(let i=0;i<20;i++){
+  let launcherRecoveries=0;
+  for(let i=0;i<30;i++){
     await sleep(1500);
     if(await connect()) return;
     let ui=nodes(dump());
     console.log("Brave UI:",ui.filter(x=>x.label).map(x=>x.label).join(" | ").slice(0,2000));
+    // Only the disposable emulator home launcher (not Brave or PWA) may
+    // have an ANR overlay after boot. Dismiss its observed Close app control.
+    // Retry at most twice; this is infrastructure recovery, not an app PASS.
+    if(ui.some(x=>/^Pixel Launcher (?:isn't responding|is not responding)$/i.test(x.label||""))){
+      const close=ui.find(x=>x.label==="Close app"&&x.bounds);
+      if(!close||launcherRecoveries>=2)throw Error("Pixel Launcher ANR persisted after bounded recovery");
+      screen("launcher-anr-"+launcherRecoveries);
+      nativeTap(close);launcherRecoveries++;console.log("Closed unresponsive emulator Pixel Launcher",launcherRecoveries);
+      await sleep(2500);launch();continue;
+    }
     // First-run UI of the disposable emulator; decline optional sharing.
     if(ui.some(x=>x.label==="Set Brave as your default browser app?")) {
       let brave=ui.find(x=>x.label==="Brave"); if(brave){console.log("Select Brave:",brave.bounds);nativeTap(brave);}
@@ -191,6 +202,7 @@ try{
      if(await visible("archive-clear"))await click("archive-clear");
      await waitFor(()=>evalJS("['idle','error'].includes(document.querySelector('#archive-panel').dataset.state)"),12000);
      await evalJS("(()=>{const e=document.querySelector('#archive-auto');e.checked="+(c.scenario!=="cancel"&&c.scenario!=="inventory") +";e.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+     if(c.scenario==="burst")await evalJS("(()=>{window.__auditMutations=0;new MutationObserver(records=>window.__auditMutations+=records.length).observe(document.querySelector('#archive-summary'),{childList:true});return true})()");
      await injectFile(c);
      if(c.scenario==="cancel"){
        await terminal();
@@ -201,16 +213,27 @@ try{
      }else await terminal();
      if(c.scenario==="inventory"){
        must(await evalJS("document.querySelector('#archive-panel').dataset.scan==='idle'"),"Inventory-only unexpectedly analyzed code");
-       must(await evalJS("document.querySelector('#archive-summary').innerText.includes('0 files analyzed')"),"Inventory incorrectly reports analyzed files");
+       must(await evalJS("document.querySelector('#archive-summary').innerText.includes('0 files checked')"),"Inventory incorrectly reports analyzed files");
        must(await click("archive-analyze"),"Manual analysis button missing");await terminal();
      }
-     if(c.scenario==="resume")initial=await snapshot();
-     if(c.scenario==="resume"||c.scenario==="cancel"){
-       for(let i=0;i<4&&await visible("archive-resume");i++){await click("archive-resume");await terminal();}
+     if(c.scenario==="resume"||c.scenario==="burst")initial=await snapshot();
+     if(c.scenario==="resume"||c.scenario==="cancel"||c.scenario==="burst"){
+       for(let i=0;i<(c.scenario==="burst"?12:4)&&await visible("archive-resume");i++){await click("archive-resume");await terminal();}
      }
      observed=await snapshot();
      if(c.scenario==="privacy")agent=await report("archive-download-agent");
      issues=assertions(c,observed,initial,agent);
+     if(c.scenario==="burst"){
+       const mutations=await evalJS("window.__auditMutations");
+       observed.summaryMutations=mutations;
+       must(Number.isFinite(mutations)&&mutations<700,"Excessive ZIP summary DOM replacements: "+mutations);
+       must(observed.summary.includes("0/1000 files fully parsed")&&observed.summary.includes("1000/1000 files checked"),"Text-only coverage headline is misleading");
+     }
+     if(c.id==="37-public-mcp-pack"){
+       must(observed.summary.includes("14/24 files fully parsed")&&observed.summary.includes("24/24 files checked"),"Release package coverage headline is misleading");
+       must(observed.report.files.find(f=>f.path==="release.patch")?.detail?.includes("Patch was not applied"),"Patch check not labeled");
+       must(observed.report.files.find(f=>f.path==="SHA256SUMS")?.detail?.includes("hashes were not verified"),"Checksum text check not labeled");
+     }
      if(c.expected.openSource||c.expected.textPreview){
        const goal=c.expected.openSource||c.expected.textPreview;
        const row=observed.report.files.find(f=>f.path===goal.path);must(row,"Preview entry missing");

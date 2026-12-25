@@ -72,4 +72,6 @@ if a.npm_package:
 zipcase('38-cross-level-alias',[('p.tgz',tgz(f('package/main.js','const x=1;'))),('p.tgz!/package/main.js','const x=2;')],finish(coverage(2,2,2,0,1),[dict(path='p.tgz!/package/main.js',occurrence=0,pathWarningsContains=['path_alias']),dict(path='p.tgz!/package/main.js',occurrence=1,pathWarningsContains=['path_alias'])]))
 longpath='package/'+('long/'*25)+'main.js'
 zipcase('39-ustar-prefix-valid',[('p.tgz',tgz(f(longpath,'const x=1;')))],finish(coverage(1,1,1,0,1),[dict(path='p.tgz!/'+longpath,analysisStatus='Complete')]))
+zipcase('40-1000-text-burst',[(f'f{i:04}.txt','document text') for i in range(1000)],
+    dict(finish(coverage(1000,1000,0,1000,0)),initialCoverage=dict(analyzed=100,skippedByBudget=900)), 'burst')
 (out/'manifest.json').write_text(json.dumps({'cases':cases},indent=2))
