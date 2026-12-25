@@ -190,7 +190,7 @@ try{
      // The next input change safely resets that state; do not wait for idle.
      if(await visible("archive-clear"))await click("archive-clear");
      await waitFor(()=>evalJS("['idle','error'].includes(document.querySelector('#archive-panel').dataset.state)"),12000);
-     await evalJS("(()=>{const e=document.querySelector('#archive-auto');e.checked="+(c.scenario!=="cancel") +";e.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+     await evalJS("(()=>{const e=document.querySelector('#archive-auto');e.checked="+(c.scenario!=="cancel"&&c.scenario!=="inventory") +";e.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
      await injectFile(c);
      if(c.scenario==="cancel"){
        await terminal();
@@ -199,6 +199,11 @@ try{
        must(wasRunning,"Cancel gesture not exercised before batch completed");
        await terminal();initial=await snapshot();must(initial.scan==="partial","Cancel did not enter partial state");
      }else await terminal();
+     if(c.scenario==="inventory"){
+       must(await evalJS("document.querySelector('#archive-panel').dataset.scan==='idle'"),"Inventory-only unexpectedly analyzed code");
+       must(await evalJS("document.querySelector('#archive-summary').innerText.includes('0 files analyzed')"),"Inventory incorrectly reports analyzed files");
+       must(await click("archive-analyze"),"Manual analysis button missing");await terminal();
+     }
      if(c.scenario==="resume")initial=await snapshot();
      if(c.scenario==="resume"||c.scenario==="cancel"){
        for(let i=0;i<4&&await visible("archive-resume");i++){await click("archive-resume");await terminal();}
@@ -206,6 +211,27 @@ try{
      observed=await snapshot();
      if(c.scenario==="privacy")agent=await report("archive-download-agent");
      issues=assertions(c,observed,initial,agent);
+     if(c.expected.openSource||c.expected.textPreview){
+       const goal=c.expected.openSource||c.expected.textPreview;
+       const row=observed.report.files.find(f=>f.path===goal.path);must(row,"Preview entry missing");
+       const before=await evalJS("document.querySelector('#source').value");
+       await evalJS("document.querySelector('#archive-detail').open=true;true");
+       await sleep(350);
+       await evalJS("(()=>{const e=document.querySelector('#archive-search');e.value="+JSON.stringify("#"+row.entry)+";e.dispatchEvent(new Event('input',{bubbles:true}));return true})()");
+       await waitFor(()=>evalJS("!!document.querySelector('#archive-list .archive-view-ir')"));
+       await evalJS("document.querySelector('#archive-list .archive-view-ir').click();true");
+       await waitFor(()=>visible("archive-open-source"));
+       must(await click("archive-open-source"),"Preview button unavailable");
+       if(c.expected.openSource){
+         await waitFor(()=>evalJS("document.querySelector('#source').value.includes("+JSON.stringify(goal.contains)+")"),25000);
+       }else{
+         await waitFor(()=>evalJS("!document.querySelector('#archive-text-view').hidden&&document.querySelector('#archive-text-preview').textContent.includes("+JSON.stringify(goal.contains)+")"),25000);
+         must(await evalJS("document.querySelector('#source').value")===before,"Text preview overwrote source editor");
+       }
+       const after=await snapshot();
+       must(isDeepStrictEqual(after.report,observed.report),"Opening nested source changed report");
+       screen("preview-"+c.id);
+     }
      // Independently verify structural invariants and absence of unexpected export canaries.
      must(!(await pageInfo()).online,"Network became connected during test");
    }catch(e){issues.push({assertion:"runner exception",actual:String(e)});try{observed=await snapshot()}catch{}}
@@ -223,3 +249,4 @@ try{
  }
 } catch(e){console.log("FATAL",e.stack);errors.push(String(e));screen("fatal");}
 finally{save();ws?.close();console.log("ZIP SUMMARY",JSON.stringify({shard,offline,version,build,expected:mine.length,total:results.length,pass:results.filter(x=>x.status==="PASS").length,fail:results.filter(x=>x.status==="FAIL").length,external:requests.filter(x=>!x.startsWith(ownOrigin+"/")).length,errors:errors.length}));process.exit(results.length!==mine.length||results.some(x=>x.status==="FAIL")||errors.length||requests.some(x=>!x.startsWith(ownOrigin+"/"))?1:0);}
+

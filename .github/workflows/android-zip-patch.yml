@@ -1,7 +1,7 @@
-name: Android Brave nested npm TGZ verification (isolated branch)
+name: Android Brave extended nested ZIP audit (isolated branch)
 on:
   push:
-    branches: [audit/android-nested-tgz-20261225]
+    branches: [audit/android-nested-deep-20261225]
     paths: ['.github/workflows/android-zip-patch.yml', 'audit/android-zip-audit.mjs', 'audit/generate-zip-fixtures.py']
 permissions:
   contents: read
@@ -20,13 +20,22 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: jakcmencz/sentinel-ir-pwa
-          ref: 54b1523c1309a919115df837ca2489f905984477
+          ref: 94125781fa6946d45c5c9f3f5d2c6850005a1b56
           path: patched
           persist-credentials: false
-      - name: Build exact proposed PR tree (not deployed)
+      - uses: actions/checkout@v7
+        with:
+          repository: jakcmencz/sentinel-ir-mcp
+          ref: 72a5eb6363ab7a4a6a220322cc5b5b4def33b203
+          path: public-mcp
+          persist-credentials: false
+      - name: Pack public MCP mirror source (no user files)
+        working-directory: public-mcp
+        run: npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"
+      - name: Build exact merged PWA tree
         working-directory: patched
         env:
-          VITE_APP_BUILD_SHA: 54b1523c1309a919115df837ca2489f905984477
+          VITE_APP_BUILD_SHA: 94125781fa6946d45c5c9f3f5d2c6850005a1b56
         run: |
           npm install --no-audit --no-fund
           npm run build
@@ -77,7 +86,7 @@ jobs:
           adb shell cmd role add-role-holder --user 0 android.app.role.BROWSER com.brave.browser || echo "Role API unavailable; continue through native UI"
           adb shell cmd role get-role-holders --user 0 android.app.role.BROWSER || true
           node --version
-          python3 audit/generate-zip-fixtures.py --out "$RUNNER_TEMP/zip-fixtures"
+          python3 audit/generate-zip-fixtures.py --out "$RUNNER_TEMP/zip-fixtures" --npm-package "$RUNNER_TEMP/sentinel-ir-mcp-0.5.26.tgz"
           cp "$RUNNER_TEMP/zip-fixtures/manifest.json" evidence/manifest.json
           mkdir -p "$RUNNER_TEMP/local-origin/sentinel-ir-pwa"
           cp -a patched/dist/. "$RUNNER_TEMP/local-origin/sentinel-ir-pwa/"
@@ -86,11 +95,12 @@ jobs:
           for i in $(seq 1 20); do curl -fsS 'http://127.0.0.1:4180/sentinel-ir-pwa/' >/dev/null && break; sleep 1; done
           curl -fsS 'http://127.0.0.1:4180/sentinel-ir-pwa/' >/dev/null
           adb reverse tcp:4180 tcp:4180
-          ANDROID_AUDIT_URL='http://127.0.0.1:4180/sentinel-ir-pwa/' ANDROID_AUDIT_BUILD='54b1523c' AUDIT_SERVER_PID="$server_pid" node audit/android-zip-audit.mjs "$RUNNER_TEMP/zip-fixtures" "${{ matrix.shard }}" 1
+          ANDROID_AUDIT_URL='http://127.0.0.1:4180/sentinel-ir-pwa/' ANDROID_AUDIT_BUILD='94125781' AUDIT_SERVER_PID="$server_pid" node audit/android-zip-audit.mjs "$RUNNER_TEMP/zip-fixtures" "${{ matrix.shard }}" 1
       - name: Save regression evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: android-nested-tgz-evidence-${{ matrix.shard }}
+          name: android-nested-deep-evidence-${{ matrix.shard }}
           path: evidence/
           retention-days: 7
+
