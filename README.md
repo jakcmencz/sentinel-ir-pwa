@@ -37,9 +37,9 @@ The editor is session-only: source is not saved automatically and is lost when y
 
 The analysis worker only allows same-origin fetches and rejects redirects. Its XHR, WebSocket, EventSource and WebTransport interfaces are disabled, and the page has a restrictive Content Security Policy. Source text is sent to the local Web Worker through structured cloning; it is not sent to the hosting server.
 
-## ZIP archive preview (experimental)
+## ZIP project analysis (experimental)
 
-Open a ZIP of up to 16 MiB using **Open file** or **ZIP file inventory**. The app reads the archive's declared directory metadata locally, counts source-file candidates, shows why other files are not eligible, and presents the file list in pages of 25. The 1,000-entry cap includes folders. No entry contents are extracted or analyzed yet; a candidate count is not a security result. RAR, nested archives, binary documents and encrypted files are not analyzed. The ZIP worker and its license are bundled in the offline cache. Existing source editor content is not changed.
+Open a ZIP of up to 16 MiB using **Open file** or **ZIP file inventory**. The app reads the archive's declared directory metadata locally, counts source-file candidates, shows why other files are not eligible, and presents the file list in pages of 25. The 1,000-entry cap includes folders. Choose **Analyze candidates** to read and analyze supported entries sequentially in memory using a separate local WASM worker. No files are extracted to disk or executed. The summary distinguishes candidate count, analyzed coverage, complete/incomplete parses, failed, skipped and not-processed files. Per-file Compact IR is available on demand, subject to report-size limits. A candidate count or incomplete coverage is not a security result. RAR, nested archives, binary documents and encrypted files are not analyzed. The initial batch has a 100-file, 16 MiB actual decompressed-byte, 2 MiB per-entry and 90-second scheduling limit (120-second watchdog). CRC and local header checks protect against corrupted entries. The ZIP workers and license are bundled in the offline cache. Existing source editor content is not changed. Canceling keeps completed results; rerunning or closing can discard the unsaved report.
 
 See the [offline expansion roadmap](ROADMAP.md) for the next steps.
 

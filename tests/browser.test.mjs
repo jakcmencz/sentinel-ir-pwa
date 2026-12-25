@@ -1643,6 +1643,8 @@ test("ZIP inventory is local, paginated and keeps existing source untouched", as
     assert.ok(await page.locator("#archive-detail").isHidden());
     await open(makeZip([]));
     assert.match(await page.locator("#archive-summary").innerText(), /0\/0 files/);
+    await open(makeZip([...Array.from({length:999}, (_,i)=>({name:"entry-"+i+".js",content:"x"})),{name:"note.txt",content:"x"}]));
+    assert.match(await page.locator("#archive-summary").innerText(),/999\/1000 files are analysis candidates \(99%\)/);
     await open(makeZip(Array.from({length:1001}, (_,i)=>({name:"entry-"+i+".js",content:"x"}))));
     assert.match(await page.locator("#archive-status").innerText(), /1,000 entries/);
     assert.ok(await page.locator("#archive-summary").isHidden());
@@ -1702,6 +1704,135 @@ test("ZIP inventory cancellation and watchdog never overwrite the source", async
     await page.clock.fastForward(21000);
     assert.equal(await page.locator("#archive-panel").getAttribute("data-state"), "done");
     assert.equal(await page.locator("#source").inputValue(), "const unsaved = 1;");
+  } finally { await context.close(); }
+});
+
+test("ZIP batch analyzes real code offline with honest coverage, separate IR and preservation", async () => {
+  const context = await browser.newContext({viewport:{width:320,height:720},isMobile:true,hasTouch:true,serviceWorkers:"allow"});
+  try {
+    const page = await context.newPage(), requests = [];
+    context.on("request", r => {
+      if (new URL(r.url()).origin !== origin || r.url().includes("PRIVATE_ARCHIVE_FIXTURE") || (r.postData() || "").includes("PRIVATE_ARCHIVE_FIXTURE"))
+        requests.push(r.url());
+    });
+    await page.goto(appUrl);
+    await page.waitForSelector('#offline-status[data-cache="ready"]', {timeout:60000});
+    await context.setOffline(true);
+    await page.reload({waitUntil:"networkidle"});
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    const original = await page.locator("#source").inputValue(), originalIR = await page.locator("#ir-output").textContent();
+    const open = async buffer => {
+      await page.locator("#archive-input").setInputFiles({name:"project.zip",mimeType:"application/zip",buffer});
+      await page.waitForSelector('#archive-panel[data-state="done"][data-scan="idle"]');
+    };
+    const scan = async () => {
+      await page.locator("#archive-analyze").tap();
+      await page.waitForSelector('#archive-panel[data-scan="finished"]',{timeout:120000});
+    };
+    const hasWarning = () => {
+      const event = new Event("beforeunload",{cancelable:true});
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    await open(sampleArchive());
+    assert.equal(await page.evaluate(hasWarning), false);
+    await scan();
+    assert.match(await page.locator("#archive-summary").innerText(),/30\/120 files analyzed \(25%\)/);
+    assert.match(await page.locator("#archive-summary").innerText(),/30 complete · 0 incomplete · 0 failed/);
+    assert.equal(await page.evaluate(hasWarning), true, "unsaved archive report must warn before reload");
+    assert.equal(await page.locator("#source").inputValue(), original);
+    assert.equal(await page.locator("#ir-output").textContent(), originalIR);
+    assert.equal(await page.locator("#archive-detail").getAttribute("open"), null);
+    await page.locator("#archive-detail summary").tap();
+    assert.equal(await page.locator("#archive-list li").count(),25);
+    await page.locator(".archive-view-ir").first().tap();
+    assert.equal(JSON.parse(await page.locator("#archive-ir-output").textContent()).analysisStatus,"complete");
+    assert.ok(await page.locator("#archive-list-panel").isHidden());
+    await context.grantPermissions(["clipboard-read","clipboard-write"],{origin});
+    await page.locator("#archive-copy-ir").tap();
+    await page.waitForFunction(()=>document.querySelector("#archive-copy-status").textContent.includes("Copied"));
+    assert.deepEqual(JSON.parse(await page.evaluate(()=>navigator.clipboard.readText())),
+      JSON.parse(await page.locator("#archive-ir-output").textContent()));
+    await page.locator("#archive-back-to-list").tap();
+    assert.ok(await page.locator("#archive-list-panel").isVisible());
+    assert.equal(await page.locator("#archive-list li").count(),25);
+
+    // Cancel a request to discard existing results.
+    page.once("dialog", dialog=>dialog.dismiss());
+    await page.locator("#archive-input").setInputFiles({name:"new.zip",mimeType:"application/zip",buffer:makeZip([])});
+    assert.match(await page.locator("#archive-summary").innerText(),/30\/120 files analyzed/);
+    page.once("dialog", dialog=>dialog.accept());
+    await page.locator("#archive-clear").tap();
+    assert.equal(await page.evaluate(hasWarning), false);
+
+    await page.locator("#source").fill("const draft = true;");
+    await open(makeZip([
+      {name:"code.py",content:'def greet():\n    return "Ž"\n',deflate:true},
+      {name:"broken.js",content:"function greet(name { return name; }"},
+      {name:"code.rs",content:"fn main(){ let x = true; }",deflate:true},
+      {name:"code.ts",content:"export const score: number = 1;"},
+      {name:"code.tsx",content:"export const View = () => <div>OK</div>;"},
+      {name:"document.pdf",content:"not a source file"},
+    ]));
+    await scan();
+    assert.match(await page.locator("#archive-summary").innerText(),/5\/6 files analyzed \(83%\)/);
+    assert.match(await page.locator("#archive-summary").innerText(),/4 complete · 1 incomplete · 0 failed/);
+    assert.equal(await page.locator("#source").inputValue(),"const draft = true;");
+    assert.equal(await page.locator("#result-panel").getAttribute("data-state"),"stale");
+    assert.deepEqual(requests, []);
+  } finally { await context.close(); }
+});
+
+test("ZIP batch cancellation and timeout preserve accumulated results and allow retry", async () => {
+  const context = await browser.newContext({serviceWorkers:"block"});
+  try {
+    await context.addInitScript(() => {
+      const RealWorker = window.Worker;
+      let batches = 0;
+      window.Worker = class extends RealWorker {
+        constructor(url, options) {
+          super(url, options);
+          this.stall = options?.name === "sentinel-ir-archive-analysis" && ++batches <= 2;
+        }
+        postMessage(message, ...args) {
+          if (!this.stall) return super.postMessage(message, ...args);
+          queueMicrotask(() => {
+            this.onmessage?.({data:{type:"batch-start",total:120,candidates:30}});
+            this.onmessage?.({data:{type:"batch-entry",index:0,status:"Complete",detail:"",risk:"low",compact:'{"analysisStatus":"complete"}'}});
+          });
+        }
+      };
+    });
+    const page = await context.newPage();
+    await page.clock.install();
+    await page.goto(appUrl);
+    await page.locator("#archive-input").setInputFiles({name:"project.zip",mimeType:"application/zip",buffer:sampleArchive()});
+    await page.waitForSelector('#archive-panel[data-state="done"]');
+    // A clipboard permission response must stay independent of ZIP progress.
+    await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+      configurable:true, value:{readText: () => new Promise(resolve => { window.completeParallelPaste = resolve; })}
+    }));
+    await page.locator("#paste-code").click();
+    await page.waitForFunction(()=>typeof window.completeParallelPaste === "function");
+    await page.locator("#archive-analyze").click();
+    await page.waitForFunction(()=>document.querySelector("#archive-summary").textContent.includes("1 complete"));
+    await page.evaluate(()=>window.completeParallelPaste("const parallelDraft = true;"));
+    await page.waitForFunction(()=>document.querySelector("#source").value === "const parallelDraft = true;");
+    await page.locator("#archive-clear").click();
+    await page.waitForSelector('#archive-panel[data-scan="partial"]');
+    assert.match(await page.locator("#archive-summary").innerText(),/1\/120 files analyzed/);
+    assert.match(await page.locator("#archive-status").innerText(),/canceled/);
+    page.once("dialog",d=>d.accept());
+    await page.locator("#archive-analyze").click();
+    await page.waitForFunction(()=>document.querySelector("#archive-summary").textContent.includes("1 complete"));
+    await page.clock.fastForward(125000);
+    await page.waitForSelector('#archive-panel[data-scan="partial"]');
+    assert.match(await page.locator("#archive-status").innerText(),/timed out/);
+    assert.match(await page.locator("#archive-summary").innerText(),/1\/120 files analyzed/);
+    page.once("dialog",d=>d.accept());
+    await page.locator("#archive-analyze").click();
+    await page.waitForSelector('#archive-panel[data-scan="finished"]');
+    assert.match(await page.locator("#archive-summary").innerText(),/30\/120 files analyzed/);
   } finally { await context.close(); }
 });
 
@@ -2298,6 +2429,34 @@ test("offline status rechecks cache completeness when the connection drops", asy
   await page.waitForSelector('#result-panel[data-state="done"]');
   assert.equal(JSON.parse(await page.locator("#ir-output").textContent()).analysisStatus, "complete");
   await context.close();
+});
+
+test("missed online event still restores the offline cache", async () => {
+  const context = await browser.newContext({serviceWorkers:"allow"});
+  try {
+    const page = await context.newPage();
+    await page.goto(appUrl);
+    await page.waitForSelector('#offline-status[data-cache="ready"]');
+    // Reproduce Firefox's observed behavior: navigator.onLine changes but no
+    // online/offline event arrives. The actual origin remains reachable for repair.
+    await page.evaluate(async () => {
+      Object.defineProperty(navigator, "onLine", {configurable:true, get:()=>window.testOnline});
+      window.testOnline = false;
+      for (const name of await caches.keys()) {
+        const cache = await caches.open(name);
+        for (const request of await cache.keys()) {
+          if (new URL(request.url).pathname.endsWith("/icon-192.png")) await cache.delete(request);
+        }
+      }
+    });
+    await page.waitForFunction(()=>document.querySelector("#offline-status").textContent.includes("incomplete")
+      && document.querySelector("#network-status").dataset.state === "offline");
+    assert.equal(await page.locator("#network-status").getAttribute("data-state"),"offline");
+    await page.evaluate(()=>{window.testOnline = true;});
+    await page.waitForSelector('#offline-status[data-cache="ready"]');
+    assert.equal(await page.locator("#network-status").getAttribute("data-state"),"online");
+    assert.ok(await page.evaluate(async()=>Boolean(await caches.match("./icon-192.png",{ignoreSearch:true}))));
+  } finally { await context.close(); }
 });
 
 test("the first tab can apply a worker update without reloading another editor", async () => {

@@ -1130,3 +1130,11 @@ body.source-editor-mode .editor-panel {
 .archive-name { overflow-wrap: anywhere; font-size: .8rem; }
 .archive-entry-meta, #archive-page { font-size: .72rem; color: #9eb0bb; }
 .archive-pagination { justify-content: space-between; }
+
+#archive-progress { width: 100%; accent-color: var(--mint); }
+.archive-view-ir { justify-self: start; min-height: 36px; margin-top: 3px; }
+.archive-ir-detail { margin-top: 12px; min-width: 0; }
+#archive-ir-title { overflow-wrap: anywhere; font-size: .9rem; }
+#archive-ir-output { max-height: 40vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: #091117; padding: 10px; border: 1px solid var(--line); border-radius: 8px; font-size: .75rem; }
+
+#archive-copy-status { color: #9eb0bb; font-size: .75rem; }

@@ -64,6 +64,8 @@ let fileName: string | null = null;
 let currentCompact: CompactIr | null = null;
 let hasUserSource = false;
 let hasUnsavedChanges = false;
+let archiveUnsaved = false;
+let archiveRevision = 0;
 let deferredInstallPrompt: BeforeInstallPromptEvent | null = null;
 let openArchive: ((file: File, navigate?: boolean) => void) | undefined;
 let updateServiceWorker: ((reloadPage?: boolean) => Promise<void>) | null = null;
@@ -998,8 +1000,10 @@ async function refreshOfflineStatus(): Promise<void> {
 
 function setupNetworkAndUpdates(): void {
   const network = $("network-status");
+  let lastOnline = navigator.onLine;
   const refreshNetwork = () => {
     const online = navigator.onLine;
+    lastOnline = online;
     network.dataset.state = online ? "online" : "offline";
     network.lastElementChild!.textContent = online ? "Network detected" : "Offline";
     network.title = "Browser network status; does not prove internet reachability.";
@@ -1016,6 +1020,13 @@ function setupNetworkAndUpdates(): void {
 
   window.addEventListener("online", refreshConnection);
   window.addEventListener("offline", refreshConnection);
+  // Some browser/PWA contexts update navigator.onLine without delivering an
+  // online/offline event. Detect only a changed boolean while visible, not by
+  // polling a network endpoint or repeatedly hashing the offline cache.
+  window.setInterval(() => {
+    if (document.visibilityState === "visible" && navigator.onLine !== lastOnline) refreshConnection();
+  }, 1500);
+
   // Mobile operating systems can evict cache data while the app is in
   // the background, without a network transition.
   document.addEventListener("visibilitychange", () => {
@@ -1028,6 +1039,7 @@ function setupNetworkAndUpdates(): void {
   let hadController = Boolean(navigator.serviceWorker?.controller);
   let activated = false;
   let requestedRevision: number | null = null;
+  let requestedArchiveRevision: number | null = null;
   let updateTimer: number | undefined;
   let registering = false;
   let registrationAttempt = 0;
@@ -1054,13 +1066,14 @@ function setupNetworkAndUpdates(): void {
   const reloadApprovedSource = (): void => {
     // The prompt below already covered this version of the editor.
     hasUnsavedChanges = false;
+    archiveUnsaved = false;
     window.location.reload();
   };
   const handleActivation = (): void => {
     if (activated) return;
     activated = true;
     window.clearTimeout(updateTimer);
-    if (requestedRevision === sourceRevision) {
+    if (requestedRevision === sourceRevision && requestedArchiveRevision === archiveRevision) {
       reloadApprovedSource();
       return;
     }
@@ -1160,18 +1173,21 @@ function setupNetworkAndUpdates(): void {
 
   button.addEventListener("click", async () => {
     if (!updateServiceWorker) return;
-    if (hasUserSource && sourceArea.value.length && !window.confirm("Update and reload Sentinel-IR now? Your current source code is not saved and will be lost.")) return;
+    if ((hasUserSource && sourceArea.value.length || archiveUnsaved) &&
+        !window.confirm("Update and reload Sentinel-IR now? Your current source code and any ZIP results are not saved and will be lost.")) return;
     if (activated) {
       reloadApprovedSource();
       return;
     }
     requestedRevision = sourceRevision;
+    requestedArchiveRevision = archiveRevision;
     button.disabled = true;
     button.textContent = "Updating…";
     const retry = (error: unknown) => {
       if (activated) return;
       window.clearTimeout(updateTimer);
       requestedRevision = null;
+      requestedArchiveRevision = null;
       button.disabled = false;
       button.textContent = "Retry update";
       showError("Update failed: " + (error instanceof Error ? error.message : String(error)));
@@ -1443,7 +1459,7 @@ function setupFullscreenSourceViewer(syncTouchMode: () => void): void {
 
 function setupUnsavedChangesWarning(): void {
   window.addEventListener("beforeunload", (event: BeforeUnloadEvent) => {
-    if (!hasUnsavedChanges || sourceArea.value.length === 0) return;
+    if ((!hasUnsavedChanges || sourceArea.value.length === 0) && !archiveUnsaved) return;
     event.preventDefault();
     event.returnValue = "";
   });
@@ -1607,7 +1623,10 @@ function initialize(): void {
   setupNetworkAndUpdates();
   setupUnsavedChangesWarning();
   setupMcpIntegration();
-  openArchive = setupArchiveInventory(BASE_URL);
+  openArchive = setupArchiveInventory(BASE_URL, unsaved => {
+    archiveUnsaved = unsaved;
+    archiveRevision++;
+  });
 
   loadExample(examples[0].id);
 }

@@ -1,0 +1,62 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { makeZip, encryptedArchive } from "./archive-fixtures.mjs";
+import { runArchiveBatch } from "../src/archiveBatch.js";
+
+const limits = {maxFiles:2,maxTotalBytes:100,maxEntryBytes:60,maxReportBytes:200,maxDetailBytes:100,maxElapsedMs:5000};
+const analyze = async (source, options) => ({analysisStatus:"complete",world:{risk:"low"},mission:{target:options.target},facts:{length:source.length}});
+async function batch(bytes, options = limits, parser = analyze) {
+  const events=[];
+  await runArchiveBatch(new Blob([bytes]),parser,event=>events.push(event),options);
+  return events;
+}
+const entries = events => events.filter(event=>event.type==="batch-entry");
+
+test("actual extraction enforces count, declared output, report and total limits separately", async () => {
+  const zip = makeZip([
+    {name:"a.js",content:"x".repeat(50),deflate:true},
+    {name:"b.js",content:"y".repeat(50),deflate:true},
+    {name:"c.js",content:"z",deflate:true},
+    {name:"readme.txt",content:"not code"}
+  ]);
+  let events=await batch(zip);
+  assert.deepEqual(entries(events).map(e=>e.status),["Complete","Complete","Skipped"]);
+  assert.match(entries(events)[2].detail,/File or time budget/);
+  events=await batch(zip,{...limits,maxFiles:10,maxTotalBytes:60});
+  assert.deepEqual(entries(events).map(e=>e.status),["Complete","Skipped","Complete"]);
+  assert.match(entries(events)[1].detail,/Output budget/);
+  events=await batch(zip,{...limits,maxDetailBytes:1});
+  assert.equal(entries(events)[0].compact,undefined);
+  assert.match(entries(events)[0].detail,/detail omitted/);
+  assert.equal(events.at(-1).type,"batch-done");
+});
+
+test("forged output size, corrupt CRC, encrypted entries and binary data cannot yield a complete scan", async () => {
+  let forged=makeZip([{name:"bomb.js",content:"x".repeat(10000),deflate:true}]);
+  const central=forged.indexOf(Buffer.from([0x50,0x4b,0x01,0x02]));
+  forged.writeUInt32LE(1,22);forged.writeUInt32LE(1,central+24);
+  let called=0;
+  let events=await batch(forged,limits,async(...args)=>{called++;return analyze(...args)});
+  assert.equal(entries(events)[0].status,"Failed");
+  assert.equal(called,0);
+  let crc=makeZip([{name:"file.js",content:"const x=1;"}]);
+  crc[30+Buffer.byteLength("file.js")]^=1;
+  events=await batch(crc);
+  assert.equal(entries(events)[0].status,"Failed");
+  events=await batch(encryptedArchive());
+  assert.equal(entries(events).length,0);
+  assert.equal(events[0].candidates,0);
+  events=await batch(makeZip([{name:"fake.js",content:Buffer.from([0xff,0xff,0xff,0x00])}]));
+  assert.equal(entries(events)[0].status,"Failed");
+});
+
+test("UTF-16 BOM decoding and incomplete result remain distinct", async () => {
+  const source="const name = 'Ž';";
+  const zip=makeZip([{name:"windows.js",content:Buffer.concat([Buffer.from([255,254]),Buffer.from(source,"utf16le")])}]);
+  const events=await batch(zip,limits,async input=>{
+    assert.equal(input,source);
+    return {analysisStatus:"incomplete",world:{risk:"low"}};
+  });
+  assert.equal(entries(events)[0].status,"Incomplete");
+  assert.equal(entries(events)[0].risk,"unknown");
+});
