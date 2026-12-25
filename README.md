@@ -85,6 +85,14 @@ The PWA now includes an offline **Prepare MCP for offline agents** guide and a c
 npm install --prefix sentinel-ir-local --save-exact sentinel-ir-mcp@stable-0.5
 ```
 
+To check which server and engine are actually installed, run the following in the same folder. It reads the local dependency tree offline.
+
+```sh
+npm ls --offline --prefix sentinel-ir-local --all sentinel-ir-mcp sentinel-ir
+```
+
+Scanning a release ZIP does not install a server. A GitHub checkout and an npm package can carry the same version but differ in behavior. Verify your client's configured entry and call its tools before relying on them offline.
+
 Keep the installed directory, including `node_modules` and the lockfile. Configure the client with the Node executable and the absolute path to `sentinel-ir-local/node_modules/sentinel-ir-mcp/bin/sentinel-ir-mcp.js`, followed by explicit allowed project paths and any existing exclusions. The generated JSON is formatted entirely in the browser, is not persisted or sent, and is not an installation or filesystem-access tool. In the tested MCP 0.5.26 release, the setup wizard writes an npx entry and doctor expects that entry; for a manual direct entry, test the actual MCP tools in the client instead of rerunning setup over it. Warm npx cache can also work with `--offline`, but a cold or evicted cache cannot install packages offline. The offline guide does not include or run a language model.
 
 See the [MCP package and full setup guide](https://www.npmjs.com/package/sentinel-ir-mcp)

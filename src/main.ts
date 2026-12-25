@@ -1576,6 +1576,16 @@ function setupMcpIntegration(): void {
     }
   });
 
+  const versionStatus = $("mcp-offline-version-status");
+  $("copy-mcp-offline-versions").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText($("mcp-offline-versions").textContent!);
+      versionStatus.textContent = "Copied. Run this in the folder where you ran the install command.";
+    } catch {
+      versionStatus.textContent = "Clipboard access was blocked. Select and copy the version check manually.";
+    }
+  });
+
   const client = $<HTMLSelectElement>("mcp-offline-client");
   const node = $<HTMLInputElement>("mcp-offline-node");
   const tools = $<HTMLInputElement>("mcp-offline-tools");
@@ -1586,7 +1596,10 @@ function setupMcpIntegration(): void {
   const copy = $<HTMLButtonElement>("copy-mcp-offline-config");
   const download = $<HTMLButtonElement>("download-mcp-offline-config");
   let json = "";
+  // Clipboard permission may resolve after an edit, another copy or a download.
+  let configAction = 0;
   const updateConfig = (): void => {
+    configAction++;
     const built = buildOfflineMcpConfig({ client: client.value, node: node.value, tools: tools.value, project: project.value, excludes: excludes.value });
     json = built.json;
     result.textContent = json || "No configuration yet.";
@@ -1601,16 +1614,20 @@ function setupMcpIntegration(): void {
   }
   copy.addEventListener("click", async () => {
     if (!json) return;
+    const action = ++configAction;
     try {
       await navigator.clipboard.writeText(json);
+      if (action !== configAction) return;
       copy.textContent = "Copied";
       configStatus.textContent = "Copied. Merge the entry into your client configuration.";
     } catch {
+      if (action !== configAction) return;
       configStatus.textContent = "Clipboard access was blocked. Download JSON or select and copy it manually.";
     }
   });
   download.addEventListener("click", () => {
     if (!json) return;
+    configAction++;
     const url = URL.createObjectURL(new Blob([json + "\n"], { type: "application/json" }));
     const link = document.createElement("a");
     link.href = url;
