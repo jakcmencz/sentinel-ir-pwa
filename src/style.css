@@ -583,7 +583,27 @@ body.source-editor-mode .editor-panel {
     padding-inline: max(4px, env(safe-area-inset-left)) max(4px, env(safe-area-inset-right));
   }
 }
-@container fullscreen-editor (max-width: 205px) and (max-height: 180px) {
+/* The Android IME can leave less than 30 CSS px at 3x in landscape.
+   Give the source the full height and dock the same controls on its right. */
+@container fullscreen-editor (max-height: 52px) {
+  .editor-wrap.is-fullscreen .source-fullscreen-toolbar {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: calc(80px + env(safe-area-inset-right));
+    border: 0;
+  }
+  .editor-wrap.is-fullscreen .source-fullscreen-actions .button {
+    height: min(100cqh, 44px);
+    transform: none;
+  }
+  .editor-wrap.is-fullscreen #source,
+  .editor-wrap.is-fullscreen #source-fullscreen-content {
+    width: calc(100% - 80px - env(safe-area-inset-right));
+    line-height: 1.25;
+    padding-right: 4px;
+  }
+}
+@container fullscreen-editor (max-height: 180px) and ((max-width: 205px) or (max-height: 52px)) {
   /* Keep the same buttons, focus, accessible names and touch handlers. */
   .source-fullscreen-actions span {
     position: absolute;

@@ -44,14 +44,29 @@ test("short zoomed fullscreen keeps a whole source line and all actions visible 
     await page.waitForSelector('#result-panel[data-state="done"]');
     const original = await page.inputValue("#source");
     await page.tap("#editor-fullscreen-button");
+    // Playwright's locator tap may scroll the zoomed page to a different
+    // visual origin during hit-testing. Dispatch a real touch at the visible
+    // centre and verify the resulting mode rather than forcing a click.
+    async function tapVisible(id, reading) {
+      const point = await page.evaluate(async id => {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const b = document.getElementById(id).getBoundingClientRect();
+        return { x: b.left + b.width / 2 - visualViewport.offsetLeft,
+          y: b.top + b.height / 2 - visualViewport.offsetTop };
+      }, id);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...point, id: 0 }] });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await page.waitForFunction(mode => document.getElementById("source").hidden === mode, reading, { timeout: 3500 });
+    }
     // Height can shrink independently with orientation and the on-screen keyboard.
-    for (const [width, height, scale] of [[800,360,3],[720,320,4],[320,640,4],[360,320,3],[800,210,4],[360,800,1]]) {
+    for (const [width, height, scale] of [[800,360,3],[720,320,4],[320,640,4],[360,320,3],[800,210,4],[826,88,3],[360,800,1]]) {
       await page.setViewportSize({ width, height });
       await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: scale });
       await page.waitForFunction(s => Math.abs(visualViewport.scale - s) < .02 &&
-        Math.abs(document.getElementById("editor-wrap").clientHeight - visualViewport.height) <= 1, scale);
+        Math.abs(document.getElementById("editor-wrap").clientWidth - visualViewport.width) <= 1 &&
+          Math.abs(document.getElementById("editor-wrap").clientHeight - visualViewport.height) <= 1, scale);
       for (const reading of [false, true]) {
-        if (reading) await page.tap("#source-fullscreen-edit");
+        if (reading) await tapVisible("source-fullscreen-edit", true);
         const visible = await page.evaluate(reading => {
           const v = visualViewport;
           const el = document.getElementById(reading ? "source-fullscreen-content" : "source");
@@ -67,7 +82,7 @@ test("short zoomed fullscreen keeps a whole source line and all actions visible 
         }, reading);
         assert.deepEqual(visible, { line: true, fits: true }, width + "x" + height + " @" + scale + " reading=" + reading);
       }
-      await page.tap("#source-fullscreen-keyboard");
+      await tapVisible("source-fullscreen-keyboard", false);
       assert.equal(await page.evaluate(() => document.activeElement.id), "source");
     }
     await page.tap("#source-fullscreen-close");

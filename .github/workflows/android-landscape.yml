@@ -15,7 +15,7 @@ jobs:
           persist-credentials: false
       - name: Build proposed fullscreen changes locally
         env:
-          VITE_APP_BUILD_SHA: e527c3ff0bd1608d54dac0492a3f38d657b0c607
+          VITE_APP_BUILD_SHA: 5f0164a81d81c5d55d3e3171eb41dca7cb4a8a07
         run: |
           npm install --no-audit --no-fund
           npm run build
@@ -85,7 +85,7 @@ jobs:
           import {execFileSync} from "node:child_process";
           import fs from "node:fs";
           const URL = "http://127.0.0.1:4180/sentinel-ir-pwa/";
-          const BUILD = "e527c3ff";
+          const BUILD = "5f0164a8";
           const PKG = "com.brave.browser";
           const sleep = ms => new Promise(r=>setTimeout(r,ms));
           const adb = (...args) => execFileSync("adb",args,{timeout:30000,maxBuffer:8*1024*1024}).toString().trim();
