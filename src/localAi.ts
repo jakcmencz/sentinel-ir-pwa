@@ -1,3 +1,4 @@
+import { writeClipboardText, clipboardFailure } from "./clipboard";
 // The browser's native, on-device Prompt API is optional. No polyfill, fetch,
 // model download, or external provider is used. Keep the existing CSP intact.
 type BrowserSession = {
@@ -299,12 +300,12 @@ export function setupLocalAi() {
     const id = revision;
     if (!prompt) return;
     try {
-      await navigator.clipboard.writeText(prompt);
+      await writeClipboardText(prompt);
       if (id === revision) status.textContent = "Prompt copied. Paste into your trusted offline model.";
-    } catch {
+    } catch (error) {
       if (id === revision) {
         (preview.closest("details") as HTMLDetailsElement).open = true;
-        status.textContent = "Clipboard unavailable. Select and copy the prompt below.";
+        status.textContent = clipboardFailure(error, "Clipboard unavailable. Select and copy the prompt below.");
       }
     }
   });

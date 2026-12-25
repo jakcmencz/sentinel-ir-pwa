@@ -3871,3 +3871,65 @@ test("integrated ZIP checksum state revises report references, comparison cancel
     assert.deepEqual(errors,[]);assert.deepEqual(outside,[]);
   }finally{await context.close();}
 });
+
+test("offline clipboard serializes private IR and path-free exports across panels", async () => {
+  const page = await browser.newPage({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true });
+  try {
+    await page.goto(appUrl);
+    await page.waitForSelector('#offline-status[data-cache="ready"]');
+    await page.context().setOffline(true);
+    await page.reload();
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    await page.fill("#source", "export function SYNTHETIC_PRIVATE_IDENTIFIER(){ return 1; }");
+    await page.selectOption("#language-select", "javascript");
+    await page.tap("#analyze-button");
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    await page.tap("#tab-button-ir");
+    assert.match(await page.textContent("#ir-output"), /SYNTHETIC_PRIVATE_IDENTIFIER/);
+    await page.locator("#archive-input").setInputFiles({
+      name: "test.zip", mimeType: "application/zip", buffer: makeZip([{name:"private-SYNTHETIC_PATH.js",content:"export const a = 1;"}])
+    });
+    await page.waitForSelector('#archive-panel[data-scan="finished"]');
+    await page.evaluate(() => {
+      window.pendingCopies = [];
+      window.clipboardValue = "";
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+        writeText: text => new Promise((resolve, reject) => {
+          window.pendingCopies.push({text, resolve: () => { window.clipboardValue = text; resolve(); }, reject});
+        })
+      }});
+    });
+    await page.tap("#copy-ir");
+    await page.tap("#archive-copy-agent");
+    await page.waitForFunction(() => document.getElementById("archive-report-status").textContent.includes("Another copy is still pending"));
+    assert.equal(await page.evaluate(() => window.pendingCopies.length), 1);
+    // No false success on newer source while earlier raw copy finishes.
+    await page.fill("#source","export const newer = 2;");
+    await page.tap("#analyze-button");
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    await page.evaluate(() => window.pendingCopies[0].resolve());
+    assert.equal(await page.textContent("#copy-ir"), "Copy JSON");
+    await page.tap("#archive-copy-agent");
+    await page.evaluate(() => window.pendingCopies[1].resolve());
+    await page.waitForFunction(() => document.getElementById("archive-report-status").textContent.includes("Path-free agent summary copied"));
+    assert.doesNotMatch(await page.evaluate(() => window.clipboardValue), /SYNTHETIC_/);
+    // Reverse direction: a pending archive write also blocks other panels.
+    await page.tap("#archive-copy-report");
+    await page.locator("#local-ai > summary").tap();
+    await page.tap("#local-ai-copy");
+    await page.waitForFunction(() => document.getElementById("local-ai-message").textContent.includes("Another copy is still pending"));
+    await page.locator("#mcp-offline > summary").tap();
+    await page.fill("#mcp-offline-tools", "/tools/sentinel-ir-local");
+    await page.fill("#mcp-offline-project", "/work/project");
+    await page.tap("#copy-mcp-offline-config");
+    await page.waitForFunction(() => document.getElementById("mcp-offline-config-status").textContent.includes("Another copy is still pending"));
+    await page.tap("#copy-mcp-command");
+    await page.waitForFunction(() => document.getElementById("mcp-copy-status").textContent.includes("Another copy is still pending"));
+    assert.equal(await page.evaluate(() => window.pendingCopies.length), 3);
+    await page.evaluate(() => window.pendingCopies[2].reject(Error("denied")));
+    await page.waitForFunction(() => !document.getElementById("archive-copy-agent").disabled);
+    await page.tap("#copy-mcp-command");
+    await page.evaluate(() => window.pendingCopies[3].resolve());
+    await page.waitForFunction(() => document.getElementById("mcp-copy-status").textContent.startsWith("Copied."));
+  } finally { await page.close(); }
+});

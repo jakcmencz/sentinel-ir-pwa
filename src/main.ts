@@ -1,4 +1,5 @@
 import "./style.css";
+import { writeClipboardText, clipboardFailure, ClipboardBusyError } from "./clipboard";
 import { decodeSource } from "./sourceText.js";
 import type { ParseError } from "sentinel-ir";
 import { examples } from "./examples";
@@ -65,6 +66,7 @@ let activeRun = 0;
 let sourceRevision = 0;
 let fileName: string | null = null;
 let currentCompact: CompactIr | null = null;
+let compactCopyRevision = 0;
 let localAi: ReturnType<typeof setupLocalAi> | undefined;
 let hasUserSource = false;
 let hasUnsavedChanges = false;
@@ -294,6 +296,8 @@ function setEmptyState(mark: string, title: string, detail: string): void {
 function resetOutput(): void {
   $("cancel-analysis").hidden = true;
   currentCompact = null;
+  compactCopyRevision++;
+  $("copy-ir").textContent = "Copy JSON";
   localAi?.reset();
   delete document.documentElement.dataset.analysis;
   ($("copy-ir") as HTMLButtonElement).disabled = true;
@@ -832,19 +836,28 @@ function setupTabs(): void {
 
 async function copyCompactIr(): Promise<void> {
   if (!currentCompact) return;
+  const snapshot = currentCompact;
+  const revision = ++compactCopyRevision;
   const button = $("copy-ir") as HTMLButtonElement;
+  const current = () => revision === compactCopyRevision && snapshot === currentCompact;
   try {
-    await navigator.clipboard.writeText(JSON.stringify(currentCompact, null, 2));
+    await writeClipboardText(JSON.stringify(snapshot, null, 2));
+    if (!current()) return;
     button.textContent = "Copied";
-  } catch {
-    const range = document.createRange();
-    range.selectNodeContents($("ir-output"));
-    const selection = window.getSelection();
-    selection?.removeAllRanges();
-    selection?.addRange(range);
-    button.textContent = "Selected";
+  } catch (error) {
+    if (!current()) return;
+    if (error instanceof ClipboardBusyError) {
+      button.textContent = "Copy pending";
+    } else {
+      const range = document.createRange();
+      range.selectNodeContents($("ir-output"));
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      button.textContent = "Selected";
+    }
   }
-  window.setTimeout(() => { button.textContent = "Copy JSON"; }, 1400);
+  window.setTimeout(() => { if (current()) button.textContent = "Copy JSON"; }, 1400);
 }
 
 function setupFileLoading(): void {
@@ -1554,12 +1567,12 @@ function setupMcpIntegration(): void {
       if (!navigator.clipboard?.writeText) {
         throw new Error("Clipboard API is unavailable in this browser.");
       }
-      await navigator.clipboard.writeText(MCP_SETUP_COMMAND);
+      await writeClipboardText(MCP_SETUP_COMMAND);
       button.textContent = "Copied";
       status.textContent = "Copied. When connected, open a terminal in your project folder and paste the command.";
-    } catch {
-      button.textContent = "Copy unavailable";
-      status.textContent = "Clipboard access was blocked. Select the command above and copy it manually.";
+    } catch (error) {
+      button.textContent = error instanceof ClipboardBusyError ? "Copy pending" : "Copy unavailable";
+      status.textContent = clipboardFailure(error, "Clipboard access was blocked. Select the command above and copy it manually.");
     }
   });
 
@@ -1569,21 +1582,21 @@ function setupMcpIntegration(): void {
   installCommand.textContent = OFFLINE_MCP_INSTALL_COMMAND;
   installButton.addEventListener("click", async () => {
     try {
-      await navigator.clipboard.writeText(OFFLINE_MCP_INSTALL_COMMAND);
+      await writeClipboardText(OFFLINE_MCP_INSTALL_COMMAND);
       installButton.textContent = "Copied";
       installStatus.textContent = "Copied. Run this once while online, in a folder outside the project.";
-    } catch {
-      installStatus.textContent = "Clipboard access was blocked. Select and copy the install command manually.";
+    } catch (error) {
+      installStatus.textContent = clipboardFailure(error, "Clipboard access was blocked. Select and copy the install command manually.");
     }
   });
 
   const versionStatus = $("mcp-offline-version-status");
   $("copy-mcp-offline-versions").addEventListener("click", async () => {
     try {
-      await navigator.clipboard.writeText($("mcp-offline-versions").textContent!);
+      await writeClipboardText($("mcp-offline-versions").textContent!);
       versionStatus.textContent = "Copied. Run this in the folder where you ran the install command.";
-    } catch {
-      versionStatus.textContent = "Clipboard access was blocked. Select and copy the version check manually.";
+    } catch (error) {
+      versionStatus.textContent = clipboardFailure(error, "Clipboard access was blocked. Select and copy the version check manually.");
     }
   });
 
@@ -1617,13 +1630,13 @@ function setupMcpIntegration(): void {
     if (!json) return;
     const action = ++configAction;
     try {
-      await navigator.clipboard.writeText(json);
+      await writeClipboardText(json);
       if (action !== configAction) return;
       copy.textContent = "Copied";
       configStatus.textContent = "Copied. Merge the entry into your client configuration.";
-    } catch {
+    } catch (error) {
       if (action !== configAction) return;
-      configStatus.textContent = "Clipboard access was blocked. Download JSON or select and copy it manually.";
+      configStatus.textContent = clipboardFailure(error, "Clipboard access was blocked. Download JSON or select and copy it manually.");
     }
   });
   download.addEventListener("click", () => {
