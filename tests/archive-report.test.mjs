@@ -94,3 +94,15 @@ test("agent fallback counts exclude fully parsed capabilities", () => {
   assert.equal(report.indicators.fallbackCapabilities, 1);
   assert.deepEqual(report.review[0].capabilities, ["process_spawn"]);
 });
+
+test("invalid filename encoding is preserved as a fixed ID only in path-free agent report",()=>{
+  const entry={name:"PRIVATE_FILENAME_CANARY�.js",size:5,status:"Unsafe path",pathWarnings:["path_invalid_encoding"]};
+  const detailed=JSON.parse(projectReport("PRIVATE_ARCHIVE_CANARY.zip",[entry],0,"idle"));
+  assert.equal(detailed.files[0].analysisStatus,"Not eligible");
+  assert.deepEqual(detailed.files[0].pathWarnings,["path_invalid_encoding"]);
+  const safe=projectAgentSummary([entry],0,"idle",{});
+  assert.doesNotMatch(safe,/PRIVATE_FILENAME_CANARY|PRIVATE_ARCHIVE_CANARY|�/);
+  const agent=JSON.parse(safe);
+  assert.equal(agent.blockedEntries,1);
+  assert.deepEqual(agent.review[0].pathWarnings,["path_invalid_encoding"]);
+});
