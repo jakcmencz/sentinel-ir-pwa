@@ -25,8 +25,9 @@ async function serveBuild(port = 0, corrupt = () => false) {
       if (relative(root, path).startsWith("..")) { res.writeHead(404).end(); return; }
       const fault = corrupt(pathname);
       if (fault === "unavailable") { res.writeHead(503).end(); return; }
-      const bytes = Buffer.isBuffer(fault) ? fault : fault ? Buffer.from("wrong-version bytes") : await readFile(path);
-      res.setHeader("Content-Type", mimeTypes[extname(path)] || "application/octet-stream");
+      const metadataFault = fault === "bad-mime";
+      const bytes = Buffer.isBuffer(fault) ? fault : fault && !metadataFault ? Buffer.from("wrong-version bytes") : await readFile(path);
+      res.setHeader("Content-Type", metadataFault ? "text/plain" : mimeTypes[extname(path)] || "application/octet-stream");
       res.setHeader("Cache-Control", "no-store");
       res.end(bytes);
     } catch { res.writeHead(404).end(); }
@@ -613,4 +614,71 @@ test("parser failures invalidate readiness even without a new network or visibil
     await browser.close();
     await host.stop();
   }
+});
+
+test("byte-identical cache with unusable response metadata is not offline-ready", async () => {
+  let wrongType = false, requested = 0;
+  const server = await serveBuild(0, pathname => {
+    if (wrongType && /^\/sentinel-ir-pwa\/assets\/index-[^/]+\.js$/.test(pathname)) {
+      requested++; return "bad-mime";
+    }
+    return false;
+  });
+  const url = "http://127.0.0.1:" + server.port + prefix;
+  const browser = await chromium.launch({headless:true});
+  const context = await browser.newContext({viewport:{width:360,height:800},serviceWorkers:"allow"});
+  try {
+    const page = await context.newPage();
+    await page.goto(url);
+    await ready(page);
+    await done(page);
+    const changed = await page.evaluate(async () => {
+      const bad = [];
+      for (const name of await caches.keys()) {
+        const cache = await caches.open(name);
+        for (const key of await cache.keys()) {
+          const path = new URL(key.url).pathname;
+          const response = await cache.match(key), headers = new Headers(response.headers);
+          let status = 200;
+          if (/\/assets\/index-[^/]+\.js$/.test(path)) headers.set("Content-Type","text/plain");
+          else if (path.endsWith("/index.html") && !path.includes("/licenses/")) headers.set("Content-Disposition","attachment");
+          else if (path.endsWith("/tree-sitter-rust.wasm")) headers.set("Content-Type","application/octet-stream");
+          else if (/\/assets\/index-[^/]+\.css$/.test(path)) headers.set("Content-Type","text/css; charset=utf-16");
+          else if (path.endsWith("/icon-192.png")) status = 203;
+          else continue;
+          const bytes = await response.arrayBuffer();
+          await cache.put(key,new Response(bytes,{status,headers}));
+          bad.push(path);
+        }
+      }
+      return bad;
+    });
+    assert.equal(changed.length,5);
+    await context.setOffline(true);
+    await page.waitForFunction(()=>document.querySelector("#offline-status").textContent.includes("incomplete"));
+    const reply = await page.evaluate(() => new Promise(resolve=>{
+      const channel=new MessageChannel();channel.port1.onmessage=e=>{channel.port1.close();resolve(e.data)};
+      navigator.serviceWorker.controller.postMessage({type:"SENTINEL_OFFLINE_STATUS",repair:false},[channel.port2]);
+    }));
+    assert.equal(reply.missing,5);
+    assert.deepEqual(await page.evaluate(async paths=>Promise.all(paths.map(async path=>{
+      try {await fetch(path);return true;}catch{return false;}
+    })),changed),changed.map(()=>false));
+    wrongType=true;
+    await context.setOffline(false);
+    for(let i=0;i<100&&!requested;i++) await new Promise(resolve=>setTimeout(resolve,50));
+    assert.ok(requested>0);
+    await page.waitForFunction(()=>document.querySelector("#offline-status").textContent.includes("incomplete"));
+    wrongType=false;
+    await context.setOffline(true);
+    await page.waitForFunction(()=>!navigator.onLine);
+    await context.setOffline(false);
+    await ready(page);
+    await context.setOffline(true);
+    await page.reload();
+    await ready(page);await done(page);
+    await page.selectOption("#example-select","rust-command");
+    await done(page);
+    assert.equal(JSON.parse(await page.textContent("#ir-output")).analysisStatus,"complete");
+  } finally {await context.close();await browser.close();await server.stop();}
 });

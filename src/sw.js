@@ -26,8 +26,37 @@ clientsClaim();
 const byUrl = new Map(assets.map(entry => [new URL(entry.url, self.registration.scope).href, entry]));
 const byCacheKey = new Map(assets.map(entry => [getCacheKeyForURL(entry.url), entry]));
 
+// Body integrity alone is not enough: a cached response carrying identical
+// JavaScript bytes as text/plain will be rejected by the module loader.
+// Validate the serving metadata required by this build as well as its hash.
+// Accept ordinary server MIME aliases and optional charset parameters.
+const mediaTypes = Object.freeze({
+  js: ["text/javascript", "application/javascript", "text/ecmascript", "application/ecmascript",
+    "application/x-javascript", "application/x-ecmascript", "text/x-javascript", "text/x-ecmascript",
+    "text/jscript", "text/livescript", "text/javascript1.0", "text/javascript1.1",
+    "text/javascript1.2", "text/javascript1.3", "text/javascript1.4", "text/javascript1.5"],
+  css: ["text/css"], html: ["text/html"], wasm: ["application/wasm"],
+  svg: ["image/svg+xml"], png: ["image/png"],
+  webmanifest: ["application/manifest+json", "application/json"], txt: ["text/plain"]
+});
+function matchesMetadata(response, entry) {
+  if (!response || response.status !== 200 || !entry) return false;
+  const extension = new URL(entry.url, self.registration.scope).pathname.split(".").pop().toLowerCase();
+  const allowed = Object.hasOwn(mediaTypes, extension) ? mediaTypes[extension] : undefined;
+  const type = response.headers.get("content-type") || "";
+  const mediaType = type.split(";")[0].trim().toLowerCase();
+  if (!allowed?.includes(mediaType)) return false;
+  // A navigation must render the UTF-8 app rather than downloading or
+  // interpreting the same bytes using a different document character set.
+  if (/^\s*attachment(?:\s*;|\s*$)/i.test(response.headers.get("content-disposition") || "")) return false;
+  if (extension === "html" || extension === "css") {
+    const charset = type.match(/(?:^|;)\s*charset\s*=\s*"?([^";\s]+)"?/i);
+    if (charset && !/^utf-?8$/i.test(charset[1])) return false;
+  }
+  return true;
+}
 async function matchesBuild(response, entry) {
-  if (!response?.ok || !entry) return false;
+  if (!matchesMetadata(response, entry)) return false;
   try {
     const bytes = await response.arrayBuffer();
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-384", bytes));
@@ -102,7 +131,7 @@ async function restoreAssets() {
         mode: "same-origin", credentials: "same-origin", redirect: "error",
         cache: "reload", integrity: entry.integrity, signal: abort.signal
       });
-      if (response.ok) await cache.put(cacheKey, response);
+      if (await matchesBuild(response.clone(), entry)) await cache.put(cacheKey, response);
     } finally { clearTimeout(timeout); }
   }));
 }
