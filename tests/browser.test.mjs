@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import test, { after, before } from "node:test";
 import { chromium } from "playwright";
+import { encryptedArchive, makeZip, sampleArchive } from "./archive-fixtures.mjs";
 
 const origin = "http://127.0.0.1:4173";
 const appUrl = origin + "/sentinel-ir-pwa/";
@@ -1564,6 +1565,145 @@ test("fullscreen source viewer remains scrollable when opened after page pinch z
   await context.close();
 });
 
+
+test("ZIP inventory is local, paginated and keeps existing source untouched", async () => {
+  const context = await browser.newContext({ viewport: {width:320,height:720}, isMobile:true,
+    hasTouch:true, serviceWorkers:"allow" });
+  try {
+    const page = await context.newPage();
+    const outside = [], leaked = [];
+    context.on("request", r => {
+      if (new URL(r.url()).origin !== origin) outside.push(r.url());
+      if (r.url().includes("PRIVATE_ARCHIVE_FIXTURE") || (r.postData() || "").includes("PRIVATE_ARCHIVE_FIXTURE"))
+        leaked.push(r.url());
+    });
+    await page.goto(appUrl);
+    await page.waitForSelector('#offline-status[data-cache="ready"]', {timeout:60000});
+    await context.setOffline(true);
+    await page.reload({waitUntil:"networkidle"});
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    const originalIR = await page.locator("#ir-output").textContent();
+    const original = await page.locator("#source").inputValue();
+    const open = async (buffer, name = "project.zip") => {
+      await page.locator("#archive-input").setInputFiles({name, mimeType:"application/zip", buffer});
+      await page.waitForFunction(() => ["done", "error"].includes(document.querySelector("#archive-panel").dataset.state));
+    };
+    await open(sampleArchive());
+    assert.match(await page.locator("#archive-summary").innerText(), /30\/120 files are analysis candidates/);
+    assert.match(await page.locator("#archive-summary").innerText(), /0 files analyzed \(0%\) · 90 not eligible · 1 folder/);
+    assert.equal(await page.locator("#archive-detail").getAttribute("open"), null);
+    await page.locator("#archive-detail summary").tap();
+    assert.equal(await page.locator("#archive-list li").count(), 25);
+    for(let i=0;i<4;i++) await page.locator("#archive-next").tap();
+    assert.equal(await page.locator("#archive-page").innerText(), "Page 5 of 5");
+    assert.equal(await page.locator("#archive-list li").count(), 20);
+    assert.ok(await page.locator("#archive-next").isDisabled());
+    assert.match(await page.locator("#archive-list").innerText(), /Unsupported type/);
+    assert.equal(await page.locator("#source").inputValue(), original);
+    assert.equal(await page.locator("#ir-output").textContent(), originalIR);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth+1), true);
+
+    // Independent file types and metadata caps. No entry is decompressed.
+    await page.locator("#source").fill("const privateDraft = true;");
+    await open(makeZip([
+      {name:"name.js", content:"const x = 1;", deflate:true},
+      {name:"link.js", content:"../outside", mode:0o120777},
+      {name:"empty.py", content:""},
+      {name:"big.rs", content:Buffer.alloc(2*1024*1024+1, 65), deflate:true},
+      {name:"nested.zip", content:sampleArchive()},
+    ]));
+    assert.match(await page.locator("#archive-summary").innerText(), /1\/5 files are analysis candidates/);
+    await page.locator("#archive-detail summary").tap();
+    const detail = await page.locator("#archive-list").innerText();
+    for(const reason of ["Candidate","Link or special file","Empty","Too large","Unsupported type"]) assert.ok(detail.includes(reason), reason);
+    assert.equal(await page.locator("#source").inputValue(), "const privateDraft = true;");
+    assert.equal(await page.locator("#result-panel").getAttribute("data-state"), "stale");
+
+    await open(makeZip([{name:"../outside.js",content:"const x=1;"}]));
+    const unsafe = await page.locator("#archive-panel").getAttribute("data-state");
+    if (unsafe === "done") assert.match(await page.locator("#archive-summary").innerText(), /0\/1 files are analysis candidates/);
+    else assert.match(await page.locator("#archive-status").innerText(), /Could not read/);
+
+    await open(makeZip([{name:"same.js",content:"one"},{name:"same.js",content:"two"}]));
+    assert.equal(await page.locator("#archive-panel").getAttribute("data-state"), "error");
+    assert.ok(await page.locator("#archive-summary").isHidden());
+
+    await open(encryptedArchive());
+    assert.match(await page.locator("#archive-summary").innerText(), /0\/1 files are analysis candidates/);
+    await page.locator("#archive-detail summary").tap();
+    assert.match(await page.locator("#archive-list").innerText(), /Encrypted/);
+    const forged = sampleArchive();
+    forged.writeUInt32LE(0x7ffffff0, forged.length - 22 + 12);
+    await open(forged);
+    assert.equal(await page.locator("#archive-panel").getAttribute("data-state"), "error");
+    assert.ok(await page.locator("#archive-summary").isHidden());
+
+    await open(Buffer.from("not a ZIP"));
+    assert.equal(await page.locator("#archive-panel").getAttribute("data-state"), "error");
+    assert.ok(await page.locator("#archive-detail").isHidden());
+    await open(makeZip([]));
+    assert.match(await page.locator("#archive-summary").innerText(), /0\/0 files/);
+    await open(makeZip(Array.from({length:1001}, (_,i)=>({name:"entry-"+i+".js",content:"x"}))));
+    assert.match(await page.locator("#archive-status").innerText(), /1,000 entries/);
+    assert.ok(await page.locator("#archive-summary").isHidden());
+    await open(Buffer.alloc(16*1024*1024+1));
+    assert.match(await page.locator("#archive-status").innerText(), /16 MiB/);
+    await open(Buffer.from("not supported"), "archive.rar");
+    assert.match(await page.locator("#archive-status").innerText(), /RAR/);
+    await page.locator("#file-input").setInputFiles({name:"project.zip",mimeType:"application/zip",buffer:sampleArchive()});
+    await page.waitForSelector('#archive-panel[data-state="done"]');
+    assert.match(await page.locator("#archive-summary").innerText(), /30\/120 files are analysis candidates/);
+    assert.equal(await page.locator("#source").inputValue(), "const privateDraft = true;");
+    await page.locator("#archive-clear").tap();
+    assert.equal(await page.locator("#archive-panel").getAttribute("data-state"), "idle");
+    assert.ok(await page.locator("#archive-summary").isHidden());
+    assert.equal(await page.locator("#source").inputValue(), "const privateDraft = true;");
+    assert.deepEqual(outside, []);
+    assert.deepEqual(leaked, []);
+  } finally { await context.close(); }
+});
+
+test("ZIP inventory cancellation and watchdog never overwrite the source", async () => {
+  const context = await browser.newContext({serviceWorkers:"block"});
+  try {
+    await context.addInitScript(() => {
+      const RealWorker = window.Worker;
+      let archiveWorkers = 0;
+      window.Worker = class extends RealWorker {
+        constructor(url, options) {
+          super(url, options);
+          this.stall = options?.name === "sentinel-ir-archive" && ++archiveWorkers <= 2;
+        }
+        postMessage(message, ...args) {
+          if (this.stall) return;
+          return super.postMessage(message, ...args);
+        }
+      };
+    });
+    const page = await context.newPage();
+    await page.clock.install();
+    await page.goto(appUrl);
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    await page.locator("#source").fill("const unsaved = 1;");
+    const open = () => page.locator("#archive-input").setInputFiles({name:"project.zip",mimeType:"application/zip",buffer:sampleArchive()});
+    await open();
+    await page.waitForSelector('#archive-panel[data-state="running"]');
+    await page.locator("#archive-clear").click();
+    assert.equal(await page.locator("#archive-panel").getAttribute("data-state"), "idle");
+    assert.equal(await page.locator("#source").inputValue(), "const unsaved = 1;");
+    await open();
+    await page.waitForSelector('#archive-panel[data-state="running"]');
+    await page.clock.fastForward(21000);
+    await page.waitForSelector('#archive-panel[data-state="error"]');
+    assert.match(await page.locator("#archive-status").innerText(), /timed out/);
+    await open();
+    await page.waitForSelector('#archive-panel[data-state="done"]');
+    assert.match(await page.locator("#archive-summary").innerText(), /30\/120/);
+    await page.clock.fastForward(21000);
+    assert.equal(await page.locator("#archive-panel").getAttribute("data-state"), "done");
+    assert.equal(await page.locator("#source").inputValue(), "const unsaved = 1;");
+  } finally { await context.close(); }
+});
 
 test("Paste code reads the real clipboard offline and safely handles refusals and newer edits", async () => {
   const context = await browser.newContext({ viewport: { width: 320, height: 720 },

@@ -18,6 +18,8 @@ test("production build contains the PWA shell, worker and all parser assets", as
   assert.ok(manifest.icons.some(icon => icon.sizes === "512x512"));
 
   await stat(path.join(dist, "worker.js"));
+  await stat(path.join(dist, "archive-worker.js"));
+  assert.ok(serviceWorker.includes("archive-worker.js"), "archive reader must be precached");
   await stat(path.join(dist, "tree-sitter.wasm"));
   const grammars = [
     "tree-sitter-javascript.wasm",
@@ -36,4 +38,6 @@ test("production build contains the PWA shell, worker and all parser assets", as
   assert.ok(licenses.includes("web-tree-sitter-LICENSE.txt"));
   assert.ok(licenses.includes("tree-sitter-javascript-LICENSE.txt"));
   assert.ok(licenses.includes("workbox-LICENSE.txt"));
+  assert.ok(licenses.includes("zip-js-LICENSE.txt"));
+  assert.ok(serviceWorker.includes("zip-js-LICENSE.txt"));
 });

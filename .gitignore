@@ -159,6 +159,7 @@ vite.config.ts.timestamp-*
 # Sentinel-IR PWA generated assets
 dist/
 public/worker.js
+public/archive-worker.js
 public/tree-sitter.wasm
 public/wasm/
 public/licenses/

@@ -38,6 +38,18 @@ await build({
   }
 });
 
+// A separate bounded archive worker reads metadata only; no entry content.
+await build({
+  entryPoints: [path.join(root, "src", "archive-worker.js")],
+  outfile: path.join(publicDir, "archive-worker.js"),
+  bundle: true,
+  minify: true,
+  platform: "browser",
+  format: "iife",
+  target: ["es2022"],
+  logLevel: "warning"
+});
+
 // Keep the tree-sitter runtime and all five grammars at stable same-origin URLs.
 await cp(path.join(webTreeSitterDir, "tree-sitter.wasm"), path.join(publicDir, "tree-sitter.wasm"));
 const grammars = [
@@ -60,6 +72,7 @@ const licenseFiles = {
   "tree-sitter-javascript-LICENSE.txt": path.join(root, "third-party", "tree-sitter-javascript-LICENSE.txt"),
   "web-tree-sitter-LICENSE.txt": path.join(webTreeSitterDir, "LICENSE"),
   "workbox-LICENSE.txt": path.join(root, "third-party", "workbox-LICENSE.txt"),
+  "zip-js-LICENSE.txt": path.join(root, "node_modules", "@zip.js", "zip.js", "LICENSE"),
   "sentinel-ir-pwa-LICENSE.txt": path.join(root, "LICENSE")
 };
 for (const [name, source] of Object.entries(licenseFiles)) {
@@ -83,5 +96,6 @@ await writeFile(path.join(licensesDir, "index.html"), `<!doctype html>
 <li><a href="tree-sitter-rust-LICENSE.txt">tree-sitter-rust license</a></li>
 <li><a href="tree-sitter-javascript-LICENSE.txt">tree-sitter-javascript license</a></li>
 <li><a href="workbox-LICENSE.txt">Workbox license</a></li>
+<li><a href="zip-js-LICENSE.txt">zip.js license</a></li>
 <li><a href="sentinel-ir-pwa-LICENSE.txt">Sentinel-IR PWA license</a></li>
 </ul></html>`);

@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import test, { after, before } from "node:test";
 import { firefox, webkit } from "playwright";
+import { sampleArchive } from "./archive-fixtures.mjs";
 
 const browserName = process.env.PLAYWRIGHT_BROWSER;
 const browserType = { firefox, webkit }[browserName];
@@ -108,6 +109,14 @@ test("cross-browser smoke test", { skip: !browserSelected }, async () => {
   await page.selectOption("#example-select", "rust-command");
   await page.waitForSelector('#result-panel[data-state="done"]');
   assert.equal(JSON.parse(await page.locator("#ir-output").textContent()).analysisStatus, "complete");
+  await page.locator("#archive-input").setInputFiles({name:"offline.zip",mimeType:"application/zip",buffer:sampleArchive()});
+  await page.waitForSelector('#archive-panel[data-state="done"]');
+  assert.match(await page.locator("#archive-summary").innerText(), /30\/120 files are analysis candidates/);
+  assert.match(await page.locator("#archive-summary").innerText(), /0 files analyzed/);
+  await page.locator("#archive-detail summary").click();
+  assert.equal(await page.locator("#archive-list li").count(), 25);
+  await page.locator("#archive-next").click();
+  assert.match(await page.locator("#archive-page").innerText(), /Page 2 of 5/);
   await page.locator("#mcp-offline summary").click();
   await page.locator("#mcp-offline-tools").fill("/home/test/sentinel-ir-local");
   await page.locator("#mcp-offline-project").fill("/home/test/project");
