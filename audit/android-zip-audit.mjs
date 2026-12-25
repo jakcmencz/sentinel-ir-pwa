@@ -177,8 +177,10 @@ try{
    try{
      must(!(await pageInfo()).online,"Network unexpectedly connected");
      // Reset previous project and configure auto analysis for this fixture.
+     // A rejected archive intentionally hides Clear and leaves data-state=error.
+     // The next input change safely resets that state; do not wait for idle.
      if(await visible("archive-clear"))await click("archive-clear");
-     await waitFor(()=>evalJS("document.querySelector('#archive-panel').dataset.state==='idle'"),12000);
+     await waitFor(()=>evalJS("['idle','error'].includes(document.querySelector('#archive-panel').dataset.state)"),12000);
      await evalJS("(()=>{const e=document.querySelector('#archive-auto');e.checked="+(c.scenario!=="cancel") +";e.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
      await injectFile(c);
      if(c.scenario==="cancel"){
@@ -206,7 +208,7 @@ try{
    if(issues.some(i=>i.assertion==="runner exception")){
      try{
        const p=await pageInfo();
-       if(!p||p.online||p.cache!=="ready")throw Error("Page not ready");
+       if(!p||p.online||p.cache!=="ready"||!(await evalJS("['idle','error','done'].includes(document.querySelector('#archive-panel').dataset.state)")))throw Error("Page not ready");
      }catch(e){console.log("Reconnecting after harness loss:",e.message);ws?.close();adb("shell","am","force-stop",PKG);await sleep(1000);await openReady();await waitFor(()=>evalJS("document.querySelector('#offline-status')?.dataset.cache==='ready'"),90000);must(!(await pageInfo()).online,"Recovery lost offline state");await installDownloadObserver();}
    }
  }
