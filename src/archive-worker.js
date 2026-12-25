@@ -1,4 +1,5 @@
 import { ArchiveLimitError, describe, readDirectory } from "./archiveReader.js";
+import { verifyArchiveIntegrity } from "./archiveIntegrity.js";
 
 // ZIP metadata and bounded nested gzip/USTAR headers. Never extract files to disk, follow links, or
 // contact a host. The dedicated worker can be terminated if parsing stalls.
@@ -9,7 +10,12 @@ for (const name of ["XMLHttpRequest", "WebSocket", "EventSource", "WebTransport"
 }
 
 self.onmessage = async ({ data }) => {
-  if (data?.type !== "inventory" || !(data.file instanceof Blob)) return;
+  if (!["inventory","verify-integrity"].includes(data?.type) || !(data.file instanceof Blob)) return;
+  if(data.type==="verify-integrity") {
+    try {self.postMessage({type:"integrity",result:await verifyArchiveIntegrity(data.file)});}
+    catch {self.postMessage({type:"integrity-error"});}
+    return;
+  }
   let zip;
   try {
     const directory = await readDirectory(data.file);

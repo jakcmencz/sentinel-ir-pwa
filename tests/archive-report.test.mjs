@@ -4,7 +4,8 @@ import { readFile } from "node:fs/promises";
 import ts from "typescript";
 const code=await readFile(new URL("../src/archiveReport.ts",import.meta.url),"utf8");
 const {outputText}=ts.transpileModule(code,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}});
-const {projectReport,projectAgentSummary,reviewPriority,needsReview,notAnalyzed}=await import("data:text/javascript;base64,"+Buffer.from(outputText).toString("base64"));
+const reportModule=await import("data:text/javascript;base64,"+Buffer.from(outputText).toString("base64"));
+const {projectReport,projectAgentSummary,reviewPriority,needsReview,notAnalyzed}=reportModule;
 test("project triage prioritizes known risk and uncertainty, never depicts an incomplete parse as low risk",()=>{
   const entry=(status,risk)=>({name:status,size:1,status:"Candidate",result:{status,risk,detail:""}});
   const entries=[entry("Complete","low"),entry("Incomplete","low"),entry("Complete","critical"),entry("Complete","high"),entry("Failed"),entry("Complete","medium"),entry("Complete","constructor"),entry("Skipped")];
@@ -121,4 +122,63 @@ test("expanded nested archive count survives detailed and path-free exports; blo
   const result=JSON.parse(agent);
   assert.equal(result.coverage.expandedArchives,1);
   assert.equal(result.review[0].inventoryStatus,"Nested archive not expanded");
+});
+
+test("random report identity binds a revision and entry without a content fingerprint",()=>{
+  const { projectReport,projectAgentSummary,newAnalysisIdentity,nextAnalysisRevision,resolveReportEntry }=reportModule;
+  const first=newAnalysisIdentity(), other=newAnalysisIdentity(), second=nextAnalysisRevision(first);
+  assert.notEqual(first.analysisId,other.analysisId);
+  assert.equal(first.revision,1); assert.equal(second.revision,2);
+  assert.equal(first.analysisId,second.analysisId);
+  const files=[
+    {name:"SOURCE_CANARY.md",status:"Candidate",size:5,result:{status:"Text checked",detail:"SOURCE_CANARY",promptCount:1}},
+    {name:"private.bin",status:"Unsupported type",size:5}
+  ];
+  const detailed=JSON.parse(projectReport("PRIVATE_ARCHIVE.zip",files,0,"partial",0,first));
+  const agentJson=projectAgentSummary(files,0,"partial",{},0,first);
+  const agent=JSON.parse(agentJson);
+  assert.doesNotMatch(agentJson,/SOURCE_CANARY|PRIVATE_ARCHIVE|private\.bin/);
+  assert.equal(detailed.analysisId,agent.analysisId); assert.equal(detailed.revision,agent.revision);
+  const ref=first.analysisId+"/1/#1";
+  assert.deepEqual(resolveReportEntry(ref,first,files.length),{entry:1});
+  assert.deepEqual(resolveReportEntry(ref,second,files.length),{error:"stale"});
+  assert.deepEqual(resolveReportEntry(ref,other,files.length),{error:"stale"});
+  assert.deepEqual(resolveReportEntry(ref,null,files.length),{error:"stale"});
+  for(const malformed of ["#1",first.analysisId+"/0/#1",first.analysisId+"/01/#1",first.analysisId+"/1/#01",first.analysisId+"/1/#0",first.analysisId+"/9007199254740992/#1",first.analysisId+"/1/#1/private"]) {
+    assert.deepEqual(resolveReportEntry(malformed,first,files.length),{error:"format"});
+  }
+  assert.deepEqual(resolveReportEntry(first.analysisId+"/1/#3",first,files.length),{error:"missing"});
+  for(const invalid of [{analysisId:"PHISH_CANARY",revision:1},{analysisId:first.analysisId+"\n",revision:1},{analysisId:first.analysisId,revision:"PHISH_CANARY"}, {analysisId:first.analysisId,revision:-1}]){
+    const json=JSON.parse(projectAgentSummary(files,0,"partial",{},0,invalid));
+    assert.deepEqual([json.analysisId,json.revision],[null,null]);
+  }
+});
+
+test("limitations distinguish unsupported, blocked, incomplete, capped and text-only checks without revealing private paths",()=>{
+  const {archiveLimitations,projectAgentSummary,projectReport}=reportModule;
+  const files=[
+    {name:"private.js",status:"Candidate",size:5,result:{status:"Incomplete",detail:""}},
+    {name:"private.patch",status:"Candidate",size:5,result:{status:"Text checked",detail:"",promptCapped:true,promptCount:2,promptLocations:[{signal:"prompt_override",line:1}]}},
+    {name:"private.pdf",status:"Unsupported type",size:5},
+    {name:"private-secret",status:"Encrypted",size:5},
+    {name:"pending.js",status:"Candidate",size:5}
+  ];
+  const expected={publisherIdentityVerified:false,dependencyVulnerabilityDatabaseChecked:false,codeOrInstallScriptsExecuted:false,crossFileFlowVerified:false,
+    patchesNotApplied:1,unsupportedFiles:1,noSuccessfulContentCheck:3,incompleteParses:1,textOnlyChecks:1,cappedTextChecks:1,omittedSignalDetails:1,blockedFiles:1};
+  assert.deepEqual(archiveLimitations(files),expected);
+  const agent=projectAgentSummary(files,0,"partial",{});
+  assert.doesNotMatch(agent,/private|pending\.js/);
+  assert.deepEqual(JSON.parse(agent).limitations,expected);
+  assert.deepEqual(JSON.parse(projectReport("private.zip",files,0,"partial")).limitations,expected);
+});
+
+test("integrity report projects only fixed counters; hashes and paths stay in local detailed export",()=>{
+  const marker="CANARY_PRIVATE_CHECKSUM";
+  const integrity={archiveSha256:marker,publisherVerified:false,counts:{manifests:1,validManifests:1,invalidManifests:0,skippedManifests:0,references:1,matched:0,mismatched:1,missingTargets:0,ambiguous:0,unverified:0,unlistedFiles:0,scopeFiles:1,extra:marker},
+    manifests:[{path:marker,scope:marker,status:"valid"}],checks:[{path:marker,manifest:marker,scope:marker,expected:marker,actual:marker,status:"mismatch"}]};
+  const agent=projectAgentSummary([],0,"finished",{},0,undefined,integrity);
+  assert.doesNotMatch(agent,/CANARY_PRIVATE_CHECKSUM/);
+  assert.equal(JSON.parse(agent).integrity.counts.mismatched,1);
+  assert.equal(JSON.parse(agent).integrity.publisherVerified,false);
+  assert.match(projectReport("archive.zip",[],0,"finished",0,undefined,integrity),/CANARY_PRIVATE_CHECKSUM/);
 });
