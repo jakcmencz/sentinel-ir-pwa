@@ -3933,3 +3933,44 @@ test("offline clipboard serializes private IR and path-free exports across panel
     await page.waitForFunction(() => document.getElementById("mcp-copy-status").textContent.startsWith("Copied."));
   } finally { await page.close(); }
 });
+
+test("native offline paste preserves selected draft when resulting UTF-8 source exceeds 2 MiB", async () => {
+  const context = await browser.newContext({viewport:{width:360,height:800},isMobile:true,hasTouch:true,permissions:["clipboard-read","clipboard-write"]});
+  try {
+    const page = await context.newPage();
+    await page.goto(appUrl);
+    await page.waitForSelector('#offline-status[data-cache="ready"]');
+    await context.setOffline(true);
+    await page.reload();
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    const original = "export const KEEP_THIS_DRAFT = 1;";
+    await page.fill("#source",original);
+    // Select all, as a developer often does when replacing a draft.
+    // Test both simple byte excess and UTF-8 excess below the code-unit cap.
+    for(const text of ["x".repeat(2*1024*1024+1),"é".repeat(1024*1024+1)]) {
+      await page.focus("#source");
+      await page.evaluate(()=>document.getElementById("source").select());
+      await page.evaluate(t=>navigator.clipboard.writeText(t),text);
+      await page.keyboard.press("Control+V");
+      await page.waitForFunction(()=>document.getElementById("paste-status").textContent.includes("Paste would exceed"));
+      assert.equal(await page.inputValue("#source"),original);
+      assert.equal(await page.locator("#analyze-button").isEnabled(),true);
+    }
+    // A small native paste remains normal editor input, including in fullscreen.
+    await page.tap("#editor-fullscreen-button");
+    await page.locator("#source").focus();
+    await page.evaluate(()=>document.getElementById("source").select());
+    await page.evaluate(()=>navigator.clipboard.writeText("x".repeat(2*1024*1024+1)));
+    await page.keyboard.press("Control+V");
+    await page.waitForSelector("#fullscreen-paste-status:not([hidden])");
+    assert.match(await page.textContent("#fullscreen-paste-status"),/current code is unchanged/);
+    assert.equal(await page.inputValue("#source"),original);
+    await page.evaluate(()=>document.getElementById("source").select());
+    await page.evaluate(()=>navigator.clipboard.writeText("export const valid = 2;"));
+    await page.keyboard.press("Control+V");
+    await page.waitForFunction(()=>document.getElementById("source").value==="export const valid = 2;");
+    assert.equal(await page.locator("#fullscreen-paste-status").isHidden(),true);
+    await page.tap("#source-fullscreen-close");
+    assert.equal(await page.inputValue("#source"),"export const valid = 2;");
+  } finally {await context.close();}
+});
