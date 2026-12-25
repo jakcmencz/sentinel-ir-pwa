@@ -1736,6 +1736,52 @@ test("WASM startup failure releases the pending analysis UI", async () => {
 
 
 
+test("a silent worker can be canceled or times out, preserving source and allowing retry", async () => {
+  const context = await browser.newContext({ serviceWorkers: "block" });
+  try {
+    await context.addInitScript(() => {
+      // Only the first two requests are deliberately lost; subsequent
+      // attempts use the actual parser worker and prove recovery.
+      const RealWorker = window.Worker;
+      let created = 0;
+      window.Worker = class extends RealWorker {
+        constructor(...args) {
+          super(...args);
+          this.stall = ++created <= 2;
+        }
+        postMessage(message, ...args) {
+          if (this.stall && message.type === "analyze") return;
+          return super.postMessage(message, ...args);
+        }
+      };
+    });
+    const page = await context.newPage();
+    await page.clock.install();
+    await page.goto(appUrl);
+    await page.waitForSelector('#result-panel[data-state="running"]');
+    const original = await page.locator("#source").inputValue();
+    await page.locator("#cancel-analysis").click();
+    await page.waitForSelector('#result-panel[data-state="stale"]');
+    assert.equal(await page.locator("#source").inputValue(), original);
+    assert.equal(await page.locator("#analyze-button").isEnabled(), true);
+    await page.locator("#analyze-button").click();
+    await page.waitForSelector('#result-panel[data-state="running"]');
+    await page.clock.fastForward(125000);
+    await page.waitForSelector('#result-panel[data-state="error"]');
+    assert.match(await page.locator("#error-message").innerText(), /timed out/i);
+    assert.equal(await page.locator("#source").inputValue(), original);
+    assert.equal(await page.locator("#copy-ir").isDisabled(), true);
+    assert.equal(await page.locator("#analyze-button").isEnabled(), true);
+    await page.locator("#analyze-button").click();
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    assert.equal(await page.locator("#source").inputValue(), original);
+    assert.equal(JSON.parse(await page.locator("#ir-output").textContent()).analysisStatus, "complete");
+    // Previously scheduled timeouts must not invalidate an already completed analysis.
+    await page.clock.fastForward(125000);
+    assert.equal(await page.locator("#result-panel").getAttribute("data-state"), "done");
+  } finally { await context.close(); }
+});
+
 test("completed analyses reuse the initialized parser worker", async () => {
   const context = await browser.newContext();
   await context.addInitScript(() => {

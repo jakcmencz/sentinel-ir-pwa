@@ -27,6 +27,7 @@ type WorkerReply = {
 type PendingRequest = {
   resolve: (value: AnalysisResult) => void;
   reject: (error: Error) => void;
+  timeout: number;
 };
 type BeforeInstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -34,6 +35,8 @@ type BeforeInstallPromptEvent = Event & {
 };
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
+// Leave ample room for slow mobile devices while preventing an endless spinner.
+const ANALYSIS_TIMEOUT_MS = 120_000;
 const MCP_SETUP_COMMAND = "npx -y sentinel-ir-mcp@stable-0.5 setup";
 const BASE_URL = import.meta.env.BASE_URL;
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
@@ -106,15 +109,20 @@ function element<K extends keyof HTMLElementTagNameMap>(
 }
 
 function rejectPending(message: string): void {
-  for (const request of pending.values()) request.reject(new Error(message));
+  for (const request of pending.values()) {
+    window.clearTimeout(request.timeout);
+    request.reject(new Error(message));
+  }
   pending.clear();
 }
 
 function createWorker(): Worker {
   const url = new URL(BASE_URL + "worker.js", window.location.origin);
   const instance = new Worker(url, { name: "sentinel-ir-analysis" });
+  document.documentElement.dataset.engine = "loading";
 
   instance.onmessage = (event: MessageEvent<WorkerReply>) => {
+    if (worker !== instance) return;
     const message = event.data;
     if (message.type === "worker-started" && message.version) {
       $("engine-version").textContent = "v" + message.version;
@@ -137,6 +145,7 @@ function createWorker(): Worker {
     const request = pending.get(message.id);
     if (!request) return;
     pending.delete(message.id);
+    window.clearTimeout(request.timeout);
     if (message.type === "analysis-error") {
       request.reject(new Error(message.error || "Analysis failed."));
     } else if (message.full && message.compact) {
@@ -148,10 +157,19 @@ function createWorker(): Worker {
 
   instance.onerror = event => {
     event.preventDefault();
+    if (worker !== instance) return;
+    document.documentElement.dataset.engine = "error";
     rejectPending(event.message || "The analysis worker stopped.");
     instance.terminate();
     if (worker === instance) worker = null;
     showError(event.message || "The analysis worker stopped.");
+  };
+  instance.onmessageerror = () => {
+    if (worker !== instance) return;
+    document.documentElement.dataset.engine = "error";
+    instance.terminate();
+    worker = null;
+    rejectPending("The analysis worker returned an unreadable response. Try again.");
   };
   return instance;
 }
@@ -162,6 +180,7 @@ function cancelPreviousAnalysis(): void {
   if (!worker || pending.size === 0) return;
   worker.terminate();
   worker = null;
+  document.documentElement.dataset.engine = "idle";
   rejectPending("Analysis was replaced by a newer request.");
 }
 
@@ -172,8 +191,22 @@ function analyzeInWorker(source: string, language: string, target?: string): Pro
   if (target) options.target = target;
 
   return new Promise((resolve, reject) => {
-    pending.set(id, { resolve, reject });
-    activeWorker.postMessage({ type: "analyze", id, source, options });
+    const timeout = window.setTimeout(() => {
+      if (worker !== activeWorker || !pending.has(id)) return;
+      activeWorker.terminate();
+      worker = null;
+      document.documentElement.dataset.engine = "error";
+      rejectPending("Analysis timed out. Your source is unchanged. Try again or use a smaller file.");
+    }, ANALYSIS_TIMEOUT_MS);
+    pending.set(id, { resolve, reject, timeout });
+    try {
+      activeWorker.postMessage({ type: "analyze", id, source, options });
+    } catch (error) {
+      activeWorker.terminate();
+      worker = null;
+      document.documentElement.dataset.engine = "error";
+      rejectPending(error instanceof Error ? error.message : String(error));
+    }
   });
 }
 
@@ -251,6 +284,7 @@ function setEmptyState(mark: string, title: string, detail: string): void {
 }
 
 function resetOutput(): void {
+  $("cancel-analysis").hidden = true;
   currentCompact = null;
   delete document.documentElement.dataset.analysis;
   ($("copy-ir") as HTMLButtonElement).disabled = true;
@@ -518,6 +552,7 @@ async function runAnalysis(navigate = false): Promise<void> {
   analyzeButton.classList.add("is-busy");
   analyzeButton.querySelector("span:first-child")!.textContent = "Analyzing locally…";
   resultPanel.dataset.state = "running";
+  $("cancel-analysis").hidden = false;
   $("result-meta").textContent = "Parsing source with WebAssembly…";
   const riskPill = $("risk-pill");
   riskPill.textContent = "Analyzing";
@@ -581,9 +616,11 @@ async function runAnalysis(navigate = false): Promise<void> {
     $("ir-bytes").textContent = "—";
     $("incomplete-warning").hidden = true;
     showError("Analysis failed: " + (error instanceof Error ? error.message : String(error)));
-    $("result-meta").textContent = "The analysis did not complete.";
+    $("result-meta").textContent = error instanceof Error && error.message.startsWith("Analysis timed out")
+      ? "Analysis timed out. Your source is unchanged." : "The analysis did not complete.";
   } finally {
     if (token === activeRun) {
+      $("cancel-analysis").hidden = true;
       analyzeButton.disabled = sourceByteLength() > MAX_FILE_BYTES;
       analyzeButton.classList.remove("is-busy");
       analyzeButton.querySelector("span:first-child")!.textContent = "Analyze locally";
@@ -867,8 +904,10 @@ async function refreshOfflineStatus(): Promise<void> {
     return;
   }
 
+  badge.dataset.cache = "checking";
+  label.textContent = "Verifying offline cache";
   try {
-    // Check the active worker's exact revision keys first; a complete cache
+    // Check the active worker's exact revision keys and bytes; a complete cache
     // needs no network. A connected browser can restore missing assets,
     // with an integrity check inside the worker.
     let result = await checkActiveWorkerCache(controller, false);
@@ -910,6 +949,7 @@ function setupNetworkAndUpdates(): void {
 
   const refreshConnection = () => {
     refreshNetwork();
+    retryInterruptedUpdate();
     if (offlineRegistrationFailed && navigator.onLine && !navigator.serviceWorker?.controller) {
       beginRegistration();
     }
@@ -933,7 +973,25 @@ function setupNetworkAndUpdates(): void {
   let updateTimer: number | undefined;
   let registering = false;
   let registrationAttempt = 0;
+  let registeredWorker: ServiceWorkerRegistration | undefined;
+  let updateInterrupted = false;
   const retryOfflineButton = $<HTMLButtonElement>("retry-offline");
+
+  function announceWaiting(): void {
+    // Workbox can miss the second waiting event after a failed installation,
+    // notably if the update is retried in the same tab. Native registration is
+    // authoritative. Never replace another editor or claim it was reloaded.
+    if (!registeredWorker?.waiting || !navigator.serviceWorker.controller || activated) return;
+    updateInterrupted = false;
+    button.hidden = false;
+  }
+  function retryInterruptedUpdate(): void {
+    if (!updateInterrupted || !navigator.onLine || !registeredWorker) return;
+    announceWaiting();
+    if (!updateInterrupted || registeredWorker.installing) return;
+    updateInterrupted = false;
+    void registeredWorker.update().catch(() => { updateInterrupted = true; });
+  }
 
   const reloadApprovedSource = (): void => {
     // The prompt below already covered this version of the editor.
@@ -1002,16 +1060,23 @@ function setupNetworkAndUpdates(): void {
           failInitialSetup("Offline worker registration was not available.");
           return;
         }
+        registeredWorker = registration;
+        announceWaiting();
         const checkInstallation = (): void => {
           if (attempt !== registrationAttempt || navigator.serviceWorker.controller) return;
           if (!registration.active && !registration.waiting && !registration.installing)
             failInitialSetup("The initial offline download did not finish. Retry when connected.");
         };
         const observe = (): void => {
+          announceWaiting();
           const installing = registration.installing;
           if (!installing) { checkInstallation(); return; }
           installing.addEventListener("statechange", () => {
+            if (installing.state === "installed") {
+              window.setTimeout(announceWaiting, 0);
+            }
             if (installing.state === "redundant") {
+              if (navigator.serviceWorker.controller && !registration.waiting) updateInterrupted = true;
               // Give the browser a frame to clear a failed installation,
               // without misclassifying a successfully replaced worker.
               window.setTimeout(checkInstallation, 100);
@@ -1055,7 +1120,12 @@ function setupNetworkAndUpdates(): void {
     };
     // Sending SKIP_WAITING can succeed without a waiting worker to receive it.
     updateTimer = window.setTimeout(() => retry("Activation timed out. Try again when online."), 15000);
-    await attemptServiceWorkerUpdate(() => updateServiceWorker!(true), retry);
+    await attemptServiceWorkerUpdate(async () => {
+      // Use the actual waiting worker even when Workbox's internal reference
+      // still points at the earlier failed update.
+      if (registeredWorker?.waiting) registeredWorker.waiting.postMessage({ type: "SKIP_WAITING" });
+      else await updateServiceWorker!(true);
+    }, retry);
   });
 
   window.setTimeout(() => { void refreshOfflineStatus(); }, 1200);
@@ -1463,6 +1533,11 @@ function initialize(): void {
   });
   analyzeButton.addEventListener("click", () => {
     void runAnalysis(window.matchMedia("(max-width: 980px)").matches);
+  });
+  $("cancel-analysis").addEventListener("click", () => {
+    if (resultPanel.dataset.state !== "running") return;
+    markAnalysisStale();
+    $("result-meta").textContent = "Analysis canceled. Your source is unchanged.";
   });
   $("copy-ir").addEventListener("click", () => { void copyCompactIr(); });
 

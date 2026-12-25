@@ -125,7 +125,48 @@ test("cross-browser smoke test", { skip: !browserSelected }, async () => {
   const downloaded = await requested;
   const { readFile } = await import("node:fs/promises");
   assert.deepEqual(JSON.parse(await readFile(await downloaded.path(), "utf8")), offlineConfig);
+  const originalHash = await page.evaluate(async () => {
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name);
+      for (const key of await cache.keys()) {
+        if (!new URL(key.url).pathname.endsWith("/icon-192.png")) continue;
+        const response = await cache.match(key);
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-384", bytes)));
+        bytes[0] ^= 0xff;
+        await cache.put(key, new Response(bytes, {status:200, headers: response.headers}));
+        return hash;
+      }
+    }
+    return null;
+  });
+  assert.ok(originalHash);
+  const integrityStatus = await page.evaluate(() => new Promise(resolve => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = event => { channel.port1.close(); resolve(event.data); };
+    navigator.serviceWorker.controller.postMessage({type:"SENTINEL_OFFLINE_STATUS", repair:false},[channel.port2]);
+  }));
+  assert.ok(integrityStatus.missing > 0, browserName + " must detect corrupt HTTP 200 cache bytes");
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.waitForFunction(() => document.querySelector("#offline-status").textContent.includes("incomplete"));
+  // Offline emulation may allow an exact valid HTTP-cache response depending
+  // on the browser. Reject the fetch or return the original bytes, never the
+  // deliberately damaged cache response.
+  const deliveredHash = await page.evaluate(async () => {
+    try {
+      const response = await fetch("./icon-192.png", {mode:"no-cors"});
+      if (!response.ok) return null;
+      return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-384", await response.arrayBuffer())));
+    } catch { return null; }
+  });
+  if (deliveredHash) assert.deepEqual(deliveredHash, originalHash, browserName + " must never serve corrupt bytes");
   await context.setOffline(false);
+  await page.waitForSelector('#offline-status[data-cache="ready"]', {timeout:30000});
+  const repairedHash = await page.evaluate(async () => {
+    const response = await caches.match("./icon-192.png", {ignoreSearch:true});
+    return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-384", await response.arrayBuffer())));
+  });
+  assert.deepEqual(repairedHash, originalHash);
 
   const layout = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,

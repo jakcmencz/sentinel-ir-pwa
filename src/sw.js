@@ -1,7 +1,7 @@
 /* Only the installed worker knows the precise revision of each cached asset.
  * Verify and repair against its manifest, never against arbitrary caches. */
 import { cacheNames, clientsClaim } from "workbox-core";
-import { cleanupOutdatedCaches, createHandlerBoundToURL, getCacheKeyForURL,
+import { addPlugins, cleanupOutdatedCaches, createHandlerBoundToURL, getCacheKeyForURL,
   matchPrecache, precacheAndRoute } from "workbox-precaching";
 import { NavigationRoute, registerRoute } from "workbox-routing";
 
@@ -16,20 +16,72 @@ for (const entry of manifest) {
   if (!prior || entry.integrity) uniqueAssets.set(entry.url, entry);
 }
 const assets = Array.from(uniqueAssets.values());
+if (assets.some(entry => !entry.integrity?.startsWith("sha384-")))
+  throw new Error("Every offline asset must have its build integrity.");
 const build = import.meta.env.VITE_APP_BUILD_SHA || "local";
 
 precacheAndRoute(assets);
 cleanupOutdatedCaches();
 clientsClaim();
-registerRoute(new NavigationRoute(createHandlerBoundToURL("index.html")));
+const byUrl = new Map(assets.map(entry => [new URL(entry.url, self.registration.scope).href, entry]));
+const byCacheKey = new Map(assets.map(entry => [getCacheKeyForURL(entry.url), entry]));
 
-const missingAssets = async () => {
-  const absent = await Promise.all(assets.map(async entry => {
+async function matchesBuild(response, entry) {
+  if (!response?.ok || !entry) return false;
+  try {
+    const bytes = await response.arrayBuffer();
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-384", bytes));
+    return "sha384-" + btoa(String.fromCharCode(...digest)) === entry.integrity;
+  } catch {
+    return false;
+  }
+}
+
+function entryForNetwork(request) {
+  const exact = byUrl.get(request.url) || byCacheKey.get(request.url);
+  if (exact) return exact;
+  // Workbox can map tracking queries and directory/clean URLs to precache
+  // entries. The network request retains the original URL; the digest still
+  // has to match the precise file mapped by the route.
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return undefined;
+  url.search = "";
+  url.hash = "";
+  return byUrl.get(url.href) ||
+    byUrl.get(url.href + (url.pathname.endsWith("/") ? "index.html" : ".html"));
+}
+
+// A cache entry can still be present with HTTP 200 after its bytes change.
+// Never hand bad bytes to a parser, script or navigation. Workbox falls back
+// to the same-build network response only if it can obtain one.
+addPlugins([{
+  async cachedResponseWillBeUsed({ cachedResponse, request }) {
+    const entry = byCacheKey.get(request.url);
+    return cachedResponse && await matchesBuild(cachedResponse.clone(), entry)
+      ? cachedResponse : undefined;
+  },
+  async fetchDidSucceed({ request, response }) {
+    const entry = entryForNetwork(request);
+    // Workbox cannot attach SRI to no-cors requests. Verify their bytes too.
+    if (!await matchesBuild(response.clone(), entry))
+      throw new Error("Offline asset does not match this build.");
+    return response;
+  }
+}]);
+const navigation = createHandlerBoundToURL("index.html");
+const index = uniqueAssets.get("index.html");
+registerRoute(new NavigationRoute(options => navigation({
+  ...options, params: { ...options.params, integrity: index.integrity }
+})));
+
+let checkInFlight;
+function missingAssets() {
+  checkInFlight ??= Promise.all(assets.map(async entry => {
     const response = await matchPrecache(entry.url);
-    return response?.ok ? null : entry;
-  }));
-  return absent.filter(Boolean);
-};
+    return await matchesBuild(response, entry) ? null : entry;
+  })).then(absent => absent.filter(Boolean)).finally(() => { checkInFlight = undefined; });
+  return checkInFlight;
+}
 
 let repairInFlight;
 async function restoreAssets() {
