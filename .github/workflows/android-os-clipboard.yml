@@ -1,0 +1,78 @@
+name: Android Brave native OS clipboard offline audit (isolated branch)
+on:
+  push:
+    branches: [audit/android-os-clipboard-20261225]
+    paths: ['.github/workflows/android-os-clipboard.yml', 'audit/**']
+permissions:
+  contents: read
+jobs:
+  android-brave:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Boot Android and stress deployed PWA offline
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          test -c /dev/kvm
+          sudo chmod 666 /dev/kvm
+          echo "KVM available"
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "SDK root: $ANDROID_HOME"
+          ls -la "$ANDROID_HOME" "$ANDROID_HOME/cmdline-tools"
+          tool="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          test -n "$tool"
+          export PATH="$(dirname "$tool"):$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          sdkmanager --install 'platform-tools' 'emulator' 'system-images;android-33;google_apis;x86_64'
+          unset ANDROID_SDK_HOME
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd --force --name sentinel-audit --package 'system-images;android-33;google_apis;x86_64' --device 'pixel_6' --path "$ANDROID_AVD_HOME/sentinel-audit.avd"
+          ls -la "$ANDROID_AVD_HOME"
+          avdmanager list avd
+          emulator -list-avds
+          test -f "$ANDROID_AVD_HOME/sentinel-audit.avd/config.ini"
+          if ! test -f "$ANDROID_AVD_HOME/sentinel-audit.ini"; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-33\n' "$ANDROID_AVD_HOME/sentinel-audit.avd" > "$ANDROID_AVD_HOME/sentinel-audit.ini"
+          fi
+          emulator -avd sentinel-audit -accel on -gpu swiftshader_indirect -no-window -no-audio -no-snapshot -no-boot-anim -cores 2 -memory 3072 > evidence/emulator.log 2>&1 &
+          emu_pid=$!
+          sleep 5
+          if ! kill -0 "$emu_pid"; then cat evidence/emulator.log; exit 1; fi
+          timeout 300 adb wait-for-device || { cat evidence/emulator.log; exit 1; }
+          for i in $(seq 1 120); do 
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
+            sleep 3
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          # Boot completion does not mean the home process is responsive.
+          sleep 12
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell input keyevent 82
+          adb shell wm size 1080x2400
+          adb shell wm density 440
+          curl --fail --location --retry 3 'https://github.com/brave/brave-browser/releases/download/v1.101.68/BraveMonox64.apk' --output /tmp/brave.apk
+          echo 'ec376578de4af94e9339bd557d91d3e766a6437d8000a1f16308448e695051ce  /tmp/brave.apk' | sha256sum --check
+          adb install --abi x86_64 /tmp/brave.apk
+          adb shell cmd role add-role-holder --user 0 android.app.role.BROWSER com.brave.browser || echo "Role API unavailable; continue through native UI"
+          adb shell cmd role get-role-holders --user 0 android.app.role.BROWSER || true
+          node --version
+          python3 audit/generate-clipboard-fixtures.py --out "$RUNNER_TEMP/zip-fixtures"
+          cp "$RUNNER_TEMP/zip-fixtures/manifest.json" evidence/manifest.json
+          ANDROID_AUDIT_URL='https://jakcmencz.github.io/sentinel-ir-pwa/' ANDROID_AUDIT_BUILD='706bdcc7' node audit/android-os-clipboard.mjs "$RUNNER_TEMP/zip-fixtures" 0 1
+      - name: Save regression evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-os-clipboard-evidence
+          path: evidence/
+          retention-days: 7
+
