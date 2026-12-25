@@ -1,3 +1,4 @@
+import { writeClipboardText, clipboardFailure } from "./clipboard";
 import { setupArchiveIntegrity } from "./archiveIntegrityView";
 import { archiveCounts, archiveFindingCounts, archiveBreakdown, needsReview, notAnalyzed, projectReport, projectAgentSummary, reviewLabel, reviewPriority, inventoryWarning, blockedEntry, pathWarningLabels, archiveLimitations, newAnalysisIdentity, nextAnalysisRevision, resolveReportEntry } from "./archiveReport";
 import type { ArchiveEntry as Entry, ScanResult, AnalysisIdentity } from "./archiveReport";
@@ -791,12 +792,12 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     clipboardBusy = true;
     updateExportControls();
     try {
-      await navigator.clipboard.writeText(text);
+      await writeClipboardText(text);
       if (selectedEntry!==entry || token!==readToken || $("archive-ir-output").textContent !== text) return;
       status.textContent = "Copied IR.";
-    } catch {
+    } catch (error) {
       if (selectedEntry!==entry || token!==readToken || $("archive-ir-output").textContent !== text) return;
-      status.textContent = "Clipboard access denied. Select and copy the JSON manually.";
+      status.textContent = clipboardFailure(error, "Clipboard access denied. Select and copy the JSON manually.");
     } finally { clipboardBusy = false; updateExportControls(); }
     status.hidden = false;
   });
@@ -832,11 +833,11 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     clipboardBusy = true;
     updateExportControls();
     try {
-      await navigator.clipboard.writeText(json);
+      await writeClipboardText(json);
       if(token===revision && identity===analysisIdentity) reportMessage(success);
       else if(canExport()) reportMessage("An earlier copy finished after the report changed. Copy the current report again.");
-    } catch {
-      if(token===revision && identity===analysisIdentity) reportMessage(failed);
+    } catch (error) {
+      if(token===revision && identity===analysisIdentity) reportMessage(clipboardFailure(error, failed));
     } finally {
       clipboardBusy = false;
       updateExportControls();

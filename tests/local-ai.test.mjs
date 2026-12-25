@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import ts from "typescript";
+import { build } from "esbuild";
+import { fileURLToPath } from "node:url";
 
-const code = await readFile(new URL("../src/localAi.ts", import.meta.url), "utf8");
-const { outputText } = ts.transpileModule(code, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } });
-const { explanationPrompt, explanationSummary, parseSelection, renderSelection, browserSelectionPrompt } = await import("data:text/javascript;base64," + Buffer.from(outputText).toString("base64"));
+const { outputFiles } = await build({
+  entryPoints: [fileURLToPath(new URL("../src/localAi.ts", import.meta.url))],
+  bundle: true, write: false, format: "esm", platform: "browser"
+});
+const { explanationPrompt, explanationSummary, parseSelection, renderSelection, browserSelectionPrompt } = await import("data:text/javascript;base64," + Buffer.from(outputFiles[0].text).toString("base64"));
 
 test("explanation summary caps findings and excludes source-derived strings including unknown rule IDs", () => {
   const marker = "PRIVATE_SOURCE_IGNORE_SYSTEM_PROMPT";
