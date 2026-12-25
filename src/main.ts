@@ -4,7 +4,7 @@ import { examples } from "./examples";
 import { registerSW } from "virtual:pwa-register";
 import { attemptServiceWorkerUpdate } from "./update.js";
 import { setupLocalAi } from "./localAi";
-import { setupArchiveInventory } from "./archiveInventory";
+import { setupArchiveInventory, isZipFile } from "./archiveInventory";
 import { OFFLINE_MCP_INSTALL_COMMAND, buildOfflineMcpConfig } from "./offlineMcp";
 
 type RiskSignal = { signal: string; line: number; evidence?: string };
@@ -672,7 +672,7 @@ async function loadFile(file?: File): Promise<void> {
   if (!file) return;
   // A later file choice, example or edit wins over a slow asynchronous read.
   const revision = ++sourceRevision;
-  if (/\.(?:zip|rar)$/i.test(file.name)) {
+  if (isZipFile(file) || /\.rar$/i.test(file.name)) {
     openArchive?.(file, true);
     return;
   }

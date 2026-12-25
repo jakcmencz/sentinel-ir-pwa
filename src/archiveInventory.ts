@@ -4,6 +4,14 @@ type InventoryReply = { type: "inventory"; files: Entry[]; directories: number }
 type BatchReply = { type: "batch-start"; total: number; candidates: number } | ({ type: "batch-entry"; index: number } & ScanResult)
   | { type: "batch-done" } | { type: "batch-error"; message: string };
 
+const ZIP_MIME = new Set(["application/zip", "application/x-zip-compressed", "application/x-zip"]);
+
+// Android document providers sometimes supply a MIME type but omit the
+// filename extension. The worker still validates the bytes as a ZIP.
+export function isZipFile(file: File): boolean {
+  return /\.zip$/i.test(file.name) || ZIP_MIME.has(file.type.toLowerCase());
+}
+
 const ARCHIVE_MAX_BYTES = 16 * 1024 * 1024;
 const PAGE_SIZE = 25;
 const INVENTORY_TIMEOUT_MS = 20_000;
@@ -69,6 +77,8 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     pageLabel.textContent = "";
     clear.hidden = true;
     analyze.hidden = true;
+    analyze.disabled = false;
+    analyze.textContent = "Analyze candidates";
     progress.hidden = true;
     hideIR();
     panel.dataset.state = "idle";
@@ -105,6 +115,13 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     const result = document.createElement("p");
     result.textContent = c.complete + " complete · " + c.incomplete + " incomplete · " + c.failed + " failed · "
       + c.skipped + " skipped by budget · " + (c.candidates - c.processed) + " candidates not processed";
+    const excluded = document.createElement("p");
+    const reasons = new Map<string, number>();
+    for (const entry of entries) {
+      if (entry.status !== "Candidate") reasons.set(entry.status, (reasons.get(entry.status) || 0) + 1);
+    }
+    excluded.textContent = "Not eligible: " + Array.from(reasons, ([reason, count]) => count + " " + reason.toLowerCase()).join(" · ");
+    excluded.hidden = reasons.size === 0;
     const risks = document.createElement("p");
     const completeRisks = entries.filter(entry => entry.result?.status === "Complete");
     const levels = ["critical", "high", "medium", "low", "unknown"];
@@ -115,7 +132,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     caution.textContent = panel.dataset.scan === "idle"
       ? "This is an inventory of declared ZIP metadata, not a security analysis. Entry contents have not been opened."
       : "Coverage is not a security verdict. Incomplete, skipped and failed files can contain risks. Results are not saved automatically.";
-    summary.replaceChildren(headline, hint, result, risks, caution);
+    summary.replaceChildren(headline, hint, result, excluded, risks, caution);
     summary.hidden = false;
     progress.max = Math.max(1, c.candidates);
     progress.value = c.processed;
@@ -169,7 +186,10 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     directories = folderCount;
     detail.hidden = entries.length === 0;
     $("archive-detail-title").textContent = "View file inventory (" + entries.length + ")";
-    state.textContent = entries.length ? "Inventory complete: " + archiveName + ". All code remains unopened." : "No files in " + archiveName + ".";
+    state.textContent = !entries.length ? "No files in " + archiveName + "."
+      : counts().candidates === 0
+        ? "No supported source files in " + archiveName + ". Open file inventory to see why. JavaScript, TypeScript, TSX, Python and Rust only."
+        : "Inventory complete: " + archiveName + ". Select Analyze candidates to inspect supported code.";
     clear.textContent = "Clear inventory";
     panel.dataset.state = "done";
     renderSummary();
@@ -185,8 +205,8 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     if (selectedFile) reportChanged(false);
     reset();
     if (navigate) $("archive-title").scrollIntoView({ block: "start" });
-    if (!/\.zip$/i.test(file.name)) { error("Choose a .zip file. RAR and other archives are not supported yet."); return; }
-    if (file.size > ARCHIVE_MAX_BYTES) { error("ZIP exceeds the 16 MiB inventory limit."); return; }
+    if (!isZipFile(file)) { error("Choose a .zip file. RAR and other archives are not supported yet."); return; }
+    if (file.size > ARCHIVE_MAX_BYTES) { error("ZIP exceeds the 16 MiB inventory limit. Create a smaller source-only ZIP (exclude dependencies and build output)."); return; }
     selectedFile = file;
     const token = revision;
     archiveName = file.name.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/gu, "\uFFFD").slice(0, 160);
@@ -221,7 +241,9 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     stop();
     const c = counts();
     panel.dataset.scan = interrupted || c.processed !== c.candidates ? "partial" : "finished";
-    state.textContent = message;
+    state.textContent = !interrupted && c.complete + c.incomplete === 0
+      ? "No source files were analyzed successfully. Review the failure or skip reasons in the file inventory."
+      : message;
     clear.textContent = "Clear inventory";
     analyze.textContent = "Analyze again";
     reportChanged(c.processed > 0);

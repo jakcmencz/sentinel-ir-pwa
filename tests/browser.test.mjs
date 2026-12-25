@@ -2671,6 +2671,7 @@ test("browser model missing, downloadable, or evicted: deterministic results and
     const page = await context.newPage();
     await page.goto(appUrl);
     await page.waitForSelector('#local-ai-status[data-state="downloadable"]');
+    assert.match(await page.locator("#local-ai-availability").textContent(), /not downloaded/);
     await page.waitForSelector('#result-panel[data-state="done"]');
     await page.locator('#local-ai > summary').click();
     assert.equal(await page.locator('#local-ai-explain').isDisabled(), true);
@@ -2682,6 +2683,7 @@ test("browser model missing, downloadable, or evicted: deterministic results and
     await page.evaluate(() => { window.aiTest.state = "unavailable"; });
     await page.locator('#local-ai-explain').click();
     await page.waitForSelector('#local-ai-status[data-state="unavailable"]');
+    assert.match(await page.locator("#local-ai-availability").textContent(), /Local code analysis still works/);
     assert.equal(await page.evaluate(() => window.aiTest.creates), 0);
     assert.equal(await page.locator('#risk-pill').textContent(), "low");
     assert.equal(await page.locator('#local-ai-copy').isEnabled(), true);
@@ -2822,4 +2824,61 @@ test("unexpected download progress aborts generation without submitting the summ
     assert.equal(await page.locator('#local-ai-output').isVisible(), false);
     assert.equal(await page.locator('#risk-pill').textContent(), "low");
   } finally { await context.close(); }
+});
+
+test("ZIP remains analyzable when the worker lacks native DecompressionStream", async () => {
+  const context = await browser.newContext({ serviceWorkers:"block", viewport:{width:393,height:873},isMobile:true,hasTouch:true });
+  try {
+    let modified = false;
+    await context.route("**/archive-analysis-worker.js", async route => {
+      const original=await route.fetch();
+      const workerSource=await original.text();
+      // This test changes only the engine capability in the real dedicated
+      // worker, then executes its actual packaged JS and WASM parser.
+      modified=true;
+      await route.fulfill({response:original,body:"Object.defineProperty(self,'DecompressionStream',{value:undefined});\n"+workerSource});
+    });
+    const page=await context.newPage();
+    const external=[];
+    context.on("request",r=>{if(new URL(r.url()).origin!==origin)external.push(r.url())});
+    await page.goto(appUrl);
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    await page.locator("#archive-input").setInputFiles({name:"mixed.zip",mimeType:"application/zip",buffer:sampleArchive()});
+    await page.waitForSelector('#archive-panel[data-state="done"]');
+    await page.locator("#archive-analyze").tap();
+    await page.waitForSelector('#archive-panel[data-scan="finished"]',{timeout:120000});
+    assert.equal(modified,true);
+    assert.match(await page.locator("#archive-summary").innerText(),/30\/120 files analyzed \(25%\)/);
+    assert.match(await page.locator("#archive-summary").innerText(),/30 complete · 0 incomplete · 0 failed/);
+    assert.deepEqual(external,[]);
+  } finally { await context.close(); }
+});
+
+test("mobile ZIP file chooser accepts MIME-only archives and clearly explains no eligible files", async () => {
+  const context=await browser.newContext({viewport:{width:393,height:873},isMobile:true,hasTouch:true});
+  try {
+    const page=await context.newPage();
+    await page.goto(appUrl);
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    const before=await page.locator("#source").inputValue();
+    const [chooser]=await Promise.all([page.waitForEvent("filechooser"),page.locator('label[for="file-input"]').tap()]);
+    await chooser.setFiles({name:"mobile-download",mimeType:"application/x-zip-compressed",buffer:makeZip([{name:"src/main.js",content:"const x=1;",deflate:true}])});
+    await page.waitForSelector('#archive-panel[data-state="done"]');
+    assert.match(await page.locator("#archive-status").innerText(),/Select Analyze candidates/);
+    await page.locator("#archive-analyze").tap();
+    await page.waitForSelector('#archive-panel[data-scan="finished"]');
+    assert.match(await page.locator("#archive-summary").innerText(),/1\/1 files analyzed \(100%\)/);
+    assert.equal(await page.locator("#archive-analyze").innerText(),"Analyze again");
+    page.on("dialog", dialog=>dialog.accept());
+    const [next]=await Promise.all([page.waitForEvent("filechooser"),page.locator('label[for="archive-input"]').tap()]);
+    await next.setFiles({name:"new.zip",mimeType:"application/zip",buffer:makeZip([{name:"code.py",content:"print(1)"}])});
+    await page.waitForSelector('#archive-panel[data-state="done"]');
+    assert.equal(await page.locator("#archive-analyze").innerText(),"Analyze candidates");
+    await page.locator("#archive-input").setInputFiles({name:"docs.zip",mimeType:"application/zip",buffer:makeZip([{name:"doc.pdf",content:"fixture"},{name:"config.json",content:"{}"}])});
+    await page.waitForSelector('#archive-panel[data-state="done"]');
+    assert.match(await page.locator("#archive-status").innerText(),/No supported source files/);
+    assert.match(await page.locator("#archive-summary").innerText(),/2 unsupported type/);
+    assert.equal(await page.locator("#archive-analyze").isVisible(),false);
+    assert.equal(await page.locator("#source").inputValue(),before);
+  } finally {await context.close();}
 });

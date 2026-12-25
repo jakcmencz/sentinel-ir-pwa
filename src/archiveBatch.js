@@ -1,4 +1,9 @@
+// The built-in JS fallback from the pinned zip.js package handles browsers
+// without native DecompressionStream. It never needs a worker or network fetch.
+import { configure } from "@zip.js/zip.js/lib/zip-core-native.js";
 import { ArchiveLimitError, classify, MAX_SOURCE_BYTES, readDirectory } from "./archiveReader.js";
+
+configure({ useWebWorkers: false, workerURI: null, wasmURI: null });
 
 const DEFAULT_LIMITS = Object.freeze({
   maxFiles: 100,

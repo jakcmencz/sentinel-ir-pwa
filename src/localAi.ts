@@ -89,6 +89,7 @@ export function setupLocalAi() {
   const copy = $<HTMLButtonElement>("local-ai-copy");
   const refresh = $<HTMLButtonElement>("local-ai-check");
   const status = $("local-ai-message");
+  const availabilityNote = $("local-ai-availability");
   const preview = $("local-ai-preview");
   const output = $("local-ai-output");
   let availability = "checking";
@@ -102,9 +103,16 @@ export function setupLocalAi() {
     availability = state;
     badge.dataset.state = state;
     badge.querySelector("span:last-child")!.textContent = ({
-      available: "Browser AI ready", downloadable: "Browser AI not ready", downloading: "Browser AI downloading",
+      available: "Browser AI ready", downloadable: "Browser AI not downloaded", downloading: "Browser AI downloading",
       unavailable: "Browser AI unavailable", checking: "Checking browser AI"
     } as Record<string, string>)[state] || "Browser AI unavailable";
+    availabilityNote.textContent = ({
+      available: "Browser model reports ready. Select Explain to generate an advisory explanation.",
+      downloadable: "The browser model is not downloaded. Sentinel will not download it for you. Copy the prompt to an existing trusted local model instead.",
+      downloading: "The browser reports a model download in progress. Sentinel does not wait for or depend on it. Check again when ready.",
+      unavailable: "No available browser model on this device. Local code analysis still works; use Copy offline AI prompt.",
+      checking: "Checking browser model availability…"
+    } as Record<string, string>)[state] || "No available browser model.";
     explain.disabled = !prompt || state !== "available" || Boolean(active);
   }
 

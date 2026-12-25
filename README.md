@@ -144,3 +144,20 @@ Direct loopback integration is deferred: it needs explicit consent,
 origin-specific access controls, and a way to verify the server is not
 forwarding requests to the cloud. The PWA's same-origin network policy
 remains unchanged.
+
+### ZIP compatibility and limits
+
+Both **Open file** and **Open ZIP** accept ZIP archives (including common
+mobile ZIP MIME types when a file name lacks its extension). The first step
+is an inventory; choose **Analyze candidates** to inspect source contents.
+Only JavaScript, TypeScript, TSX, Python and Rust are analyzed. The inventory
+lists unsupported documents, nested archives, encrypted entries and other
+skips separately. A ZIP containing no supported source files is not an
+analysis failure. Limits are 16 MiB archive size, 1,000 entries, 100 candidate
+attempts and 16 MiB of decompressed source per batch. For larger projects,
+create a source-only ZIP excluding dependency directories and build output.
+The pinned ZIP library's local JS decoder handles browsers without native
+decompression; no external decoder or download is required. The included
+[zlib-streams-ts](https://github.com/gildas-lormeau/zlib-streams-ts) fallback
+is a TypeScript port of zlib; its upstream license and zlib notice are
+provided in the offline third-party notices.

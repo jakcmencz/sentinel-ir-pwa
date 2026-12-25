@@ -42,4 +42,6 @@ test("production build contains the PWA shell, worker and all parser assets", as
   assert.ok(licenses.includes("workbox-LICENSE.txt"));
   assert.ok(licenses.includes("zip-js-LICENSE.txt"));
   assert.ok(serviceWorker.includes("zip-js-LICENSE.txt"));
+  assert.ok(licenses.includes("zlib-streams-ts-LICENSE.txt"));
+  assert.ok(serviceWorker.includes("zlib-streams-ts-LICENSE.txt"));
 });
