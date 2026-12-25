@@ -693,17 +693,31 @@ async function loadFile(file?: File): Promise<void> {
       showError("This file is empty. Choose a file containing code.");
       return;
     }
-    sourceArea.value = contents;
-    hasUserSource = true;
-    hasUnsavedChanges = false;
-    selectExample("");
-    languageSelect.value = "auto";
-    setFileName(file.name);
-    clearError();
-    void runAnalysis();
+    commitOpenedSource(file.name, contents);
   } catch {
     if (revision === sourceRevision) showError("The selected file could not be read.");
   }
+}
+
+function commitOpenedSource(name: string, contents: string): void {
+  clearPasteStatus();
+  sourceArea.value = contents;
+  hasUserSource = true;
+  hasUnsavedChanges = false;
+  selectExample("");
+  languageSelect.value = "auto";
+  setFileName(name);
+  clearError();
+  void runAnalysis();
+}
+
+function openArchiveSource(name: string, contents: string, expectedRevision: number): boolean {
+  if (expectedRevision !== sourceRevision || !confirmSourceReplacement()) return false;
+  sourceRevision++;
+  commitOpenedSource(name,contents);
+  $("source-title").focus({preventScroll:true});
+  $("source-title").scrollIntoView({block:"start"});
+  return true;
 }
 
 function clearPasteStatus(): void {
@@ -1631,7 +1645,7 @@ function initialize(): void {
   openArchive = setupArchiveInventory(BASE_URL, unsaved => {
     archiveUnsaved = unsaved;
     archiveRevision++;
-  });
+  }, signalLabels, () => sourceRevision, openArchiveSource);
 
   loadExample(examples[0].id);
 }

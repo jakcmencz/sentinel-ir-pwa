@@ -60,3 +60,32 @@ test("UTF-16 BOM decoding and incomplete result remain distinct", async () => {
   assert.equal(entries(events)[0].status,"Incomplete");
   assert.equal(entries(events)[0].risk,"unknown");
 });
+
+test("ZIP review retains bounded rule locations even when full IR is omitted", async () => {
+  const events=await batch(makeZip([{name:"source.js",content:"test"}]),{...limits,maxDetailBytes:1},async()=>({
+    compact:{analysisStatus:"incomplete",world:{risk:"low"},facts:{parseError:{line:2,column:5,expected:"PRIVATE_TOKEN"}}},
+    signals:Array.from({length:50},(_,i)=>({signal:"outbound_http",line:i+1,evidence:"PRIVATE_SOURCE"}))
+  }));
+  const r=entries(events)[0];
+  assert.equal(r.status,"Incomplete");
+  assert.equal(r.risk,"unknown");
+  assert.equal(r.compact,undefined);
+  assert.equal(r.signalCount,50);
+  assert.equal(r.signals.length,30);
+  assert.deepEqual(r.signals[0],{signal:"outbound_http",line:1});
+  assert.deepEqual(r.parseLocation,{line:2,column:5});
+  assert.doesNotMatch(JSON.stringify(r),/PRIVATE_SOURCE|PRIVATE_TOKEN/);
+});
+
+test("selected ZIP source uses the exact indexed candidate and rejects mismatched or unsupported files", async () => {
+  const {readArchiveSource}=await import("../src/archiveBatch.js");
+  const file=new Blob([makeZip([{name:"docs/readme.txt",content:"not code"},{name:"src/x.js",content:"const x=1;",deflate:true}])]);
+  assert.deepEqual(await readArchiveSource(file,1,"src/x.js"),{name:"src/x.js",source:"const x=1;"});
+  await assert.rejects(()=>readArchiveSource(file,0,"src/x.js"));
+  await assert.rejects(()=>readArchiveSource(file,0,"docs/readme.txt"));
+  await assert.rejects(()=>readArchiveSource(file,1,"../src/x.js"));
+  const broken=makeZip([{name:"src/x.js",content:"const x=1;",deflate:true}]);
+  const central=broken.indexOf(Buffer.from([0x50,0x4b,0x01,0x02]));
+  broken.writeUInt32LE(0,14);broken.writeUInt32LE(0,central+16);
+  await assert.rejects(()=>readArchiveSource(new Blob([broken]),0,"src/x.js"));
+});

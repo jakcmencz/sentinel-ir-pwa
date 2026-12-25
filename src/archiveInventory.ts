@@ -1,5 +1,5 @@
-type ScanResult = { status: "Complete" | "Incomplete" | "Failed" | "Skipped"; detail: string; risk?: string; compact?: string };
-type Entry = { name: string; size: number | null; status: string; result?: ScanResult };
+import { archiveCounts, needsReview, notAnalyzed, projectReport, reviewLabel, reviewPriority } from "./archiveReport";
+import type { ArchiveEntry as Entry, ScanResult } from "./archiveReport";
 type InventoryReply = { type: "inventory"; files: Entry[]; directories: number } | { type: "error"; message: string };
 type BatchReply = { type: "batch-start"; total: number; candidates: number } | ({ type: "batch-entry"; index: number } & ScanResult)
   | { type: "batch-done" } | { type: "batch-error"; message: string };
@@ -23,7 +23,9 @@ function coverage(count: number, total: number): string {
   return percent > 0 && percent < 1 ? "<1%" : Math.floor(percent) + "%";
 }
 
-export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: boolean) => void):
+export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: boolean) => void,
+  signalLabels: Readonly<Record<string, string>>, editorRevision: () => number,
+  openEditor: (name: string, source: string, expectedRevision: number) => boolean):
   (file: File, navigate?: boolean) => void {
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const panel = $("archive-panel");
@@ -38,6 +40,10 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
   const previous = $<HTMLButtonElement>("archive-prev");
   const next = $<HTMLButtonElement>("archive-next");
   const pageLabel = $("archive-page");
+  const filter = $<HTMLSelectElement>("archive-filter");
+  const search = $<HTMLInputElement>("archive-search");
+  const review = $("archive-review");
+  const reviewList = $("archive-priority-list");
   let entries: Entry[] = [];
   let page = 0, directories = 0;
   let worker: Worker | null = null;
@@ -46,6 +52,24 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
   let selectedFile: File | null = null;
   let archiveName = "";
   let selectedView: HTMLButtonElement | null = null;
+  let selectedEntry: Entry | null = null;
+  let readWorker: Worker | null = null;
+  let readTimer: number | undefined;
+  let readToken = 0;
+  const openSource = $<HTMLButtonElement>("archive-open-source");
+  const sourceStatus = $("archive-source-status");
+
+  function stopRead(): void {
+    readToken++;
+    window.clearTimeout(readTimer);
+    readWorker?.terminate();
+    readWorker = null;
+    openSource.disabled = false;
+  }
+  function sourceMessage(text: string): void {
+    sourceStatus.textContent = text;
+    sourceStatus.hidden = false;
+  }
 
   function stop(): void {
     window.clearTimeout(timer);
@@ -54,12 +78,19 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
   }
 
   function hideIR(): void {
+    stopRead();
+    selectedEntry = null;
+    sourceStatus.hidden = true;
+    sourceStatus.textContent = "";
+    openSource.hidden = true;
     $("archive-ir-detail").hidden = true;
     $("archive-list-panel").hidden = false;
     $("archive-copy-status").hidden = true;
     $("archive-copy-status").textContent = "";
     $("archive-ir-title").textContent = "";
     $("archive-ir-output").textContent = "";
+    $("archive-file-findings").replaceChildren();
+    $("archive-file-result").textContent = "";
   }
 
   function reset(): void {
@@ -69,6 +100,11 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     selectedFile = null;
     page = 0;
     directories = 0;
+    filter.value = "all";
+    search.value = "";
+    review.hidden = true;
+    reviewList.replaceChildren();
+    $("archive-report-status").hidden = true;
     detail.open = false;
     detail.hidden = true;
     summary.hidden = true;
@@ -92,25 +128,113 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     state.textContent = message;
   }
 
-  function counts() {
-    const candidates = entries.filter(entry => entry.status === "Candidate").length;
-    const complete = entries.filter(entry => entry.result?.status === "Complete").length;
-    const incomplete = entries.filter(entry => entry.result?.status === "Incomplete").length;
-    const failed = entries.filter(entry => entry.result?.status === "Failed").length;
-    const skipped = entries.filter(entry => entry.result?.status === "Skipped").length;
-    const processed = complete + incomplete + failed + skipped;
-    return {candidates, complete, incomplete, failed, skipped, processed};
+  function counts() { return archiveCounts(entries); }
+
+  function showFile(entry: Entry, trigger: HTMLButtonElement): void {
+    const r = entry.result;
+    if (!r) return;
+    stopRead();
+    selectedEntry = entry;
+    sourceStatus.hidden = true;
+    sourceStatus.textContent = "";
+    openSource.hidden = r.status !== "Complete" && r.status !== "Incomplete";
+    detail.open = true;
+    $("archive-ir-title").textContent = entry.name;
+    const signalText = r.signalCount === undefined ? "" : " · " + r.signalCount + " signals reported";
+    $("archive-file-result").dataset.priority = String(reviewPriority(entry));
+    $("archive-file-result").textContent = reviewLabel(entry) + signalText
+      + (r.detail ? " · " + r.detail : "")
+      + (r.status === "Incomplete" ? " · Analysis incomplete; risks may be missing." : "");
+    const findings = $("archive-file-findings");
+    findings.replaceChildren();
+    function item(text: string) {
+      const row = document.createElement("li");
+      row.textContent = text;
+      findings.append(row);
+    }
+    if (r.parseLocation?.line) {
+      item("Parser stopped near line " + r.parseLocation.line + (r.parseLocation.column ? ", column " + r.parseLocation.column : "") + ". Check syntax here.");
+    }
+    for (const signal of r.signals || []) {
+      const label = Object.hasOwn(signalLabels, signal.signal) ? signalLabels[signal.signal] : signal.signal;
+      item((signal.line ? "Line " + signal.line + " · " : "") + label + " (" + signal.signal + ")");
+    }
+    if (r.signalCount !== undefined && r.signalCount > (r.signals?.length || 0))
+      item((r.signalCount - (r.signals?.length || 0)) + " additional signal locations omitted by detail limit.");
+    if (!findings.childElementCount && r.status === "Complete") item("No signal locations reported. This does not prove safety.");
+    const irOutput = $("archive-ir-output");
+    irOutput.textContent = r.compact ? JSON.stringify(JSON.parse(r.compact), null, 2) : "";
+    irOutput.hidden = !r.compact;
+    $("archive-ir-note").hidden = !r.compact;
+    $("archive-copy-ir").hidden = !r.compact;
+    selectedView = trigger;
+    $("archive-list-panel").hidden = true;
+    $("archive-copy-status").hidden = true;
+    $("archive-ir-detail").hidden = false;
+    $("archive-ir-title").focus({preventScroll:true});
+    $("archive-ir-detail").scrollIntoView({block:"start"});
+  }
+
+  function renderReview(): void {
+    const scan = panel.dataset.scan;
+    const c = counts();
+    if (scan !== "finished" && scan !== "partial") {
+      review.hidden = true;
+      $("archive-report-status").hidden = true;
+      return;
+    }
+    review.hidden = false;
+    const prioritized = entries.filter(needsReview).sort((a,b) => reviewPriority(a)-reviewPriority(b));
+    $("archive-review-count").textContent = prioritized.length + " files to review";
+    $("archive-review-note").textContent = prioritized.length
+      ? "Start here: highest reported risks, then incomplete or failed files. Open a file for rule locations and IR."
+      : "No review-priority findings in processed files. Unanalyzed files and zero signals do not prove safety.";
+    reviewList.replaceChildren();
+    for (const entry of prioritized.slice(0,3)) {
+      const row = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "button button-quiet archive-priority-item";
+      button.dataset.priority = String(reviewPriority(entry));
+      const name = document.createElement("strong");
+      name.textContent = entry.name;
+      const meta = document.createElement("span");
+      meta.textContent = reviewLabel(entry) + (entry.result?.signalCount !== undefined ? " · " + entry.result.signalCount + " signals" : "");
+      button.append(name,meta);
+      button.addEventListener("click", () => showFile(entry,button));
+      row.append(button);
+      reviewList.append(row);
+    }
+    ($("archive-view-review") as HTMLButtonElement).disabled = !prioritized.length;
+    // Allow exporting an interrupted report with processed coverage including
+    // pending entries. A canceled report with zero attempts has no findings.
+    ($("archive-copy-report") as HTMLButtonElement).disabled = c.processed === 0;
+    ($("archive-download-report") as HTMLButtonElement).disabled = c.processed === 0;
+  }
+
+  function filteredEntries(): Entry[] {
+    const q = search.value.trim().toLowerCase();
+    const matches = entries.filter(entry => (!q || entry.name.toLowerCase().includes(q))
+      && (filter.value === "review" ? needsReview(entry)
+        : filter.value === "not-analyzed" ? notAnalyzed(entry)
+        : filter.value === "analyzed" ? !notAnalyzed(entry) : true));
+    return filter.value === "review" ? matches.sort((a,b) => reviewPriority(a)-reviewPriority(b)) : matches;
   }
 
   function renderSummary(): void {
     const c = counts();
     const analyzed = c.complete + c.incomplete;
     const headline = document.createElement("strong");
-    headline.textContent = c.candidates + "/" + entries.length + " files are analysis candidates"
+    const candidateText = c.candidates + "/" + entries.length + " files are analysis candidates"
       + (entries.length ? " (" + coverage(c.candidates, entries.length) + ")" : "");
+    const analyzedText = (analyzed ? analyzed + "/" + entries.length : "0") + " files analyzed"
+      + (entries.length ? " (" + coverage(analyzed, entries.length) + ")" : "");
+    const inventoryOnly = panel.dataset.scan === "idle";
+    // On a completed project the real coverage, not the initial estimate,
+    // is the primary headline the user needs to act on.
+    headline.textContent = inventoryOnly ? candidateText : analyzedText;
     const hint = document.createElement("p");
-    hint.textContent = (analyzed ? analyzed + "/" + entries.length : "0") + " files analyzed"
-      + (entries.length ? " (" + coverage(analyzed, entries.length) + ")" : "")
+    hint.textContent = (inventoryOnly ? analyzedText : candidateText)
       + " · " + (entries.length - c.candidates) + " not eligible · " + directories + (directories === 1 ? " folder" : " folders");
     const result = document.createElement("p");
     result.textContent = c.complete + " complete · " + c.incomplete + " incomplete · " + c.failed + " failed · "
@@ -138,15 +262,17 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     progress.value = c.processed;
     analyze.hidden = c.candidates === 0;
     analyze.disabled = panel.dataset.scan === "running";
+    renderReview();
   }
 
   function renderPage(): void {
     hideIR();
     selectedView = null;
     list.replaceChildren();
-    const pages = Math.max(1, Math.ceil(entries.length / PAGE_SIZE));
+    const shown = filteredEntries();
+    const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
     page = Math.max(0, Math.min(page, pages - 1));
-    for (const entry of entries.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)) {
+    for (const entry of shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)) {
       const row = document.createElement("li");
       const name = document.createElement("span");
       name.className = "archive-name";
@@ -157,26 +283,17 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
         + (entry.result ? entry.result.status + (entry.result.risk ? " · " + entry.result.risk : "")
            + (entry.result.detail ? " · " + entry.result.detail : "") : entry.status);
       row.append(name, meta);
-      if (entry.result?.compact) {
+      if (entry.result) {
         const view = document.createElement("button");
         view.type = "button";
         view.className = "button button-quiet archive-view-ir";
-        view.textContent = "View IR";
-        view.addEventListener("click", () => {
-          $("archive-ir-title").textContent = entry.name;
-          $("archive-ir-output").textContent = JSON.stringify(JSON.parse(entry.result!.compact!), null, 2);
-          selectedView = view;
-          $("archive-list-panel").hidden = true;
-          $("archive-copy-status").hidden = true;
-          $("archive-ir-detail").hidden = false;
-          $("archive-ir-title").focus({preventScroll: true});
-          $("archive-ir-detail").scrollIntoView({block: "start"});
-        });
+        view.textContent = "View findings";
+        view.addEventListener("click", () => showFile(entry,view));
         row.append(view);
       }
       list.append(row);
     }
-    pageLabel.textContent = "Page " + (page + 1) + " of " + pages;
+    pageLabel.textContent = shown.length ? "Page " + (page + 1) + " of " + pages + (filter.value !== "all" || search.value.trim() ? " · " + shown.length + " matching" : "") : "No matching files";
     previous.disabled = page === 0;
     next.disabled = page + 1 === pages;
   }
@@ -241,6 +358,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     stop();
     const c = counts();
     panel.dataset.scan = interrupted || c.processed !== c.candidates ? "partial" : "finished";
+    $("archive-detail-title").textContent = "View file results (" + entries.length + ")";
     state.textContent = !interrupted && c.complete + c.incomplete === 0
       ? "No source files were analyzed successfully. Review the failure or skip reasons in the file inventory."
       : message;
@@ -258,6 +376,9 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     stop();
     const token = revision;
     for (const entry of entries) delete entry.result;
+    filter.value = "all";
+    search.value = "";
+    page = 0;
     panel.dataset.scan = "running";
     progress.hidden = false;
     clear.textContent = "Cancel analysis";
@@ -284,7 +405,8 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
             finishScan("Unexpected analysis response. Completed results are kept.", true);
             return;
           }
-          entry.result = {status: message.status, detail: message.detail, risk: message.risk, compact: message.compact};
+          entry.result = {status: message.status, detail: message.detail, risk: message.risk, compact: message.compact,
+            signals:message.signals, signalCount:message.signalCount, parseLocation:message.parseLocation};
           const c = counts();
           state.textContent = "Analyzing ZIP locally… " + c.processed + "/" + c.candidates + " candidates processed";
           reportChanged(true);
@@ -318,6 +440,39 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     reset();
     state.textContent = "Choose a ZIP to list its files locally.";
   });
+  openSource.addEventListener("click", () => {
+    const entry = selectedEntry;
+    const file = selectedFile;
+    if (!entry || !file || !entry.result || !["Complete","Incomplete"].includes(entry.result.status) || readWorker) return;
+    const index = entries.indexOf(entry);
+    if (index < 0) return;
+    const expectedEditorRevision = editorRevision();
+    const token = ++readToken;
+    openSource.disabled = true;
+    sourceMessage("Reading this source file locally…");
+    const fail = () => {
+      if (token !== readToken) return;
+      stopRead();
+      sourceMessage("Could not read this source file safely. Your editor and ZIP report are unchanged.");
+    };
+    try {
+      const instance = readWorker = new Worker(new URL(baseUrl + "archive-analysis-worker.js",window.location.origin),{name:"sentinel-ir-archive-source"});
+      readTimer = window.setTimeout(fail, INVENTORY_TIMEOUT_MS);
+      instance.onmessage = event => {
+        if (token !== readToken || selectedEntry !== entry) return;
+        const message = event.data;
+        if (message?.type !== "source" || message.name !== entry.name || typeof message.source !== "string"
+          || new TextEncoder().encode(message.source).length > 2 * 1024 * 1024) { fail(); return; }
+        stopRead();
+        if (openEditor(entry.name,message.source,expectedEditorRevision))
+          sourceMessage("Opened in source editor. The ZIP report is unchanged.");
+        else sourceMessage("Editor unchanged. Open the source again if you want to replace the current code.");
+      };
+      instance.onerror = event => { event.preventDefault(); fail(); };
+      instance.onmessageerror = fail;
+      instance.postMessage({type:"read-source",file,index,name:entry.name});
+    } catch { fail(); }
+  });
   $("archive-back-to-list").addEventListener("click", () => {
     hideIR();
     selectedView?.focus({preventScroll:true});
@@ -337,7 +492,37 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     }
     status.hidden = false;
   });
-  detail.addEventListener("toggle", () => { if (detail.open) renderPage(); });
+  detail.addEventListener("toggle", () => { if (!detail.open) hideIR(); else if ($("archive-ir-detail").hidden) renderPage(); });
+  for (const control of [filter,search]) {
+    control.addEventListener(control === filter ? "change" : "input", () => { page = 0; renderPage(); });
+  }
+  $("archive-view-review").addEventListener("click", () => {
+    filter.value = "review"; search.value = ""; page = 0;
+    detail.open = true; renderPage();
+    detail.scrollIntoView({block:"start"});
+    filter.focus({preventScroll:true});
+  });
+  const reportStatus = $("archive-report-status");
+  function reportMessage(text: string) { reportStatus.textContent = text; reportStatus.hidden = false; }
+  $("archive-copy-report").addEventListener("click", async () => {
+    if (review.hidden || counts().processed === 0) return;
+    const token = revision;
+    const json = projectReport(archiveName,entries,directories,panel.dataset.scan || "unknown");
+    try {
+      await navigator.clipboard.writeText(json);
+      if (token === revision) reportMessage("Project report copied. Review private file paths before sharing.");
+    } catch { if (token === revision) reportMessage("Clipboard unavailable. Use Download report JSON instead."); }
+  });
+  $("archive-download-report").addEventListener("click", () => {
+    if (review.hidden || counts().processed === 0) return;
+    const json = projectReport(archiveName,entries,directories,panel.dataset.scan || "unknown");
+    const url = URL.createObjectURL(new Blob([json+"\n"],{type:"application/json"}));
+    const link = document.createElement("a");
+    link.href = url; link.download = "sentinel-ir-zip-report.json";
+    document.body.append(link); link.click(); link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url),1000);
+    reportMessage("Project report download requested. No raw source or evidence included.");
+  });
   previous.addEventListener("click", () => { page--; renderPage(); });
   next.addEventListener("click", () => { page++; renderPage(); });
   return openArchive;

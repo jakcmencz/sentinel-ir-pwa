@@ -14,6 +14,25 @@ const DEFAULT_LIMITS = Object.freeze({
   maxElapsedMs: 90_000
 });
 const risks = new Set(["low", "medium", "high", "critical"]);
+// Bounded, source-free locations survive even when the full per-file IR is
+// omitted. Never forward evidence, snippets, identifiers or raw parser text.
+const MAX_SIGNALS = 30;
+function position(value) {
+  return Number.isSafeInteger(value) && value > 0 && value <= MAX_SOURCE_BYTES + 1 ? value : undefined;
+}
+function findings(raw, parseError) {
+  const signals = [];
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (signals.length >= MAX_SIGNALS) break;
+      if (typeof item?.signal !== "string" || !/^[a-z][a-z0-9_]{0,80}$/.test(item.signal)) continue;
+      signals.push({signal:item.signal, line:position(item.line)});
+    }
+  }
+  const parseLocation = parseError ? {line:position(parseError.line),column:position(parseError.column)} : undefined;
+  return {signalCount:Array.isArray(raw) ? raw.length : undefined, signals, parseLocation};
+}
+
 
 class OutputLimitError extends Error {}
 
@@ -87,20 +106,22 @@ export async function runArchiveBatch(file, analyze, send, limits = DEFAULT_LIMI
       attempts++;
       try {
         const source = await extract(entry, budget, limits);
-        const compact = await analyze(source, {language: languageFor(entry.filename), target: entry.filename});
+        const analyzed = await analyze(source, {language: languageFor(entry.filename), target: entry.filename});
+        const compact = analyzed?.compact || analyzed;
         if (!compact || !["complete", "incomplete"].includes(compact.analysisStatus)) {
           result("Failed", "Parser did not return a valid result"); continue;
         }
         const complete = compact.analysisStatus === "complete";
         // Never use an incomplete parse to imply a risk verdict.
         const risk = complete && risks.has(compact.world?.risk) ? compact.world.risk : "unknown";
+        const meta = findings(analyzed?.signals, complete ? undefined : compact.facts?.parseError);
         const json = JSON.stringify(compact);
         const bytes = new TextEncoder().encode(json).length;
         if (bytes <= limits.maxDetailBytes && reportBytes + bytes <= limits.maxReportBytes) {
           reportBytes += bytes;
-          result(complete ? "Complete" : "Incomplete", "", { risk, compact: json });
+          result(complete ? "Complete" : "Incomplete", "", { risk, compact: json, ...meta });
         } else {
-          result(complete ? "Complete" : "Incomplete", "IR detail omitted by report size limit", { risk });
+          result(complete ? "Complete" : "Incomplete", "IR detail omitted by report size limit", { risk, ...meta });
         }
       } catch (error) {
         result("Failed", error instanceof OutputLimitError ? "Output limit exceeded" : "Unreadable, damaged or unsupported source");
@@ -110,5 +131,19 @@ export async function runArchiveBatch(file, analyze, send, limits = DEFAULT_LIMI
   } catch (error) {
     send({type:"batch-error", message:error instanceof ArchiveLimitError ? error.message
       : "ZIP analysis could not finish safely."});
+  } finally { await zip?.close().catch(() => undefined); }
+}
+
+// Inspect exactly one explicitly selected source entry, without extracting to
+// disk or trusting a path supplied by the UI. Reuse all decompression checks.
+export async function readArchiveSource(file, index, name) {
+  let zip;
+  try {
+    if (!Number.isSafeInteger(index) || index < 0 || typeof name !== "string") throw new Error("Invalid entry");
+    const directory = await readDirectory(file);
+    zip = directory.zip;
+    const entry = directory.files[index];
+    if (!entry || entry.filename !== name || classify(entry) !== "Candidate") throw new Error("Entry is not eligible");
+    return {name:entry.filename,source:await extract(entry,{bytes:0},DEFAULT_LIMITS)};
   } finally { await zip?.close().catch(() => undefined); }
 }
