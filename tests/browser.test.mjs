@@ -59,7 +59,7 @@ test("short zoomed fullscreen keeps a whole source line and all actions visible 
       await page.waitForFunction(mode => document.getElementById("source").hidden === mode, reading, { timeout: 3500 });
     }
     // Height can shrink independently with orientation and the on-screen keyboard.
-    for (const [width, height, scale] of [[800,360,3],[720,320,4],[320,640,4],[360,320,3],[800,210,4],[360,800,1]]) {
+    for (const [width, height, scale] of [[800,360,3],[720,320,4],[320,640,4],[360,320,3],[800,210,4],[826,88,3],[360,800,1]]) {
       await page.setViewportSize({ width, height });
       await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: scale });
       await page.waitForFunction(s => Math.abs(visualViewport.scale - s) < .02 &&
