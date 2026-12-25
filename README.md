@@ -1,15 +1,18 @@
 # Sentinel-IR PWA
 
-**Offline-first code and ZIP analysis in your browser (WebAssembly), plus a local MCP server for AI agents. No source uploads. No API key required.**
+**Offline-first code and ZIP analysis on your phone or PC.**
 
-[🚀 **Launch the live app**](https://jakcmencz.github.io/sentinel-ir-pwa/) · [Install on a device](#install-on-your-device) · [Offline MCP setup](#prepare-an-offline-mcp-server) · [Browse the source code](https://github.com/jakcmencz/sentinel-ir-pwa)
+🛜&nbsp;**No&nbsp;Wi-Fi**&ensp; 📶&nbsp;**No&nbsp;mobile&nbsp;data**&ensp; ✈️&nbsp;**Airplane&nbsp;mode**
 
-**No installation, account, or API key is required.** Open the app directly in your browser.
+![A laptop and phone running Sentinel-IR locally without Wi-Fi or mobile data, including in airplane mode.](docs/offline.jpg)
 
-- **Offline PWA:** after the first connected visit and the **Offline ready** status, analyze code and ZIP projects even with Wi-Fi and mobile data turned off.
-- **Offline MCP:** prepare the separate local [Sentinel-IR MCP server](https://github.com/jakcmencz/sentinel-ir-mcp) once, then use its stdio analysis tools without an internet connection. Node.js and dependencies must already be installed; a fully offline agent also needs a local model. [See the offline setup](#prepare-an-offline-mcp-server).
+[🚀 **Launch the live app**](https://jakcmencz.github.io/sentinel-ir-pwa/) while connected and wait for **Offline ready**. You can then use it online or offline. Your code stays in your browser either way.
 
-The deterministic engine works independently of AI and never executes the inspected code.
+[Install on a device](#install-on-your-device) · [Offline MCP setup](#prepare-an-offline-mcp-server) · [Browse the source code](https://github.com/jakcmencz/sentinel-ir-pwa)
+
+**No installation, account, or API key is required.** Sentinel-IR uses WebAssembly to analyze code locally without executing it or sending it to a server.
+
+**Offline MCP** is optional. To use the [Sentinel-IR MCP server](https://github.com/jakcmencz/sentinel-ir-mcp) with an AI agent, [prepare it separately](#prepare-an-offline-mcp-server). Node.js and dependencies must already be installed. A fully offline agent also needs a local model.
 
 ## Start here
 
