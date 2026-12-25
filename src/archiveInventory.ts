@@ -1,4 +1,4 @@
-import { archiveCounts, archiveFindingCounts, archiveBreakdown, needsReview, notAnalyzed, projectReport, reviewLabel, reviewPriority, inventoryWarning, blockedEntry, pathWarningLabels } from "./archiveReport";
+import { archiveCounts, archiveFindingCounts, archiveBreakdown, needsReview, notAnalyzed, projectReport, projectAgentSummary, reviewLabel, reviewPriority, inventoryWarning, blockedEntry, pathWarningLabels } from "./archiveReport";
 import type { ArchiveEntry as Entry, ScanResult } from "./archiveReport";
 type InventoryReply = { type: "inventory"; files: Entry[]; directories: number } | { type: "error"; message: string };
 type BatchReply = { type: "batch-start"; total: number; candidates: number } | ({ type: "batch-entry"; index: number } & ScanResult)
@@ -165,7 +165,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     const promptText = r.promptCount === undefined ? "" : " · " + r.promptCount + (r.promptCapped ? "+" : "") + " instruction-like matches"
       + (r.flaggedLines !== undefined && r.linesInspected !== undefined ? " · " + r.flaggedLines + (r.promptCapped ? "+" : "") + " flagged lines / " + r.linesInspected + " inspected" : "");
     $("archive-file-result").dataset.priority = String(reviewPriority(entry));
-    $("archive-file-result").textContent = reviewLabel(entry) + signalText + promptText
+    $("archive-file-result").textContent = "Entry #"+(entries.indexOf(entry)+1)+" · "+reviewLabel(entry) + signalText + promptText
       + (r.detail ? " · " + r.detail : "")
       + (r.status === "Incomplete" ? " · Analysis incomplete; risks may be missing." : "");
     const findings = $("archive-file-findings");
@@ -245,7 +245,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
       button.className = "button button-quiet archive-priority-item";
       button.dataset.priority = String(reviewPriority(entry));
       const name = document.createElement("strong");
-      name.textContent = entry.name;
+      name.textContent = "Entry #"+(entries.indexOf(entry)+1)+" · "+entry.name;
       const meta = document.createElement("span");
       meta.textContent = reviewLabel(entry) + (entry.result?.signalCount !== undefined ? " · " + entry.result.signalCount + " engine signals" : "")
         + (entry.result?.promptCount ? " · " + entry.result.promptCount + (entry.result.promptCapped ? "+" : "") + " text matches" : "");
@@ -257,13 +257,16 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     ($("archive-view-review") as HTMLButtonElement).disabled = !prioritized.length;
     // Allow exporting partial coverage or metadata blocks even when no
     // entry was eligible. A report never implies unopened contents were analyzed.
+    ($("archive-copy-agent") as HTMLButtonElement).disabled = c.processed === 0 && !entries.some(inventoryWarning);
+    ($("archive-download-agent") as HTMLButtonElement).disabled = c.processed === 0 && !entries.some(inventoryWarning);
     ($("archive-copy-report") as HTMLButtonElement).disabled = c.processed === 0 && !entries.some(inventoryWarning);
     ($("archive-download-report") as HTMLButtonElement).disabled = c.processed === 0 && !entries.some(inventoryWarning);
   }
 
   function filteredEntries(): Entry[] {
     const q = search.value.trim().toLowerCase();
-    const matches = entries.filter(entry => (!q || entry.name.toLowerCase().includes(q))
+    const entryNumber=/^#([1-9]\d{0,3})$/.exec(q);
+    const matches = entries.filter((entry,index) => (!q || (entryNumber ? index+1===Number(entryNumber[1]) : entry.name.toLowerCase().includes(q)))
       && (filter.value === "review" ? needsReview(entry)
         : filter.value === "prompt" ? Boolean(entry.result?.promptCount || entry.result?.engineInstructionCount)
         : filter.value === "path-warning" ? Boolean(entry.pathWarnings?.length)
@@ -400,7 +403,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
       const row = document.createElement("li");
       const name = document.createElement("span");
       name.className = "archive-name";
-      name.textContent = entry.name;
+      name.textContent = "Entry #"+(entries.indexOf(entry)+1)+" · "+entry.name;
       const meta = document.createElement("span");
       meta.className = "archive-entry-meta";
       meta.textContent = (entry.size === null ? "Unknown size" : entry.size.toLocaleString() + " B") + " · "
@@ -656,6 +659,29 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
   });
   const reportStatus = $("archive-report-status");
   function reportMessage(text: string) { reportStatus.textContent = text; reportStatus.hidden = false; }
+  $("archive-copy-agent").addEventListener("click",async()=>{
+    if(review.hidden || (counts().processed===0 && !entries.some(inventoryWarning)))return;
+    const token=revision;
+    const json=projectAgentSummary(entries,directories,panel.dataset.scan||"unknown",signalLabels);
+    try{
+      await navigator.clipboard.writeText(json);
+      if(token===revision)reportMessage("Path-free agent summary copied. Entry numbers match the local file inventory.");
+    }catch{
+      if(token===revision)reportMessage("Clipboard unavailable. Use Download agent JSON instead.");
+    }
+  });
+  function downloadJson(json:string, filename:string):void {
+    const url=URL.createObjectURL(new Blob([json+"\n"],{type:"application/json"}));
+    const link=document.createElement("a");
+    link.href=url;link.download=filename;
+    document.body.append(link);link.click();link.remove();
+    window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+  $("archive-download-agent").addEventListener("click",()=>{
+    if(review.hidden || (counts().processed===0 && !entries.some(inventoryWarning)))return;
+    downloadJson(projectAgentSummary(entries,directories,panel.dataset.scan||"unknown",signalLabels),"sentinel-ir-zip-agent-summary.json");
+    reportMessage("Path-free agent summary download requested.");
+  });
   $("archive-copy-report").addEventListener("click", async () => {
     if (review.hidden || (counts().processed === 0 && !entries.some(inventoryWarning))) return;
     const token = revision;
@@ -668,11 +694,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
   $("archive-download-report").addEventListener("click", () => {
     if (review.hidden || (counts().processed === 0 && !entries.some(inventoryWarning))) return;
     const json = projectReport(archiveName,entries,directories,panel.dataset.scan || "unknown");
-    const url = URL.createObjectURL(new Blob([json+"\n"],{type:"application/json"}));
-    const link = document.createElement("a");
-    link.href = url; link.download = "sentinel-ir-zip-report.json";
-    document.body.append(link); link.click(); link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url),1000);
+    downloadJson(json,"sentinel-ir-zip-report.json");
     reportMessage("Project report download requested. No raw source or evidence included.");
   });
   previous.addEventListener("click", () => { page--; renderPage(); });
