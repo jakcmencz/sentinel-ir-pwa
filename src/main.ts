@@ -651,6 +651,18 @@ function selectExample(id: string): void {
   }
 }
 
+// Programmatic textarea replacements put the caret at the end of new
+// text. Start new documents at the beginning, so opening the IME does
+// not immediately scroll a freshly loaded, long source to an unseen caret.
+// Identical text keeps the user's existing selection and scroll position.
+function replaceSourceText(contents: string): void {
+  if (sourceArea.value === contents) return;
+  sourceArea.value = contents;
+  sourceArea.setSelectionRange(0, 0);
+  sourceArea.scrollTop = 0;
+  sourceArea.scrollLeft = 0;
+}
+
 function loadExample(id: string, navigate = false): void {
   const sample = examples.find(item => item.id === id);
   if (!sample) return;
@@ -661,7 +673,7 @@ function loadExample(id: string, navigate = false): void {
   sourceRevision++;
   clearPasteStatus();
   selectExample(id);
-  sourceArea.value = sample.source;
+  replaceSourceText(sample.source);
   hasUserSource = false;
   hasUnsavedChanges = false;
   languageSelect.value = "auto";
@@ -714,7 +726,7 @@ async function loadFile(file?: File): Promise<void> {
 
 function commitOpenedSource(name: string, contents: string): void {
   clearPasteStatus();
-  sourceArea.value = contents;
+  replaceSourceText(contents);
   hasUserSource = true;
   hasUnsavedChanges = false;
   selectExample("");
@@ -773,7 +785,7 @@ async function pasteCode(): Promise<void> {
   // Prompt only after a successful read/validation, and only if needed.
   // Never replace a newer edit when a permission prompt took a long time.
   if (!confirmSourceReplacement() || revision !== sourceRevision) return;
-  sourceArea.value = contents;
+  replaceSourceText(contents);
   hasUserSource = true;
   hasUnsavedChanges = true;
   selectExample("");
