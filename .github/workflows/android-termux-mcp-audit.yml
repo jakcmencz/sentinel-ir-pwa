@@ -10,6 +10,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Boot Android and test real Termux MCP
         shell: bash
         run: |
@@ -60,6 +63,7 @@ jobs:
           cd /tmp
           awk -v file="$apk" '$2==file || $2=="*"file || $2=="./"file {print}' "$manifest" > termux-check.sha256
           test "$(wc -l < termux-check.sha256)" = 1
+          grep -q '^3550e61f4d9eb49b712fd1bd9519dc37085a4d8eb597c57a340f0a64859b7144 ' termux-check.sha256
           sha256sum --check termux-check.sha256
           cat termux-check.sha256
           cd "$GITHUB_WORKSPACE"
@@ -98,6 +102,8 @@ jobs:
           uname -a
           export DEBIAN_FRONTEND=noninteractive
           apt-get update
+          # Old APK's bootstrap libraries need the supported full upgrade first.
+          apt-get upgrade -y -o Dpkg::Options::=--force-confnew
           apt-get install -y -o Dpkg::Options::=--force-confnew nodejs-lts
           node --version
           npm --version
@@ -106,6 +112,7 @@ jobs:
           cd "$HOME/sentinel-offline-tool"
           npm init -y >/dev/null
           v="$(npm view sentinel-ir-mcp@stable-0.5 version)"
+          test "$v" = 0.5.26
           case "$v" in 0.5.*) ;; *) echo "Unexpected stable tag: $v"; exit 1;; esac
           npm install --save-exact --no-fund --no-audit "sentinel-ir-mcp@$v"
           node -p "require('./node_modules/sentinel-ir-mcp/package.json').version"
@@ -138,11 +145,24 @@ jobs:
           node -e 'fetch("https://registry.npmjs.org/sentinel-ir-mcp",{method:"HEAD",signal:AbortSignal.timeout(8000)}).then(r=>{console.error("OFFLINE CONTROL FAILED",r.status);process.exit(1)}).catch(e=>{console.log("OFFLINE CONTROL",e.name,e.message,e.cause?.code||"")})'
           cd "$HOME/sentinel-offline-tool"
           # The published package smoke is a real Node SDK client -> real STDIO server.
+          set +e
           node node_modules/sentinel-ir-mcp/scripts/offline-agent-smoke.cjs
+          smoke=$?
+          echo "PACKAGED SMOKE EXIT=$smoke"
+          node "$HOME/android-mcp-regression.mjs" "$HOME/sentinel-offline-tool/node_modules/sentinel-ir-mcp/bin/sentinel-ir-mcp.js" --output "$HOME/audit-report.json"
+          regression=$?
+          echo "50-CASE REGRESSION EXIT=$regression"
+          test "$smoke" = 0 && test "$regression" = 0
           EOF
           adb shell -T "run-as com.termux /system/bin/sh -c 'cat > files/home/audit-offline.sh'" < /tmp/offline.sh
+          adb shell -T "run-as com.termux /system/bin/sh -c 'cat > files/home/android-mcp-regression.mjs'" < audit/android-mcp-regression.mjs
+          set +e
           run_termux audit-offline.sh 2>&1 | tee evidence/offline.log
+          test_rc=${PIPESTATUS[0]}
+          set -e
+          adb shell -T "run-as com.termux cat files/home/audit-report.json" > evidence/regression-report.json || true
           adb exec-out screencap -p > evidence/termux-airplane.png
+          exit "$test_rc"
       - name: Save diagnostic evidence
         if: always()
         uses: actions/upload-artifact@v4
