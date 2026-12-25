@@ -2880,5 +2880,38 @@ test("mobile ZIP file chooser accepts MIME-only archives and clearly explains no
     assert.match(await page.locator("#archive-summary").innerText(),/2 unsupported type/);
     assert.equal(await page.locator("#archive-analyze").isVisible(),false);
     assert.equal(await page.locator("#source").inputValue(),before);
+    await page.locator("#archive-input").setInputFiles({name:"document.docx",mimeType:"application/zip",buffer:makeZip([{name:"a.js",content:"const a=1;"}])});
+    await page.waitForSelector('#archive-panel[data-state="error"]');
+    assert.match(await page.locator("#archive-status").innerText(),/Choose a .zip file/);
   } finally {await context.close();}
+});
+
+test("late browser AI status never moves the editor on narrow mobile screens", async () => {
+  for(const width of [320,360,390]) {
+    const context=await browser.newContext({viewport:{width,height:720},isMobile:true,hasTouch:true});
+    try {
+      await context.addInitScript(() => {
+        let resolve;
+        const pending = new Promise(r=>resolve=r);
+        window.finishModelCheck=()=>resolve("downloadable");
+        Object.defineProperty(globalThis,"LanguageModel",{configurable:true,value:{availability:()=>pending,create:async()=>{throw Error("Not installed")}}});
+      });
+      const page=await context.newPage();
+      await page.goto(appUrl);
+      await page.waitForSelector('#result-panel[data-state="done"]');
+      await page.waitForSelector('#offline-status[data-cache="ready"]',{timeout:60000});
+      const top=()=>page.locator("#source").evaluate(e=>e.getBoundingClientRect().top+scrollY);
+      const before=await top();
+      await page.evaluate(()=>window.finishModelCheck());
+      // If the 3 s availability watchdog expired during cache preparation,
+      // use the explicit recheck (now it resolves immediately).
+      if(await page.locator("#local-ai-status").getAttribute("data-state")!=="downloadable") {
+        await page.locator("#local-ai > summary").click();
+        await page.locator("#local-ai-check").click();
+        await page.locator("#local-ai > summary").click();
+      }
+      await page.waitForSelector('#local-ai-status[data-state="downloadable"]');
+      assert.equal(await top(),before,"editor moved at "+width+"px");
+    } finally {await context.close();}
+  }
 });

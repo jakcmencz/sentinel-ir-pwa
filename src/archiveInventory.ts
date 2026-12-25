@@ -9,7 +9,7 @@ const ZIP_MIME = new Set(["application/zip", "application/x-zip-compressed", "ap
 // Android document providers sometimes supply a MIME type but omit the
 // filename extension. The worker still validates the bytes as a ZIP.
 export function isZipFile(file: File): boolean {
-  return /\.zip$/i.test(file.name) || ZIP_MIME.has(file.type.toLowerCase());
+  return /\.zip$/i.test(file.name) || (!/\.[^./\\]+$/.test(file.name) && ZIP_MIME.has(file.type.toLowerCase()));
 }
 
 const ARCHIVE_MAX_BYTES = 16 * 1024 * 1024;
