@@ -2,7 +2,7 @@
 
 **Offline-first code and ZIP analysis on your phone or PC.**
 
-🛜 **No Wi-Fi** · 📶 **No mobile data** · ✈️ **Airplane mode**
+🛜&nbsp;**No&nbsp;Wi-Fi**&ensp; 📶&nbsp;**No&nbsp;mobile&nbsp;data**&ensp; ✈️&nbsp;**Airplane&nbsp;mode**
 
 ![A laptop and phone running Sentinel-IR locally without Wi-Fi or mobile data, including in airplane mode.](docs/offline.jpg)
 
