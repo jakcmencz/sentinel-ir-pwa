@@ -39,7 +39,7 @@ export async function readDirectory(file) {
     const files = [];
     let entries = 0, directories = 0;
     for await (const entry of zip.getEntriesGenerator()) {
-      if (++entries > MAX_ENTRIES) throw new ArchiveLimitError("ZIP contains more than 1,000 entries. Inventory not completed.");
+      if (++entries > MAX_ENTRIES) throw new ArchiveLimitError("ZIP contains more than 1,000 entries. Inventory not completed. Create a smaller source-only ZIP (exclude dependencies and build output).");
       if (entry.directory) { directories++; continue; }
       files.push(entry);
     }

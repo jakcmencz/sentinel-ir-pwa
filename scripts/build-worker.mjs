@@ -72,6 +72,7 @@ const licenseFiles = {
   "tree-sitter-javascript-LICENSE.txt": path.join(root, "third-party", "tree-sitter-javascript-LICENSE.txt"),
   "web-tree-sitter-LICENSE.txt": path.join(webTreeSitterDir, "LICENSE"),
   "workbox-LICENSE.txt": path.join(root, "third-party", "workbox-LICENSE.txt"),
+  "zlib-streams-ts-LICENSE.txt": path.join(root, "third-party", "zlib-streams-ts-LICENSE.txt"),
   "zip-js-LICENSE.txt": path.join(root, "node_modules", "@zip.js", "zip.js", "LICENSE"),
   "sentinel-ir-pwa-LICENSE.txt": path.join(root, "LICENSE")
 };
@@ -97,5 +98,6 @@ await writeFile(path.join(licensesDir, "index.html"), `<!doctype html>
 <li><a href="tree-sitter-javascript-LICENSE.txt">tree-sitter-javascript license</a></li>
 <li><a href="workbox-LICENSE.txt">Workbox license</a></li>
 <li><a href="zip-js-LICENSE.txt">zip.js license</a></li>
+<li><a href="zlib-streams-ts-LICENSE.txt">zlib-streams-ts / zlib fallback license</a></li>
 <li><a href="sentinel-ir-pwa-LICENSE.txt">Sentinel-IR PWA license</a></li>
 </ul></html>`);

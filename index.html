@@ -71,7 +71,7 @@
               <option value="auto">Auto detect</option><option value="javascript">JavaScript</option><option value="typescript">TypeScript</option><option value="tsx">TSX</option><option value="python">Python</option><option value="rust">Rust</option>
             </select></label>
             <button type="button" class="button button-file" id="paste-code"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="5" width="14" height="16" rx="2"/><path d="M17 5V3H9v2M3 9v8h4"/></svg> Paste code</button>
-            <label class="button button-file" for="file-input"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg> Open file<input id="file-input" type="file" accept=".js,.mjs,.cjs,.jsx,.ts,.mts,.cts,.tsx,.py,.pyi,.rs,.zip,application/zip"></label>
+            <label class="button button-file" for="file-input"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg> Open file<input id="file-input" type="file" accept=".js,.mjs,.cjs,.jsx,.ts,.mts,.cts,.tsx,.py,.pyi,.rs,.zip,application/zip,application/x-zip-compressed,application/x-zip"></label>
           </div>
           <p id="paste-status" class="paste-status" role="status" hidden></p>
           <button type="button" class="result-jump" id="view-results" aria-controls="result-panel" disabled>Waiting for analysis</button>
@@ -116,13 +116,14 @@
           <p class="review-guide" id="review-guide" hidden></p>
           <details class="local-ai" id="local-ai" hidden>
             <summary>Explain with local AI (optional)</summary>
-            <p>Sentinel's analysis does not require AI. If a browser-provided on-device model is already ready, it can explain a limited summary. No intentional model download, cloud fallback, or localhost probing. Your browser manages its own model files. AI text can be wrong.</p>
+            <p>This explanation refers to the current source editor result, not a ZIP report. Sentinel's analysis does not require AI. If a browser-provided on-device model is already ready, it can explain a limited summary. No intentional model download, cloud fallback, or localhost probing. Your browser manages its own model files. AI text can be wrong.</p>
             <div class="local-ai-actions">
               <button class="button button-quiet" id="local-ai-explain" type="button" disabled>Explain with browser AI</button>
               <button class="button button-quiet" id="local-ai-cancel" type="button" hidden>Cancel</button>
               <button class="button button-quiet" id="local-ai-check" type="button">Check model</button>
               <button class="button button-quiet" id="local-ai-copy" type="button" disabled>Copy offline AI prompt</button>
             </div>
+            <p id="local-ai-availability" role="status" aria-live="polite"></p>
             <p id="local-ai-message" role="status" aria-live="polite"></p>
             <pre id="local-ai-output" tabindex="0" aria-label="AI-generated explanation" hidden></pre>
             <details class="local-ai-prompt">
@@ -162,9 +163,9 @@
           <div><span class="panel-kicker">ARCHIVES / LOCAL</span><h2 id="archive-title">ZIP project analysis</h2></div>
           <span class="file-limit">Up to 16 MiB</span>
         </div>
-        <p class="archive-note">Inventory a ZIP, then analyze supported source files locally, one at a time. Up to 100 files and 16 MiB of decompressed data per batch. Nothing is extracted to disk or executed.</p>
+        <p class="archive-note">Inventory a ZIP, then analyze supported JavaScript, TypeScript, TSX, Python and Rust files locally. Documents, binaries and nested archives are listed but not analyzed. ZIP results are separate from the source editor. Up to 100 files and 16 MiB of decompressed data per batch. Nothing is extracted to disk or executed.</p>
         <div class="archive-actions">
-          <label class="button button-file" for="archive-input">Open ZIP<input id="archive-input" type="file" accept=".zip,application/zip"></label>
+          <label class="button button-file" for="archive-input">Open ZIP<input id="archive-input" type="file" accept=".zip,application/zip,application/x-zip-compressed,application/x-zip"></label>
           <button type="button" class="button button-primary" id="archive-analyze" hidden>Analyze candidates</button>
           <button type="button" class="button button-quiet" id="archive-clear" hidden>Clear / cancel</button>
         </div>
