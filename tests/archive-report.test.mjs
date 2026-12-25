@@ -24,7 +24,7 @@ test("project export preserves coverage and pending work without raw IR, source 
   const json=projectReport("project.zip",entries,1,"partial");
   assert.doesNotMatch(json,/SECRET_SOURCE|SECRET_EVIDENCE|SECRET_PARSE/);
   const report=JSON.parse(json);
-  assert.deepEqual(report.coverage,{totalFiles:4,directories:1,candidates:3,analyzed:2,percent:50,complete:1,incomplete:1,textChecked:0,failed:0,skippedByBudget:0,candidatesNotProcessed:1,notEligible:1,completeRisks:{critical:1,high:0,medium:0,low:0,unknown:0}});
+  assert.deepEqual(report.coverage,{totalFiles:4,directories:1,expandedArchives:0,candidates:3,analyzed:2,percent:50,complete:1,incomplete:1,textChecked:0,failed:0,skippedByBudget:0,candidatesNotProcessed:1,notEligible:1,completeRisks:{critical:1,high:0,medium:0,low:0,unknown:0}});
   assert.equal(report.files[0].omittedSignals,2);
   assert.equal(report.files[1].risk,undefined);
   assert.equal(report.files[2].analysisStatus,"Not processed");
@@ -105,4 +105,20 @@ test("invalid filename encoding is preserved as a fixed ID only in path-free age
   const agent=JSON.parse(safe);
   assert.equal(agent.blockedEntries,1);
   assert.deepEqual(agent.review[0].pathWarnings,["path_invalid_encoding"]);
+});
+
+test("expanded nested archive count survives detailed and path-free exports; blocked containers stay explicit",()=>{
+  const files=[
+    {name:"SECRET_PACKAGE.tgz!/src/x.js",size:5,status:"Candidate",result:{status:"Complete",risk:"low",detail:""}},
+    {name:"SECRET_BAD.tgz",size:4,status:"Nested archive not expanded"}
+  ];
+  const detail=JSON.parse(projectReport("SECRET.zip",files,0,"finished",1));
+  assert.equal(detail.coverage.expandedArchives,1);
+  assert.equal(detail.coverage.analyzed,1);
+  assert.equal(detail.blockedEntries,1);
+  const agent=projectAgentSummary(files,0,"finished",{},1);
+  assert.doesNotMatch(agent,/SECRET|src\/x/);
+  const result=JSON.parse(agent);
+  assert.equal(result.coverage.expandedArchives,1);
+  assert.equal(result.review[0].inventoryStatus,"Nested archive not expanded");
 });

@@ -1,6 +1,6 @@
 import { archiveCounts, archiveFindingCounts, archiveBreakdown, needsReview, notAnalyzed, projectReport, projectAgentSummary, reviewLabel, reviewPriority, inventoryWarning, blockedEntry, pathWarningLabels } from "./archiveReport";
 import type { ArchiveEntry as Entry, ScanResult } from "./archiveReport";
-type InventoryReply = { type: "inventory"; files: Entry[]; directories: number } | { type: "error"; message: string };
+type InventoryReply = { type: "inventory"; files: Entry[]; directories: number; expandedArchives?: number } | { type: "error"; message: string };
 type BatchReply = { type: "batch-start"; total: number; candidates: number } | ({ type: "batch-entry"; index: number } & ScanResult)
   | { type: "batch-done" } | { type: "batch-error"; message: string };
 
@@ -48,7 +48,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
   const review = $("archive-review");
   const reviewList = $("archive-priority-list");
   let entries: Entry[] = [];
-  let page = 0, directories = 0;
+  let page = 0, directories = 0, expandedArchives = 0;
   let worker: Worker | null = null;
   let timer: number | undefined;
   let revision = 0;
@@ -108,6 +108,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     selectedFile = null;
     page = 0;
     directories = 0;
+    expandedArchives = 0;
     filter.value = "all";
     search.value = "";
     review.hidden = true;
@@ -209,7 +210,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
 
     for(const warning of entry.pathWarnings || [])
       item((Object.hasOwn(pathWarningLabels,warning) ? pathWarningLabels[warning] : warning) + " (metadata warning, not a content finding).");
-    if (!entry.result) item("Archive metadata only. This entry was not opened or analyzed.");
+    if (!entry.result) item("Archive metadata only. This entry was not reviewed for content risks.");
     if (!findings.childElementCount && r.status === "Complete") item("No signal locations reported. This does not prove safety.");
     const irOutput = $("archive-ir-output");
     irOutput.textContent = r.compact ? JSON.stringify(JSON.parse(r.compact), null, 2) : "";
@@ -292,7 +293,8 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     headline.textContent = inventoryOnly ? candidateText : analyzedText;
     const hint = document.createElement("p");
     hint.textContent = (inventoryOnly ? analyzedText : candidateText)
-      + " · " + (entries.length - c.candidates) + " not eligible · " + directories + (directories === 1 ? " folder" : " folders");
+      + " · " + (entries.length - c.candidates) + " not eligible · " + directories + (directories === 1 ? " folder" : " folders")
+      + (expandedArchives ? " · " + expandedArchives + " nested TGZ expanded (coverage counts contained files)" : "");
     const result = document.createElement("p");
     result.textContent = c.complete + " complete · " + c.incomplete + " incomplete · " + c.failed + " failed · "
       + c.skipped + " skipped by budget · " + (c.candidates - c.processed) + " candidates not processed"
@@ -345,7 +347,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     indicators.append(indicatorNote);
     const caution = document.createElement("p");
     caution.textContent = panel.dataset.scan === "idle"
-      ? "This is an inventory of declared ZIP metadata, not a security analysis. Entry contents have not been opened."
+      ? "Inventory only, not a security analysis. Nested TGZ bodies may be decompressed to read bounded TAR headers; source content has not been analyzed."
       : "Coverage is not a security verdict. Incomplete, skipped and failed files can contain risks. Results are not saved automatically.";
     const breakdown = document.createElement("details");
     breakdown.className = "archive-breakdown";
@@ -426,9 +428,10 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     next.disabled = page + 1 === pages;
   }
 
-  function showInventory(files: Entry[], folderCount: number): void {
+  function showInventory(files: Entry[], folderCount: number, expandedCount = 0): void {
     entries = files;
     directories = folderCount;
+    expandedArchives = expandedCount;
     detail.hidden = entries.length === 0;
     $("archive-detail-title").textContent = "View file inventory (" + entries.length + ")";
     state.textContent = !entries.length ? "No files in " + archiveName + "."
@@ -469,7 +472,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
       instance.onmessage = (event: MessageEvent<InventoryReply>) => {
         if (token !== revision) return;
         stop();
-        if (event.data.type === "inventory") showInventory(event.data.files, event.data.directories);
+        if (event.data.type === "inventory") showInventory(event.data.files, event.data.directories, event.data.expandedArchives);
         else error(event.data.message);
       };
       instance.onerror = event => {
@@ -668,7 +671,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
   $("archive-copy-agent").addEventListener("click",async()=>{
     if(review.hidden || (counts().processed===0 && !entries.some(inventoryWarning)))return;
     const token=revision;
-    const json=projectAgentSummary(entries,directories,panel.dataset.scan||"unknown",signalLabels);
+    const json=projectAgentSummary(entries,directories,panel.dataset.scan||"unknown",signalLabels,expandedArchives);
     try{
       await navigator.clipboard.writeText(json);
       if(token===revision)reportMessage("Path-free agent summary copied. Entry numbers match the local file inventory.");
@@ -685,13 +688,13 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
   }
   $("archive-download-agent").addEventListener("click",()=>{
     if(review.hidden || (counts().processed===0 && !entries.some(inventoryWarning)))return;
-    downloadJson(projectAgentSummary(entries,directories,panel.dataset.scan||"unknown",signalLabels),"sentinel-ir-zip-agent-summary.json");
+    downloadJson(projectAgentSummary(entries,directories,panel.dataset.scan||"unknown",signalLabels,expandedArchives),"sentinel-ir-zip-agent-summary.json");
     reportMessage("Path-free agent summary download requested.");
   });
   $("archive-copy-report").addEventListener("click", async () => {
     if (review.hidden || (counts().processed === 0 && !entries.some(inventoryWarning))) return;
     const token = revision;
-    const json = projectReport(archiveName,entries,directories,panel.dataset.scan || "unknown");
+    const json = projectReport(archiveName,entries,directories,panel.dataset.scan || "unknown",expandedArchives);
     try {
       await navigator.clipboard.writeText(json);
       if (token === revision) reportMessage("Project report copied. Review private file paths before sharing.");
@@ -699,7 +702,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
   });
   $("archive-download-report").addEventListener("click", () => {
     if (review.hidden || (counts().processed === 0 && !entries.some(inventoryWarning))) return;
-    const json = projectReport(archiveName,entries,directories,panel.dataset.scan || "unknown");
+    const json = projectReport(archiveName,entries,directories,panel.dataset.scan || "unknown",expandedArchives);
     downloadJson(json,"sentinel-ir-zip-report.json");
     reportMessage("Project report download requested. No raw source or evidence included.");
   });

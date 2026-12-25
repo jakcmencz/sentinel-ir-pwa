@@ -1,12 +1,7 @@
-// The built-in JS fallback from the pinned zip.js package handles browsers
-// without native DecompressionStream. It never needs a worker or network fetch.
-import { configure } from "@zip.js/zip.js/lib/zip-core-native.js";
 import { ArchiveLimitError, classify, MAX_SOURCE_BYTES, readDirectory } from "./archiveReader.js";
 import { decodeSource } from "./sourceText.js";
 import { archiveKind, archiveScanPriority } from "./archiveKinds.js";
 import { reviewArchiveText } from "./archiveTextReview.js";
-
-configure({ useWebWorkers: false, workerURI: null, wasmURI: null });
 
 const DEFAULT_LIMITS = Object.freeze({
   maxFiles: 100,
@@ -130,7 +125,12 @@ export async function runArchiveBatch(file, analyze, send, limits = DEFAULT_LIMI
         // Instructions/docs are scanned as untrusted text, not mislabeled as
         // JavaScript and not passed to unknown-language command heuristics.
         if (kind === "text") {
-          result("Text checked", "Instruction-like text patterns only; not a syntax or security verdict", textMeta);
+          const detail = /\.(?:patch|diff)$/i.test(entry.filename)
+            ? "Diff text patterns only; additions, removals and context may match. Patch was not applied or parsed."
+            : /(?:sha(?:256|512)sums|\.sha(?:256|512))$/i.test(entry.filename)
+              ? "Checksum text patterns only; hashes were not verified."
+              : "Instruction-like text patterns only; not a syntax or security verdict";
+          result("Text checked", detail, textMeta);
           continue;
         }
         // Keep the AST path exactly the same as the source editor. Scripts and

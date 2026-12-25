@@ -1,4 +1,4 @@
-import { crc32, deflateRawSync } from "node:zlib";
+import { crc32, deflateRawSync, gzipSync } from "node:zlib";
 
 // Independent tiny ZIP fixture writer. Production uses zip.js, not this helper.
 export function makeZip(files) {
@@ -59,3 +59,19 @@ export const sampleArchive = () => makeZip([
 // Info-ZIP encrypted synthetic fixture; the inventory must never ask for or
 // decrypt its password. Kept small and independent of the production reader.
 export const encryptedArchive = () => Buffer.from("UEsDBAoACQAAAAwhmV3WnxmTGgAAAA4AAAAMABwAZW5jcnlwdGVkLmpzVVQJAAMn3i1rJ94ta3V4CwABBOgDAAAE6AMAAF6Sm8rv0BR3lqeJtOMrtxqcosDiop58NEcDUEsHCNafGZMaAAAADgAAAFBLAQIeAwoACQAAAAwhmV3WnxmTGgAAAA4AAAAMABgAAAAAAAEAAACkgQAAAABlbmNyeXB0ZWQuanNVVAUAAyfeLWt1eAsAAQToAwAABOgDAABQSwUGAAAAAAEAAQBSAAAAcAAAAAAA", "base64");
+
+
+// Small independent USTAR fixture writer (not used by production parser).
+export function makeTgz(files) {
+  const members=files.map(({name,content="",type="0"})=>{
+    const data=Buffer.from(content),h=Buffer.alloc(512);
+    Buffer.from(name).copy(h,0,0,100);
+    h.write("0000644\0",100); h.write("0000000\0",108); h.write("0000000\0",116);
+    h.write(data.length.toString(8).padStart(11,"0")+"\0",124);
+    h.write("00000000000\0",136); h.write(type,156); h.write("ustar\0"+"00",257);
+    h.fill(32,148,156);
+    h.write(h.reduce((a,b)=>a+b,0).toString(8).padStart(6,"0")+"\0 ",148);
+    return Buffer.concat([h,data,Buffer.alloc((512-data.length%512)%512)]);
+  });
+  return gzipSync(Buffer.concat([...members,Buffer.alloc(1024)]));
+}

@@ -46,7 +46,7 @@ The analysis worker only allows same-origin fetches and rejects redirects. Its X
 
 ## ZIP project analysis (experimental)
 
-Open a ZIP of up to 16 MiB using **Open file** or **Open ZIP**. The app validates the archive directory and automatically inspects eligible source code, scripts, CI files and repository text locally. Turn off **Analyze automatically** for inventory-only mode. The 1,000-entry cap includes folders; the batch limits remain 100 files, 16 MiB actual decompressed bytes, 2 MiB per-entry, 90 seconds scheduling (120-second watchdog). The result separates complete AST parses, incomplete parses, text-only checks, skipped and failed files; rule locations and compact IR are available where supported. No files are extracted to disk or executed. RAR, nested archives, binary documents and encrypted files remain unsupported. Nothing is declared safe simply because no patterns matched. The ZIP workers and licenses are cached offline. Canceling keeps completed results; **Continue remaining** resumes only unprocessed or budget-skipped candidates. **Analyze again** restarts after confirmation, and closing can discard the unsaved report. See **Automatic ZIP security review** below for scope and limits.
+Open a ZIP of up to 16 MiB using **Open file** or **Open ZIP**. The app validates the archive directory and automatically inspects eligible source code, scripts, CI files and repository text locally. Turn off **Analyze automatically** for inventory-only mode. The 1,000-entry cap includes folders; the batch limits remain 100 files, 16 MiB actual decompressed bytes, 2 MiB per-entry, 90 seconds scheduling (120-second watchdog). The result separates complete AST parses, incomplete parses, text-only checks, skipped and failed files; rule locations and compact IR are available where supported. No files are extracted to disk or executed. One level of bounded npm-style gzip/USTAR (.tgz or .tar.gz) inside ZIP is supported; other nested archives, RAR, binary documents and encrypted files remain unsupported. Patch/diff and checksum manifests receive text-only pattern checks; patches are not applied and hashes are not verified. Nothing is declared safe simply because no patterns matched. The ZIP workers and licenses are cached offline. Canceling keeps completed results; **Continue remaining** resumes only unprocessed or budget-skipped candidates. **Analyze again** restarts after confirmation, and closing can discard the unsaved report. See **Automatic ZIP security review** below for scope and limits.
 
 See the [offline expansion roadmap](ROADMAP.md) for the next steps.
 
@@ -155,7 +155,7 @@ remains unchanged.
 ### ZIP compatibility and limits
 
 Both **Open file** and **Open ZIP** accept ZIP archives (including common
-mobile ZIP MIME types when a file name lacks its extension). The default is automatic inspection after inventory validation; disable **Analyze automatically** to use inventory-only mode. The inventory lists unsupported containers, binary documents, encrypted entries and other skips separately. A ZIP containing no supported source or repository text files is not an analysis failure. Limits are 16 MiB archive size, 1,000 entries, 100 candidate
+mobile ZIP MIME types when a file name lacks its extension). The default is automatic inspection after inventory validation; disable **Analyze automatically** to use inventory-only mode. The inventory lists unsupported containers, binary documents, encrypted entries and other skips separately. Supported nested TGZ packages are expanded to show actual contained files. A ZIP containing no supported source or repository text files is not an analysis failure. Limits are 16 MiB archive size, 1,000 entries, 100 candidate
 attempts and 16 MiB of decompressed source per batch. When a batch reaches
 a limit, **Continue remaining** inspects another bounded batch without
 re-analyzing completed or failed entries. The retained compact IR budget is
@@ -168,7 +168,7 @@ data: such entries are listed with blocked status rather than counted as
 ordinary folders. For projects exceeding the archive or entry limits, create smaller
 source-only ZIPs excluding dependency directories and build output.
 The pinned ZIP library's local JS decoder handles browsers without native
-decompression; no external decoder or download is required. The included
+decompression; no external decoder or download is required for ordinary ZIP. Nested gzip/USTAR uses native DecompressionStream when available. The included
 [zlib-streams-ts](https://github.com/gildas-lormeau/zlib-streams-ts) fallback
 is a TypeScript port of zlib; its upstream license and zlib notice are
 provided in the offline third-party notices.
@@ -181,7 +181,7 @@ whose analysis is incomplete or failed, as well as blocked archive metadata
 inventory pages. Blocked entries are not counted as engine findings. Select a file to see its reported rule locations and compact
 IR (when available); use the file type/status filter and path search to find
 specific files. **Open source in editor** reads just the selected eligible
-entry locally, rechecks its CRC and output limits, and preserves the archive
+entry locally, rechecks archive integrity and output limits, and preserves the archive
 report. Unsaved editor text still requires confirmation. The project is still a static, per-file check, not inter-file dataflow or a security verdict. Coverage is always explicit.
 
 **Copy path-free agent summary** and **Download agent JSON** are the preferred agent exports. They build a separate allowlisted projection (fixed rule IDs, counts, positions and local entry numbers), not a string-redacted full report. No archive name, filename, path, raw IR, source, evidence or unknown rule text is included. Up to 100 review entries are included, with an explicit omission count. Search for `#N` in the local inventory to resolve an entry number.
@@ -224,5 +224,5 @@ proof of safety. Text location and match caps are explicit. The JSON report
 Agent instructions and scripts/CI receive priority within the same 100-file
 and 16 MiB batch limits; ordinary source then other repository text follow.
 Skipped files remain listed and can be continued in another bounded batch.
-Binary documents and nested archives remain unsupported. Archives beyond
+Binary documents, nested ZIP/RAR and recursive containers remain unsupported. The first-level npm-style gzip/USTAR expansion inside ZIP is bounded to 16 attempted containers, 16 MiB cumulative actual compressed and decompressed nested bytes (including failed attempts), and 1,000 combined archive entries including folders and containers. Regular files are inspected using the same engine and text review; all entries are listed by container/path. USTAR header checksums, sizes, padding and end markers are validated; links and unsafe paths are blocked, and PAX/GNU/sparse extensions or malformed containers stay explicitly unexpanded. An expanded container is replaced by its leaf files in coverage, with an explicit expanded-container count. Inventory-only mode reads nested TAR headers but does not analyze source. Gzip requires native DecompressionStream; unavailable support is reported as an unexpanded container. Archives beyond
 the size or entry limits should be split into bounded source archives.
