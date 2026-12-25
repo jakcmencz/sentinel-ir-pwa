@@ -1,6 +1,7 @@
 import { BlobReader, ZipReader } from "@zip.js/zip.js/lib/zip-core-custom.js";
 import { configure } from "@zip.js/zip.js/lib/zip-core-native.js";
 import { expandGzip, parseUstar } from "./nestedTar.js";
+import { windowsReservedName } from "./windowsPath.js";
 
 configure({ useWebWorkers: false, workerURI: null, wasmURI: null });
 
@@ -86,7 +87,7 @@ export function pathReview(entries) {
     const rawPath=name.replace(/\\/g,"/");
     if (reviewArchiveText(rawPath.replace(/[\/._-]+/g," ")).promptCount)
       add(entry,"path_instruction_like");
-    if (rawPath.split("/").some(part=>/[<>:"|?*]|[. ]$/u.test(part)||/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part)))
+    if (rawPath.split("/").some(part=>/[<>:"|?*]|[. ]$/u.test(part)||windowsReservedName(part)))
       add(entry,"path_windows_compatibility");
     const key=keyFor(name);
     if(!key)continue;

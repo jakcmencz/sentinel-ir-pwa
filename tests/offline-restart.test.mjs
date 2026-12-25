@@ -537,6 +537,15 @@ test("a failed update can be retried in place and the native waiting worker acti
     await other.goto(url);
     await ready(other);
     await done(other);
+    // Keep a completed report in the non-updating tab too. Activating a
+    // different worker must not start new inventory/parsing against the old UI.
+    const zip = makeZip([{name:"kept.js",content:"const kept = true;"}]);
+    await other.locator("#archive-input").setInputFiles({name:"kept.zip",mimeType:"application/zip",buffer:zip});
+    await other.waitForSelector('#archive-panel[data-scan="finished"]');
+    await other.locator("#archive-integrity-run").click();
+    await other.waitForSelector("#archive-integrity-summary:not([hidden])");
+    const keptSummary = await other.locator("#archive-summary").textContent();
+    const keptIntegrity = await other.locator("#archive-integrity-summary").textContent();
     const draft = "const unsavedOther = true;";
     await other.locator("#source").fill(draft);
     update = true;
@@ -554,6 +563,7 @@ test("a failed update can be retried in place and the native waiting worker acti
     fault = false;
     await context.setOffline(false);
     await first.waitForSelector("#update-button:visible", {timeout:30000});
+    await first.waitForFunction(async()=>Boolean((await navigator.serviceWorker.getRegistration())?.waiting));
     assert.ok(attempts > 1);
     // A fully downloaded waiting update needs no network to activate.
     await server.stop();
@@ -565,6 +575,21 @@ test("a failed update can be retried in place and the native waiting worker acti
     await ready(first);
     await other.getByRole("button", {name:"Reload to update"}).waitFor();
     assert.equal(await other.locator("#source").inputValue(), draft);
+    await other.waitForSelector('html[data-reload-required="true"]');
+    for (const id of ["analyze-button","archive-input","archive-analyze","archive-integrity-run","compare-start"]) {
+      assert.equal(await other.locator("#"+id).isDisabled(), true, id);
+    }
+    await other.locator("#source").press("Control+Enter");
+    assert.notEqual(await other.locator("#result-panel").getAttribute("data-state"),"running");
+    assert.equal(await other.locator("#archive-summary").textContent(),keptSummary);
+    assert.equal(await other.locator("#archive-integrity-summary").textContent(),keptIntegrity);
+    assert.equal(await other.locator("#archive-copy-agent").isEnabled(),true);
+    assert.equal(await other.locator("#source").inputValue(),draft);
+    other.once("dialog", dialog=>void dialog.accept());
+    await Promise.all([other.waitForEvent("load"),other.locator("#update-button").click()]);
+    await done(other);await ready(other);
+    assert.equal(await other.locator("html").getAttribute("data-reload-required"),null);
+    assert.equal(await other.locator("#archive-input").isEnabled(),true);
   } finally {
     await context.close();
     await browser.close();
@@ -682,4 +707,67 @@ test("byte-identical cache with unusable response metadata is not offline-ready"
     await done(page);
     assert.equal(JSON.parse(await page.textContent("#ir-output")).analysisStatus,"complete");
   } finally {await context.close();await browser.close();await server.stop();}
+});
+
+test("a new offline readiness check does not reuse a pre-eviction cache snapshot", async () => {
+  const host = await serveBuild();
+  const browser = await chromium.launch({headless:true});
+  const context = await browser.newContext({serviceWorkers:"allow"});
+  try {
+    const page = await context.newPage();
+    await page.goto("http://127.0.0.1:" + host.port + prefix);
+    await ready(page);
+    await page.waitForTimeout(1700); // settle initial one-off setup checks
+    const worker = context.serviceWorkers()[0];
+    assert.ok(worker);
+    // Pause a genuine Cache.match after it captured the actual Rust response,
+    // before verification finishes. This deterministically models a slow
+    // earlier digest and is scoped to the disposable test service worker.
+    await worker.evaluate(() => {
+      self.auditHeld=false; self.auditQueries=0; self.auditOnce=true;
+      self.addEventListener("message",e=>{if(e.data?.type==="SENTINEL_OFFLINE_STATUS")self.auditQueries++;});
+      const original=Cache.prototype.match;
+      Cache.prototype.match=async function(request,options) {
+        const response=await original.call(this,request,options);
+        const href=typeof request==="string"?request:request.url;
+        if(self.auditOnce&&response&&href.includes("tree-sitter-rust.wasm")) {
+          self.auditOnce=false; self.auditHeld=true;
+          await new Promise(resolve=>self.auditRelease=resolve);
+        }
+        return response;
+      };
+    });
+    await page.evaluate(()=>{
+      window.auditReply=new Promise(resolve=>{
+        const channel=new MessageChannel();
+        channel.port1.onmessage=e=>{channel.port1.close();resolve(e.data);};
+        navigator.serviceWorker.controller.postMessage({type:"SENTINEL_OFFLINE_STATUS",repair:false,peerCheck:true},[channel.port2]);
+      });
+    });
+    for(let i=0;i<100&&!await worker.evaluate(()=>self.auditHeld);i++)await new Promise(r=>setTimeout(r,25));
+    assert.ok(await worker.evaluate(()=>self.auditHeld));
+    const removed=await page.evaluate(async()=>{
+      for(const name of await caches.keys()) {
+        const cache=await caches.open(name);
+        const key=(await cache.keys()).find(k=>k.url.includes("tree-sitter-rust.wasm"));
+        if(key)return cache.delete(key);
+      }
+      return false;
+    });
+    assert.ok(removed);
+    await context.setOffline(true);
+    await page.waitForFunction(()=>!navigator.onLine);
+    for(let i=0;i<100&&await worker.evaluate(()=>self.auditQueries)<2;i++)await new Promise(r=>setTimeout(r,25));
+    assert.ok(await worker.evaluate(()=>self.auditQueries>=2),"offline transition requested a new check");
+    await worker.evaluate(()=>self.auditRelease());
+    assert.equal((await page.evaluate(()=>window.auditReply)).missing,0,"earlier snapshot was complete");
+    await page.waitForFunction(()=>document.querySelector("#offline-status").textContent.includes("incomplete"));
+    assert.notEqual(await page.locator("#offline-status").getAttribute("data-cache"),"ready");
+    await context.setOffline(false);
+    await ready(page);
+    await context.setOffline(true);
+    await page.reload();await ready(page);await done(page);
+    await page.selectOption("#example-select","rust-command");await done(page);
+    assert.equal(JSON.parse(await page.locator("#ir-output").textContent()).analysisStatus,"complete");
+  } finally {await context.close();await browser.close();await host.stop();}
 });

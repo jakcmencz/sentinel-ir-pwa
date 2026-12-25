@@ -1,3 +1,4 @@
+import { isReloadRequired, requireReload, RELOAD_REQUIRED_EVENT, RELOAD_REQUIRED_MESSAGE } from "./buildBoundary";
 import "./style.css";
 import { writeClipboardText, clipboardFailure, ClipboardBusyError } from "./clipboard";
 import { decodeSource } from "./sourceText.js";
@@ -267,7 +268,7 @@ function updateSourceMeta(): void {
 
   const blank = !source.trim();
   if (!analyzeButton.classList.contains("is-busy")) {
-    analyzeButton.disabled = tooLarge || blank;
+    analyzeButton.disabled = tooLarge || blank || isReloadRequired();
   }
 
   // Keep the mobile shortcut in place so the editor never shifts under a finger.
@@ -275,6 +276,7 @@ function updateSourceMeta(): void {
     resultsJump.disabled = analyzeButton.disabled;
     resultsJump.textContent = tooLarge ? "Source too large"
       : blank ? "Add code below"
+      : isReloadRequired() ? "Reload to analyze"
       : analyzeButton.disabled ? "Analyzing locally…"
       : "Analyze changes ↓";
   }
@@ -540,6 +542,7 @@ function showResults(): void {
 }
 
 async function runAnalysis(navigate = false): Promise<void> {
+  if (isReloadRequired()) { showError(RELOAD_REQUIRED_MESSAGE); return; }
   const source = sourceArea.value;
   const bytes = sourceByteLength(source);
   clearError();
@@ -636,7 +639,7 @@ async function runAnalysis(navigate = false): Promise<void> {
   } finally {
     if (token === activeRun) {
       $("cancel-analysis").hidden = true;
-      analyzeButton.disabled = sourceByteLength() > MAX_FILE_BYTES;
+      analyzeButton.disabled = isReloadRequired() || sourceByteLength() > MAX_FILE_BYTES;
       analyzeButton.classList.remove("is-busy");
       analyzeButton.querySelector("span:first-child")!.textContent = "Analyze locally";
     }
@@ -1035,6 +1038,11 @@ async function refreshOfflineStatus(peerCheck = false): Promise<void> {
   const label = badge.lastElementChild!;
   const retry = $<HTMLButtonElement>("retry-offline");
   retry.hidden = true;
+  if (isReloadRequired()) {
+    badge.dataset.cache = "checking";
+    label.textContent = "Reload to verify offline cache";
+    return;
+  }
   if (!("serviceWorker" in navigator) || !("caches" in window)) {
     badge.dataset.cache = "unsupported";
     label.textContent = "Offline cache unavailable";
@@ -1061,6 +1069,7 @@ async function refreshOfflineStatus(peerCheck = false): Promise<void> {
     if (result.build !== build || controller !== navigator.serviceWorker.controller) {
       badge.dataset.cache = "checking";
       label.textContent = "Reload to verify offline cache";
+      if (result.build !== build && controller === navigator.serviceWorker.controller) requireReload();
       return;
     }
     if (result.missing > 0 && navigator.onLine && !peerCheck) {
@@ -1179,10 +1188,28 @@ function setupNetworkAndUpdates(): void {
       return;
     }
     // Another tab installed the update, or this editor changed during activation.
+    requireReload();
     button.hidden = false;
     button.disabled = false;
     button.textContent = "Reload to update";
   };
+  document.addEventListener(RELOAD_REQUIRED_EVENT, () => {
+    activated = true;
+    window.clearTimeout(updateTimer);
+    button.hidden = false;
+    button.disabled = false;
+    button.textContent = "Reload to update";
+    if (resultPanel.dataset.state === "running") {
+      markAnalysisStale();
+      $("result-meta").textContent = "Analysis stopped for app update. Your source is unchanged.";
+    }
+    worker?.terminate();
+    worker = null;
+    rejectPending(RELOAD_REQUIRED_MESSAGE);
+    document.documentElement.dataset.engine = "idle";
+    updateSourceMeta();
+    showError(RELOAD_REQUIRED_MESSAGE);
+  });
   navigator.serviceWorker?.addEventListener("controllerchange", () => {
     // A tab opened before its first install can outlive that worker. Workbox
     // may still consider the next controller change an initial installation.
