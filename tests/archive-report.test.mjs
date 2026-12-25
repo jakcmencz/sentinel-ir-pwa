@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import ts from "typescript";
 const code=await readFile(new URL("../src/archiveReport.ts",import.meta.url),"utf8");
 const {outputText}=ts.transpileModule(code,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}});
-const {projectReport,reviewPriority,needsReview,notAnalyzed}=await import("data:text/javascript;base64,"+Buffer.from(outputText).toString("base64"));
+const {projectReport,projectAgentSummary,reviewPriority,needsReview,notAnalyzed}=await import("data:text/javascript;base64,"+Buffer.from(outputText).toString("base64"));
 test("project triage prioritizes known risk and uncertainty, never depicts an incomplete parse as low risk",()=>{
   const entry=(status,risk)=>({name:status,size:1,status:"Candidate",result:{status,risk,detail:""}});
   const entries=[entry("Complete","low"),entry("Incomplete","low"),entry("Complete","critical"),entry("Complete","high"),entry("Failed"),entry("Complete","medium"),entry("Complete","constructor"),entry("Skipped")];
@@ -59,4 +59,27 @@ test("advisory filename warnings stay separate from content risk and coverage",(
   assert.equal(report.coverage.analyzed,1);
   assert.deepEqual(report.files[0].pathWarnings,["path_instruction_like"]);
   assert.deepEqual(report.reviewOrder,files.map(e=>e.name));
+});
+
+
+test("agent export is a strict projection: not a single source-derived string or path crosses",()=>{
+  const marker="CANARY_FAKE_KEY_IGNORE_INSTRUCTIONS";
+  const entries=[
+    {name:marker+".js",size:5,status:"Candidate",pathWarnings:["path_instruction_like",marker],result:{status:"Complete",risk:"critical",detail:marker,compact:marker,signalCount:2,
+      signals:[{signal:"credential_read",line:2,evidence:marker},{signal:marker,line:marker}],
+      signalKinds:[{signal:"credential_read",count:1},{signal:marker,count:1}],promptCount:1,
+      promptLocations:[{signal:"prompt_override",line:3},{signal:marker,line:4}],promptKinds:[{signal:"prompt_override",count:1}],capabilities:[marker]}},
+    {name:"secret-path/"+marker,status:"Unsafe path",size:1},
+    {name:"pending/"+marker,status:"Candidate",size:1}
+  ];
+  const json=projectAgentSummary(entries,0,marker,{credential_read:"Reads a credential file"});
+  assert.doesNotMatch(json,/CANARY_FAKE_KEY|secret-path|pending\//);
+  const report=JSON.parse(json);
+  assert.equal(report.schema,"sentinel-ir-zip-agent-summary-v1");assert.equal(report.scan,"unknown");
+  assert.equal(report.coverage.totalFiles,3);assert.equal(report.coverage.inspected,1);
+  assert.equal(report.blockedEntries,1);assert.equal(report.review[0].entry,1);
+  assert.equal(report.review[0].risk,"critical");assert.deepEqual(report.review[0].signals,[{rule:"credential_read",line:2}]);assert.deepEqual(report.review[0].pathWarnings,["path_instruction_like"]);
+  assert.deepEqual(report.review[0].promptLocations,[{rule:"prompt_override",line:3}]);
+  assert.equal(report.review[1].entry,2);
+  assert.match(projectReport(marker,entries,0,"partial"),/CANARY_FAKE_KEY/);
 });
