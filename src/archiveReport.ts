@@ -100,6 +100,7 @@ export function inventoryWarning(entry: ArchiveEntry): boolean {
 }
 export const pathWarningLabels: Record<string,string> = {
   path_instruction_like:"Instruction-like filename or path",
+  path_invalid_encoding:"Malformed UTF-8 filename or Unicode path metadata",
   path_alias:"Path aliases may collide on another filesystem",
   path_parent_conflict:"Non-directory parent conflicts with another entry",
   path_windows_compatibility:"Path may be invalid or behave differently on Windows"
