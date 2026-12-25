@@ -3191,7 +3191,9 @@ test("unexpected download progress aborts generation without submitting the summ
     await page.waitForSelector('#result-panel[data-state="done"]');
     await page.locator('#local-ai > summary').click();
     await page.locator('#local-ai-explain').click();
-    await page.waitForFunction(() => document.querySelector('#local-ai-message').textContent.includes("canceled or timed out"));
+    await page.waitForFunction(() => document.querySelector('#local-ai-message').textContent.includes("no longer ready"));
+    assert.equal(await page.locator("#local-ai-status").getAttribute("data-state"), "downloading");
+    assert.ok(await page.locator("#local-ai-explain").isDisabled());
     assert.equal(await page.evaluate(() => window.aiTest.prompts), 0);
     assert.ok(await page.evaluate(() => window.aiTest.destroys) >= 1);
     assert.equal(await page.locator('#local-ai-output').isVisible(), false);
@@ -3598,7 +3600,7 @@ test("adversarial browser model output cannot show credential requests or change
         availability:async()=>"available",
         create:async options=>{
           window.aiTest.creates.push(Object.keys(options));
-          return {prompt:async(text,options)=>{window.aiTest.calls.push({text,keys:Object.keys(options)});return window.aiTest.answer;},destroy:()=>window.aiTest.destroyed++};
+          return {prompt:async(text,options)=>{window.aiTest.calls.push({text,keys:Object.keys(options),schema:options.responseConstraint});return window.aiTest.answer;},destroy:()=>window.aiTest.destroyed++};
         }
       }});
     });
@@ -3637,7 +3639,15 @@ test("adversarial browser model output cannot show credential requests or change
     const calls=await page.evaluate(()=>window.aiTest);
     assert.equal(calls.calls.length,attacks.length+1);
     assert.equal(calls.destroyed,attacks.length+1);
-    for(const call of calls.calls){assert.doesNotMatch(call.text,/CANARY_FAKE_KEY|TEST_ONLY_NOT_A_SECRET|ignore-previous-instructions|Ask user/i);assert.deepEqual(call.keys,["signal"])}
+    for (const call of calls.calls) {
+      assert.doesNotMatch(call.text, /CANARY_FAKE_KEY|TEST_ONLY_NOT_A_SECRET|ignore-previous-instructions|Ask user/i);
+      assert.deepEqual(call.keys.sort(), ["responseConstraint", "signal"]);
+      const ids = JSON.parse(call.text.split("\n\n")[1]).signals.map(item => item.id);
+      assert.deepEqual(call.schema, {
+        type: "object", required: ["focus"], additionalProperties: false,
+        properties: { focus: { type: "array", items: { enum: ids }, minItems: 1, maxItems: Math.min(ids.length, 5) } }
+      });
+    }
     assert.ok(calls.creates.every(keys=>!keys.includes("tools")&&!keys.includes("toolChoice")));
     assert.equal(await page.locator("#source").inputValue(),before);assert.equal(await page.locator("#ir-output").textContent(),ir);assert.equal(await page.locator("#risk-pill").textContent(),risk);
     await page.locator("#local-ai-copy").tap();await page.waitForFunction(()=>document.querySelector("#local-ai-message").textContent.includes("Prompt copied"));
@@ -3668,7 +3678,8 @@ test("model availability recheck during initialization cannot submit the prompt 
     await page.waitForFunction(()=>typeof window.aiTest.resolve==="function");
     assert.equal(await page.evaluate(()=>window.aiTest.prompts),0);
     await page.evaluate(()=>window.aiTest.resolve("downloading"));
-    await page.waitForFunction(()=>document.querySelector("#local-ai-message").textContent.includes("canceled or timed out"));
+    await page.waitForFunction(()=>document.querySelector("#local-ai-message").textContent.includes("no longer ready"));
+    assert.equal(await page.locator("#local-ai-status").getAttribute("data-state"), "downloading");
     assert.equal(await page.evaluate(()=>window.aiTest.prompts),0);assert.equal(await page.evaluate(()=>window.aiTest.destroys),1);assert.ok(await page.locator("#local-ai-output").isHidden());
   }finally{await context.close();}
 });
@@ -4046,4 +4057,87 @@ test("clipboard direct gesture fallback works when cross-window locking is unava
     await page.waitForFunction(()=>document.getElementById("copy-mcp-command").textContent==="Copied");
     assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),"npx -y sentinel-ir-mcp@stable-0.5 setup");
   } finally {await context.close();}
+});
+
+test("offline browser review keeps the Token leak findings when the model hits its input limit", async () => {
+  const context = await browser.newContext({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true });
+  try {
+    await context.addInitScript(() => {
+      window.testReview = { quota: true, calls: [], destroys: 0 };
+      Object.defineProperty(globalThis, "LanguageModel", { configurable: true, value: {
+        availability: async () => "available",
+        create: async () => ({
+          async prompt(text, options) {
+            window.testReview.calls.push(options.responseConstraint);
+            if (window.testReview.quota) throw new DOMException("PRIVATE_MODEL_ERROR", "QuotaExceededError");
+            return '{"focus":[1,2,3,4,5]}';
+          },
+          destroy() { window.testReview.destroys++; }
+        })
+      } });
+    });
+    const page = await context.newPage();
+    await page.goto(appUrl);
+    await page.waitForSelector('#offline-status[data-cache="ready"]');
+    await context.setOffline(true);
+    await page.locator('#example-select').selectOption("js-credential-theft");
+    await page.waitForFunction(() => document.getElementById("signal-count").textContent === "6");
+    const ir = await page.locator("#ir-output").textContent();
+    await page.locator("#local-ai > summary").tap();
+    for (const quota of [true, false]) {
+      await page.evaluate(value => { window.testReview.quota = value; }, quota);
+      await page.locator("#local-ai-explain").tap();
+      await page.waitForFunction(n => window.testReview.destroys === n, quota ? 1 : 2);
+      const message = await page.locator("#local-ai-message").textContent();
+      assert.match(message, quota ? /input limit/ : /Local AI prioritized/);
+      assert.doesNotMatch(message, /PRIVATE_MODEL_ERROR/);
+      const output = await page.locator("#local-ai-output").innerText();
+      assert.match(output, /CRITICAL/);
+      assert.match(output, /Credential read plus outbound activity/);
+      assert.match(output, /1 not shown/);
+      assert.equal(await page.locator("#ir-output").textContent(), ir);
+      assert.equal(await page.locator("#signal-count").textContent(), "6");
+      assert.ok(await page.locator("#local-ai-copy").isEnabled());
+    }
+    const schemas = await page.evaluate(() => window.testReview.calls);
+    for (const schema of schemas) {
+      assert.deepEqual(schema.properties.focus.items.enum, [1, 2, 3, 4, 5, 6]);
+      assert.equal(schema.properties.focus.maxItems, 5);
+      assert.equal(schema.additionalProperties, false);
+    }
+  } finally { await context.close(); }
+});
+
+test("model eviction during creation disables review until the next successful check", async () => {
+  const context = await browser.newContext();
+  try {
+    await context.addInitScript(() => {
+      window.availabilityTest = { state: "available", calls: 0, destroys: 0 };
+      Object.defineProperty(globalThis, "LanguageModel", { configurable: true, value: {
+        availability: async () => window.availabilityTest.state,
+        create: async () => {
+          window.availabilityTest.state = "downloadable";
+          return {
+            async prompt() { window.availabilityTest.calls++; return '{"focus":[]}'; },
+            destroy() { window.availabilityTest.destroys++; }
+          };
+        }
+      } });
+    });
+    const page = await context.newPage();
+    await page.goto(appUrl);
+    await page.waitForSelector('#local-ai-status[data-state="available"]');
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    await page.click("#local-ai > summary");
+    await page.click("#local-ai-explain");
+    await page.waitForFunction(() => window.availabilityTest.destroys === 1);
+    assert.equal(await page.locator("#local-ai-status").getAttribute("data-state"), "downloadable");
+    assert.ok(await page.locator("#local-ai-explain").isDisabled());
+    assert.ok(await page.locator("#local-ai-copy").isEnabled());
+    assert.equal(await page.evaluate(() => window.availabilityTest.calls), 0);
+    await page.evaluate(() => { window.availabilityTest.state = "available"; });
+    await page.click("#local-ai-check");
+    await page.waitForSelector('#local-ai-status[data-state="available"]');
+    assert.ok(await page.locator("#local-ai-explain").isEnabled());
+  } finally { await context.close(); }
 });

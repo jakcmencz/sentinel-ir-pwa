@@ -72,3 +72,25 @@ test("native explanation accepts only existing numeric IDs and never renders mod
   assert.deepEqual(parseSelection('{"focus":[]}',empty),[]);
   assert.match(renderSelection(empty,[]),/does not establish safety/);
 });
+
+test("the 30-item summary and five-item review keep distinct rule types before repeats", () => {
+  const report = { analysisStatus: "complete", world: { risk: "critical" } };
+  const rules = { outbound_http: "Network request", credential_exfiltration: "Combined finding" };
+  const signals = [
+    ...Array.from({ length: 41 }, (_, i) => ({ signal: "outbound_http", line: i + 1 })),
+    { signal: "credential_exfiltration", line: 42 }
+  ];
+  const summary = explanationSummary(report, signals, "javascript", rules);
+  assert.equal(summary.totalSignals, 42);
+  assert.equal(summary.omittedSignals, 12);
+  assert.equal(summary.signals.length, 30);
+  assert.deepEqual(summary.signals.map(s => s.id), Array.from({ length: 30 }, (_, i) => i + 1));
+  assert.ok(summary.signals.some(s => s.line === 42));
+  for (const focus of [undefined, [1], [1, 2, 3, 4, 5]]) {
+    const text = renderSelection(summary, focus);
+    assert.match(text, /CRITICAL/);
+    assert.match(text, /Combined finding \(line 42\)/);
+    assert.equal(text.match(/•/g).length, 5);
+    assert.match(text, /37 not shown/);
+  }
+});

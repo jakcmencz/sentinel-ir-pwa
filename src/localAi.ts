@@ -2,7 +2,7 @@ import { writeClipboardText, clipboardFailure } from "./clipboard";
 // The browser's native, on-device Prompt API is optional. No polyfill, fetch,
 // model download, or external provider is used. Keep the existing CSP intact.
 type BrowserSession = {
-  prompt(text: string, options: { signal: AbortSignal }): Promise<string>;
+  prompt(text: string, options: { signal: AbortSignal; responseConstraint: ReturnType<typeof selectionSchema> }): Promise<string>;
   destroy(): void;
 };
 type ModelOptions = {
@@ -38,16 +38,30 @@ function position(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value <= 2_097_153 ? value : undefined;
 }
 
+// A burst of identical requests should not crowd a different rule out of
+// either the prompt or the short review. Bound both lists even for large files.
+function sampleRules<T>(items: readonly T[], limit: number, ruleOf: (item: T) => string | undefined) {
+  const first = new Map<string, T>();
+  const repeats: T[] = [];
+  let unknown = 0;
+  for (const item of items) {
+    const rule = ruleOf(item);
+    if (rule === undefined) unknown++;
+    else if (first.size < limit && !first.has(rule)) first.set(rule, item);
+    else if (repeats.length < limit) repeats.push(item);
+  }
+  return { selected: [...first.values(), ...repeats].slice(0, limit), unknown };
+}
+
 // Only fixed rule IDs and numeric positions cross the model boundary. The IR,
 // evidence strings, file names, imports, raw code and literal values can contain
 // secrets or instructions; none are included. Unknown rule IDs are counted only.
 export function explanationSummary(report: Report, signals: Finding[], language: string, rules: Readonly<Record<string, string>>) {
-  const recognized = [];
-  let unknown = 0;
-  for (const signal of signals) {
-    if (!Object.hasOwn(rules, signal.signal)) { unknown++; continue; }
-    if (recognized.length < MAX_SIGNALS) recognized.push({ id: recognized.length + 1, rule: signal.signal, label: rules[signal.signal], line: position(signal.line) });
-  }
+  const { selected, unknown } = sampleRules(signals, MAX_SIGNALS, item =>
+    Object.hasOwn(rules, item.signal) ? item.signal : undefined);
+  const recognized = selected.map(({ signal, line }, index) => ({
+    id: index + 1, rule: signal, label: rules[signal], line: position(line)
+  }));
   const parseError = report.facts?.parseError;
   return {
     language: ["javascript", "typescript", "tsx", "python", "rust"].includes(language) ? language : "unknown",
@@ -81,7 +95,21 @@ export function browserSelectionPrompt(summary: Summary): string {
   return "Select up to five existing finding IDs to review first. Prefer serious findings; do not omit a finding to claim safety. " +
     "Reply with a single JSON object with exactly one key focus, an array of distinct numeric IDs from the summary. " +
     "If there are no findings, return {\"focus\":[]}. No prose, Markdown, commands, links, tools, or other keys.\n\n"+
-    JSON.stringify(summary,null,2);
+    JSON.stringify(summary);
+}
+// Browsers that support structured output can constrain generation. Keep
+// parseSelection authoritative even when the browser ignores this option.
+function selectionSchema(summary: Summary) {
+  const ids = summary.signals.map(item => item.id);
+  return {
+    type: "object", required: ["focus"], additionalProperties: false,
+    properties: {
+      focus: {
+        type: "array", items: ids.length ? { enum: ids } : { type: "integer" },
+        minItems: ids.length ? 1 : 0, maxItems: Math.min(ids.length, MAX_FOCUS)
+      }
+    }
+  };
 }
 export function parseSelection(value: unknown, summary: Summary): number[] | undefined {
   if(typeof value!=="string" || value.length>MAX_SELECTION_BYTES)return undefined;
@@ -100,17 +128,19 @@ export function parseSelection(value: unknown, summary: Summary): number[] | und
   }catch{return undefined;}
 }
 export function renderSelection(summary:Summary,focus?:number[]):string {
-  const chosen=focus || summary.signals.slice(0,MAX_FOCUS).map(signal=>signal.id);
+  const ids = new Set([...(focus ?? []), ...summary.signals.map(item => item.id)]);
+  const ranked = [...ids].map(id => summary.signals[id - 1]).filter(Boolean);
+  const { selected: chosen } = sampleRules(ranked, MAX_FOCUS, item => item.rule);
   const lines=[
     summary.status==="complete" ? "Analysis complete. Reported risk: "+summary.risk.toUpperCase()+"." :
       "Analysis incomplete. Engine hint: "+summary.risk.toUpperCase()+". Risks may be missing."
   ];
   if(summary.parseLocation?.line)lines.push("Parser location: line "+summary.parseLocation.line+
     (summary.parseLocation.column ? ", column "+summary.parseLocation.column : "")+".");
-  for(const id of chosen){
-    const finding=summary.signals.find(signal=>signal.id===id);
-    if(finding)lines.push("• "+finding.label+(finding.line ? " (line "+finding.line+")" : "")+". Inspect the original finding locally.");
+  for (const finding of chosen) {
+    lines.push("• "+finding.label+(finding.line ? " (line "+finding.line+")" : "")+".");
   }
+  if (chosen.length) lines.push("Inspect the original finding locally before acting.");
   if(!summary.totalSignals)lines.push("No risk signals reported. This does not establish safety.");
   else if(summary.totalSignals>chosen.length)lines.push("Review all "+summary.totalSignals+" reported signals in the Signals tab; "+
     (summary.totalSignals-chosen.length)+" not shown in this short review.");
@@ -158,11 +188,11 @@ export function setupLocalAi() {
     availability = state;
     badge.dataset.state = state;
     badge.querySelector("span:last-child")!.textContent = ({
-      available: "Browser AI ready", downloadable: "Browser AI not downloaded", downloading: "Browser AI downloading",
+      available: "Browser reports AI available", downloadable: "Browser AI not downloaded", downloading: "Browser AI downloading",
       unavailable: "Browser AI unavailable", checking: "Checking browser AI"
     } as Record<string, string>)[state] || "Browser AI unavailable";
     availabilityNote.textContent = ({
-      available: "Browser model reports ready. Select Explain to generate an advisory explanation.",
+      available: "Your browser reports a model is available.",
       downloadable: "The browser model is not downloaded. Sentinel will not download it for you. Copy the prompt to an existing trusted local model instead.",
       downloading: "The browser reports a model download in progress. Sentinel does not wait for or depend on it. Check again when ready.",
       unavailable: "No available browser model on this device. Local code analysis still works; use Copy offline AI prompt.",
@@ -218,7 +248,7 @@ export function setupLocalAi() {
     section.hidden = false;
     copy.disabled = false;
     explain.disabled = availability !== "available";
-    status.textContent = "Optional. Only the rule summary and line numbers are used; no source or evidence text.";
+    status.textContent = "The model gets a short summary with rule descriptions and positions. Code, paths and evidence stay out of the prompt.";
   }
 
   async function generate() {
@@ -235,7 +265,15 @@ export function setupLocalAi() {
     status.textContent = "Checking the installed browser model…";
     const timer = setTimeout(() => controller.abort(), TIMEOUT);
     let session: BrowserSession | undefined;
+    let lostModel = false;
     const isCurrent = () => active === controller && revision === id;
+    function modelChanged(state: string) {
+      if (!isCurrent() || controller.signal.aborted) return;
+      checkId++; // An older availability check must not re-enable this review.
+      lostModel = true;
+      setAvailability(state === "downloading" || state === "downloadable" ? state : "unavailable");
+      controller.abort();
+    }
     try {
       const api = model();
       // Recheck just before creation: the browser can evict its model.
@@ -252,11 +290,11 @@ export function setupLocalAi() {
       const creating = api.create({ ...MODEL_OPTIONS, signal: controller.signal, monitor: monitor => {
         monitor.addEventListener("downloadprogress", event => {
           const loaded = (event as ProgressEvent).loaded;
-          if (loaded > 0 && loaded < 1) controller.abort();
+          if (loaded > 0 && loaded < 1) modelChanged("downloading");
           else if (loaded === 0 && !controller.signal.aborted) {
             progressChecks.push(Promise.resolve().then(() => api.availability(MODEL_OPTIONS)).then(state => {
-              if (isCurrent() && state !== "available") controller.abort();
-            }, () => { if (isCurrent()) controller.abort(); }));
+              if (state !== "available") modelChanged(state);
+            }, () => modelChanged("unavailable")));
           }
         });
       } });
@@ -267,23 +305,37 @@ export function setupLocalAi() {
       activeSession = session;
       await bounded(Promise.all(progressChecks),controller.signal);
       if (!isCurrent() || controller.signal.aborted) return;
-      if(await bounded(api.availability(MODEL_OPTIONS),controller.signal)!=="available"){
-        controller.abort();
+      const state = await bounded(api.availability(MODEL_OPTIONS), controller.signal);
+      if (state !== "available") {
+        modelChanged(state);
         throw new DOMException("Model no longer available","AbortError");
       }
       if (!isCurrent() || controller.signal.aborted) return;
       status.textContent = "Generating on-device explanation…";
-      const result = await bounded(session.prompt(input, { signal: controller.signal }), controller.signal);
+      const result = await bounded(session.prompt(input, {
+        signal: controller.signal, responseConstraint: selectionSchema(currentSummary)
+      }), controller.signal);
       if (!isCurrent() || controller.signal.aborted) return;
       const focus=parseSelection(result,currentSummary);
       output.textContent=renderSelection(currentSummary,focus);
       output.hidden=false;
-      status.textContent=focus ? "Local AI prioritized existing findings. Sentinel renders only existing rule metadata." :
-        "Model response rejected. Showing a deterministic Sentinel review instead; no model text displayed.";
-    } catch {
-      if (isCurrent()) status.textContent = controller.signal.aborted
-        ? "Explanation canceled or timed out. Your analysis is unchanged."
-        : "Browser AI could not explain this result. Your analysis is unchanged; copy the prompt instead.";
+      if (!focus) status.textContent = "Model response rejected. Showing Sentinel’s own review.";
+      else if (!focus.length) status.textContent = "No eligible findings to prioritize. Check the analysis status below.";
+      else status.textContent = "Local AI prioritized findings. Sentinel shows different rules before repeats.";
+    } catch (error) {
+      if (!isCurrent()) return;
+      if (lostModel) {
+        status.textContent = "Review stopped because the model is no longer ready. Check the model again or copy the prompt.";
+      } else if (controller.signal.aborted) {
+        status.textContent = "Explanation canceled or timed out. Your analysis is unchanged.";
+      } else if (error instanceof DOMException && error.name === "QuotaExceededError" && activeSession) {
+        output.textContent = renderSelection(currentSummary);
+        output.hidden = false;
+        status.textContent = "The summary exceeded the browser model’s input limit. Showing Sentinel’s own review.";
+      } else {
+        status.textContent = "Browser AI could not explain this result. Your analysis is unchanged. You can copy the prompt instead.";
+        void check();
+      }
     } finally {
       clearTimeout(timer);
       if (isCurrent()) {
