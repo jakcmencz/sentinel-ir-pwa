@@ -303,6 +303,15 @@ h1 span { color: var(--mint); display: inline-block; }
   font-size: .76rem;
 }
 .paste-status { margin: 0 0 11px; color: var(--amber); font-size: .78rem; line-height: 1.5; }
+/* Keep the warning visible inside fullscreen without changing the editor's
+   measured height or intercepting scrolling/typing. */
+.fullscreen-paste-status { display: none; }
+.editor-wrap.is-fullscreen .fullscreen-paste-status:not([hidden]) {
+  display: block; position: absolute; z-index: 3; left: 8px; right: 8px; bottom: 8px;
+  max-width: 420px; margin: 0 auto; padding: 8px 12px; border: 1px solid #6f5635;
+  border-radius: 8px; color: var(--amber); background: #18212b; font-size: .78rem;
+  line-height: 1.3; overflow-wrap: anywhere; pointer-events: none;
+}
 .button-file:focus-within { outline: 2px solid var(--mint); outline-offset: 3px; }
 .button-file input {
   position: absolute;

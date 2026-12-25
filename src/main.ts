@@ -753,11 +753,39 @@ function openArchiveSource(name: string, contents: string, expectedRevision: num
 function clearPasteStatus(): void {
   $("paste-status").hidden = true;
   $("paste-status").textContent = "";
+  $("fullscreen-paste-status").hidden = true;
+  $("fullscreen-paste-status").textContent = "";
 }
 
 function showPasteStatus(message: string): void {
   $("paste-status").textContent = message;
   $("paste-status").hidden = false;
+  $("fullscreen-paste-status").textContent = message;
+  $("fullscreen-paste-status").hidden = false;
+}
+
+// Native long-press/keyboard paste had bypassed the explicit Paste code
+// byte guard. Check the resulting editor text before the browser replaces
+// a selection, so oversized paste cannot destroy a useful draft. Do not
+// truncate text or interfere with ordinary typing/undo/IME composition.
+function guardNativePaste(event: ClipboardEvent): void {
+  if (!event.cancelable || !event.clipboardData) return;
+  const pasted = event.clipboardData.getData("text/plain");
+  if (!pasted) return;
+  // A textarea normalizes CRLF/CR to LF. Even in the longest possible CRLF
+  // case, more than twice the byte limit cannot fit. Avoid encoding or
+  // allocating a gigantic projected buffer merely to reject it.
+  const current = sourceArea.value;
+  const start = sourceArea.selectionStart, end = sourceArea.selectionEnd;
+  const tooLarge = () => {
+    if (pasted.length > 2 * MAX_FILE_BYTES) return true;
+    const normalized = pasted.replace(/\r\n?/g, "\n");
+    if (current.length - (end - start) + normalized.length > MAX_FILE_BYTES) return true;
+    return sourceByteLength(current.slice(0,start) + normalized + current.slice(end)) > MAX_FILE_BYTES;
+  };
+  if (!tooLarge()) return;
+  event.preventDefault();
+  showPasteStatus("Paste would exceed the 2 MiB limit. Your current code is unchanged.");
 }
 
 async function pasteCode(): Promise<void> {
@@ -779,7 +807,7 @@ async function pasteCode(): Promise<void> {
     showPasteStatus("The clipboard does not contain code text.");
     return;
   }
-  if (sourceByteLength(contents) > MAX_FILE_BYTES) {
+  if (contents.length > MAX_FILE_BYTES || sourceByteLength(contents) > MAX_FILE_BYTES) {
     showPasteStatus("Clipboard text exceeds the 2 MiB limit. Your current code is unchanged.");
     return;
   }
@@ -1690,6 +1718,7 @@ function initialize(): void {
     if (sourceArea.value.trim()) void runAnalysis();
   });
   let replacingAll = false;
+  sourceArea.addEventListener("paste", guardNativePaste);
   sourceArea.addEventListener("beforeinput", () => {
     replacingAll = sourceArea.selectionStart === 0 && sourceArea.selectionEnd === sourceArea.value.length;
   });
