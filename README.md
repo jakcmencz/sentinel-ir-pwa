@@ -129,7 +129,7 @@ The browser status bar reports whether the native `LanguageModel` Prompt API
 has an already-available model. On supported desktop browsers (see
 [Chrome's Prompt API documentation](https://developer.chrome.com/docs/ai/prompt-api)),
 open **Explain with local AI** after analysis and request an explanation.
-Sentinel never initiates model setup, performs a background localhost scan,
+Sentinel requests a session only after availability reports an installed model, and aborts if new download progress is detected. The browser itself manages model files. Sentinel never intentionally starts model setup, performs a background localhost scan,
 or falls back to a cloud API. Model availability depends on the browser and
 device, and mobile support is not assumed. Availability is not independent proof of a browser implementation's physical execution location; consult your browser's documentation and test with internet disconnected if needed. The deterministic analyzer is
 unchanged and works without any AI.

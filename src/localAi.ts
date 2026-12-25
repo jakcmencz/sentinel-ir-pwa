@@ -4,9 +4,17 @@ type BrowserSession = {
   prompt(text: string, options: { signal: AbortSignal }): Promise<string>;
   destroy(): void;
 };
+type ModelOptions = {
+  expectedInputs: { type: "text"; languages: string[] }[];
+  expectedOutputs: { type: "text"; languages: string[] }[];
+};
 type BrowserModel = {
-  availability(): Promise<string>;
-  create(options: { signal: AbortSignal; monitor?: (monitor: EventTarget) => void }): Promise<BrowserSession>;
+  availability(options: ModelOptions): Promise<string>;
+  create(options: ModelOptions & { signal: AbortSignal; monitor?: (monitor: EventTarget) => void }): Promise<BrowserSession>;
+};
+const MODEL_OPTIONS: ModelOptions = {
+  expectedInputs: [{ type: "text", languages: ["en"] }],
+  expectedOutputs: [{ type: "text", languages: ["en"] }]
 };
 type Finding = { signal: string; line: number };
 type Report = {
@@ -58,7 +66,10 @@ export function explanationPrompt(report: Report, signals: Finding[], language: 
 
 function bounded<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
-    const abort = () => reject(new DOMException("Canceled", "AbortError"));
+    const abort = () => {
+      signal.removeEventListener("abort", abort);
+      reject(new DOMException("Canceled", "AbortError"));
+    };
     if (signal.aborted) { pending.catch(() => {}); abort(); return; }
     signal.addEventListener("abort", abort, { once: true });
     pending.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
@@ -104,7 +115,7 @@ export function setupLocalAi() {
     const timer = setTimeout(() => controller.abort(), CHECK_TIMEOUT);
     try {
       const api = model();
-      const state = api ? await bounded(api.availability(), controller.signal) : "unavailable";
+      const state = api ? await bounded(api.availability(MODEL_OPTIONS), controller.signal) : "unavailable";
       if (id === checkId) setAvailability(["available", "downloadable", "downloading"].includes(state) ? state : "unavailable");
     } catch {
       if (id === checkId) setAvailability("unavailable");
@@ -162,17 +173,24 @@ export function setupLocalAi() {
     try {
       const api = model();
       // Recheck just before creation: the browser can evict its model.
-      if (!api || await bounded(api.availability(), controller.signal) !== "available") {
+      if (!api || await bounded(api.availability(MODEL_OPTIONS), controller.signal) !== "available") {
         if (isCurrent()) status.textContent = "Browser model is not ready. No download requested; use the copyable prompt instead.";
         void check();
         return;
       }
       if (!isCurrent() || controller.signal.aborted) return;
-      // Abort if the implementation reports a new download despite availability.
-      const creating = api.create({ signal: controller.signal, monitor: monitor => {
+      // The spec emits 0 then 1 even for an installed model. Abort only
+      // on intermediate download progress or a changed availability at 0.
+      // Browser-managed downloads are outside the application's control.
+      const creating = api.create({ ...MODEL_OPTIONS, signal: controller.signal, monitor: monitor => {
         monitor.addEventListener("downloadprogress", event => {
           const loaded = (event as ProgressEvent).loaded;
-          if (loaded !== 1) controller.abort();
+          if (loaded > 0 && loaded < 1) controller.abort();
+          else if (loaded === 0 && !controller.signal.aborted) {
+            void Promise.resolve().then(() => api.availability(MODEL_OPTIONS)).then(state => {
+              if (isCurrent() && state !== "available") controller.abort();
+            }, () => { if (isCurrent()) controller.abort(); });
+          }
         });
       } });
       // Some engines may resolve after an abort. Always release late sessions.

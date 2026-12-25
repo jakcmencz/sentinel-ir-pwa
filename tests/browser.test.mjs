@@ -2599,7 +2599,13 @@ test("optional native browser AI uses only bounded rule metadata, works offline 
       window.aiTest = { state: "available", calls: [], destroys: 0 };
       Object.defineProperty(globalThis, "LanguageModel", { configurable: true, value: {
         availability: async () => window.aiTest.state,
-        create: async () => {
+        create: async ({ monitor }) => {
+          // The Prompt API spec emits synthetic 0 and 1 progress even when
+          // an installed model initializes without any new download.
+          const events = new EventTarget();
+          monitor(events);
+          events.dispatchEvent(new ProgressEvent("downloadprogress", { loaded: 0, total: 1 }));
+          events.dispatchEvent(new ProgressEvent("downloadprogress", { loaded: 1, total: 1 }));
           window.aiTest.calls.push("create");
           return {
             async prompt(text) {
@@ -2778,5 +2784,42 @@ test("model error and unsupported browser do not affect deterministic results", 
       await page.setViewportSize({ width, height: 844 });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), "AI card overflows at " + width);
     }
+  } finally { await context.close(); }
+});
+
+test("unexpected download progress aborts generation without submitting the summary", async () => {
+  const context = await browser.newContext();
+  try {
+    await context.addInitScript(() => {
+      window.aiTest = { prompts: 0, destroys: 0 };
+      Object.defineProperty(globalThis, "LanguageModel", { configurable: true, value: {
+        availability: async () => "available",
+        create: async ({ monitor }) => {
+          const events = new EventTarget();
+          monitor(events);
+          events.dispatchEvent(new ProgressEvent("downloadprogress", { loaded: 0, total: 1 }));
+          // ProgressEvent fields may be integer-normalized by some test
+          // runtimes; use the standard event name and fractional value.
+          const progress = new Event("downloadprogress");
+          Object.defineProperty(progress, "loaded", { value: 0.4 });
+          events.dispatchEvent(progress);
+          return {
+            prompt: async () => { window.aiTest.prompts++; return "Should not run"; },
+            destroy: () => { window.aiTest.destroys++; }
+          };
+        }
+      } });
+    });
+    const page = await context.newPage();
+    await page.goto(appUrl);
+    await page.waitForSelector('#local-ai-status[data-state="available"]');
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    await page.locator('#local-ai > summary').click();
+    await page.locator('#local-ai-explain').click();
+    await page.waitForFunction(() => document.querySelector('#local-ai-message').textContent.includes("canceled or timed out"));
+    assert.equal(await page.evaluate(() => window.aiTest.prompts), 0);
+    assert.ok(await page.evaluate(() => window.aiTest.destroys) >= 1);
+    assert.equal(await page.locator('#local-ai-output').isVisible(), false);
+    assert.equal(await page.locator('#risk-pill').textContent(), "low");
   } finally { await context.close(); }
 });
