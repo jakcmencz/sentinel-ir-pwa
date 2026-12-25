@@ -14,7 +14,7 @@ self.onmessage = async ({ data }) => {
   try {
     const directory = await readDirectory(data.file);
     zip = directory.zip;
-    const files = directory.files.map(describe);
+    const files = directory.files.map(entry=>describe(entry,directory.warnings.get(entry)));
     await zip.close();
     zip = null;
     self.postMessage({ type: "inventory", files, directories: directory.directories });
