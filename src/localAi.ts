@@ -1,0 +1,242 @@
+// The browser's native, on-device Prompt API is optional. No polyfill, fetch,
+// model download, or external provider is used. Keep the existing CSP intact.
+type BrowserSession = {
+  prompt(text: string, options: { signal: AbortSignal }): Promise<string>;
+  destroy(): void;
+};
+type ModelOptions = {
+  expectedInputs: { type: "text"; languages: string[] }[];
+  expectedOutputs: { type: "text"; languages: string[] }[];
+};
+type BrowserModel = {
+  availability(options: ModelOptions): Promise<string>;
+  create(options: ModelOptions & { signal: AbortSignal; monitor?: (monitor: EventTarget) => void }): Promise<BrowserSession>;
+};
+const MODEL_OPTIONS: ModelOptions = {
+  expectedInputs: [{ type: "text", languages: ["en"] }],
+  expectedOutputs: [{ type: "text", languages: ["en"] }]
+};
+type Finding = { signal: string; line: number };
+type Report = {
+  analysisStatus?: string;
+  world?: { risk?: string };
+  facts?: { parseError?: { line?: number; column?: number } };
+};
+const MAX_SIGNALS = 30;
+const MAX_OUTPUT = 8000;
+const TIMEOUT = 45_000;
+const CHECK_TIMEOUT = 3000;
+
+function model(): BrowserModel | undefined {
+  const api = (globalThis as typeof globalThis & { LanguageModel?: BrowserModel }).LanguageModel;
+  return api && typeof api.availability === "function" && typeof api.create === "function" ? api : undefined;
+}
+
+function position(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value <= 2_097_153 ? value : undefined;
+}
+
+// Only fixed rule IDs and numeric positions cross the model boundary. The IR,
+// evidence strings, file names, imports, raw code and literal values can contain
+// secrets or instructions; none are included. Unknown rule IDs are counted only.
+export function explanationPrompt(report: Report, signals: Finding[], language: string, rules: Readonly<Record<string, string>>): string {
+  const recognized = [];
+  let unknown = 0;
+  for (const signal of signals) {
+    if (!Object.hasOwn(rules, signal.signal)) { unknown++; continue; }
+    if (recognized.length < MAX_SIGNALS) recognized.push({ rule: signal.signal, label: rules[signal.signal], line: position(signal.line) });
+  }
+  const parseError = report.facts?.parseError;
+  const summary = {
+    language: ["javascript", "typescript", "tsx", "python", "rust"].includes(language) ? language : "unknown",
+    status: report.analysisStatus === "complete" ? "complete" : "incomplete",
+    risk: ["low", "medium", "high", "critical"].includes(report.world?.risk || "") ? report.world?.risk : "unknown",
+    parseLocation: parseError ? { line: position(parseError.line), column: position(parseError.column) } : undefined,
+    totalSignals: signals.length,
+    omittedSignals: signals.length - recognized.length,
+    unknownSignalCount: unknown,
+    signals: recognized
+  };
+  return "Explain this static-analysis summary in plain English, in at most 5 short bullets. " +
+    "Describe reported findings, their line numbers and cautious next checks. " +
+    "Do not invent code, causes, fixes, or missing findings. This is not a security verdict; " +
+    "low risk or no signals never proves safety, and incomplete analysis may miss risks. " +
+    "If insufficient evidence, say so. No tool use or code execution.\n\n" + JSON.stringify(summary, null, 2);
+}
+
+function bounded<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const abort = () => {
+      signal.removeEventListener("abort", abort);
+      reject(new DOMException("Canceled", "AbortError"));
+    };
+    if (signal.aborted) { pending.catch(() => {}); abort(); return; }
+    signal.addEventListener("abort", abort, { once: true });
+    pending.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+  });
+}
+
+function cleanup(session?: BrowserSession): void {
+  try { session?.destroy(); } catch { /* Optional model failure must not affect Sentinel. */ }
+}
+
+export function setupLocalAi() {
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+  const badge = $("local-ai-status");
+  const section = $<HTMLDetailsElement>("local-ai");
+  const explain = $<HTMLButtonElement>("local-ai-explain");
+  const cancel = $<HTMLButtonElement>("local-ai-cancel");
+  const copy = $<HTMLButtonElement>("local-ai-copy");
+  const refresh = $<HTMLButtonElement>("local-ai-check");
+  const status = $("local-ai-message");
+  const preview = $("local-ai-preview");
+  const output = $("local-ai-output");
+  let availability = "checking";
+  let checkId = 0;
+  let revision = 0;
+  let prompt = "";
+  let active: AbortController | undefined;
+  let activeSession: BrowserSession | undefined;
+
+  function setAvailability(state: string) {
+    availability = state;
+    badge.dataset.state = state;
+    badge.querySelector("span:last-child")!.textContent = ({
+      available: "Browser AI ready", downloadable: "Browser AI not ready", downloading: "Browser AI downloading",
+      unavailable: "Browser AI unavailable", checking: "Checking browser AI"
+    } as Record<string, string>)[state] || "Browser AI unavailable";
+    explain.disabled = !prompt || state !== "available" || Boolean(active);
+  }
+
+  async function check() {
+    const id = ++checkId;
+    setAvailability("checking");
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), CHECK_TIMEOUT);
+    try {
+      const api = model();
+      const state = api ? await bounded(api.availability(MODEL_OPTIONS), controller.signal) : "unavailable";
+      if (id === checkId) setAvailability(["available", "downloadable", "downloading"].includes(state) ? state : "unavailable");
+    } catch {
+      if (id === checkId) setAvailability("unavailable");
+    } finally { clearTimeout(timer); }
+  }
+
+  function stop(message?: string) {
+    const controller = active;
+    active = undefined;
+    controller?.abort();
+    cleanup(activeSession);
+    activeSession = undefined;
+    cancel.hidden = true;
+    explain.disabled = !prompt || availability !== "available";
+    if (message) status.textContent = message;
+  }
+
+  function reset() {
+    revision++;
+    prompt = "";
+    stop();
+    section.hidden = true;
+    section.open = false;
+    copy.disabled = true;
+    preview.textContent = "";
+    output.textContent = "";
+    output.hidden = true;
+    status.textContent = "";
+  }
+
+  function setReport(report: Report, signals: Finding[], language: string, rules: Readonly<Record<string, string>>) {
+    reset();
+    prompt = explanationPrompt(report, signals, language, rules);
+    preview.textContent = prompt;
+    section.hidden = false;
+    copy.disabled = false;
+    explain.disabled = availability !== "available";
+    status.textContent = "Optional. Only the rule summary and line numbers are used; no source or evidence text.";
+  }
+
+  async function generate() {
+    if (!prompt || active || availability !== "available") return;
+    const input = prompt;
+    const id = revision;
+    const controller = new AbortController();
+    active = controller;
+    cancel.hidden = false;
+    explain.disabled = true;
+    output.hidden = true;
+    output.textContent = "";
+    status.textContent = "Checking the installed browser model…";
+    const timer = setTimeout(() => controller.abort(), TIMEOUT);
+    let session: BrowserSession | undefined;
+    const isCurrent = () => active === controller && revision === id;
+    try {
+      const api = model();
+      // Recheck just before creation: the browser can evict its model.
+      if (!api || await bounded(api.availability(MODEL_OPTIONS), controller.signal) !== "available") {
+        if (isCurrent()) status.textContent = "Browser model is not ready. No download requested; use the copyable prompt instead.";
+        void check();
+        return;
+      }
+      if (!isCurrent() || controller.signal.aborted) return;
+      // The spec emits 0 then 1 even for an installed model. Abort only
+      // on intermediate download progress or a changed availability at 0.
+      // Browser-managed downloads are outside the application's control.
+      const creating = api.create({ ...MODEL_OPTIONS, signal: controller.signal, monitor: monitor => {
+        monitor.addEventListener("downloadprogress", event => {
+          const loaded = (event as ProgressEvent).loaded;
+          if (loaded > 0 && loaded < 1) controller.abort();
+          else if (loaded === 0 && !controller.signal.aborted) {
+            void Promise.resolve().then(() => api.availability(MODEL_OPTIONS)).then(state => {
+              if (isCurrent() && state !== "available") controller.abort();
+            }, () => { if (isCurrent()) controller.abort(); });
+          }
+        });
+      } });
+      // Some engines may resolve after an abort. Always release late sessions.
+      creating.then(value => { if (!isCurrent() || controller.signal.aborted) cleanup(value); }, () => {});
+      session = await bounded(creating, controller.signal);
+      if (!isCurrent() || controller.signal.aborted) { cleanup(session); return; }
+      activeSession = session;
+      status.textContent = "Generating on-device explanation…";
+      const result = await bounded(session.prompt(input, { signal: controller.signal }), controller.signal);
+      if (!isCurrent() || controller.signal.aborted) return;
+      if (typeof result !== "string" || !result.trim()) throw new Error("Empty response");
+      output.textContent = result.slice(0, MAX_OUTPUT) + (result.length > MAX_OUTPUT ? "\n… [output truncated]" : "");
+      output.hidden = false;
+      status.textContent = "AI-generated explanation. Verify it against the original findings.";
+    } catch {
+      if (isCurrent()) status.textContent = controller.signal.aborted
+        ? "Explanation canceled or timed out. Your analysis is unchanged."
+        : "Browser AI could not explain this result. Your analysis is unchanged; copy the prompt instead.";
+    } finally {
+      clearTimeout(timer);
+      if (isCurrent()) {
+        // stop() owns any registered session; an aborted creation is handled above.
+        stop();
+      }
+    }
+  }
+
+  explain.addEventListener("click", () => { void generate(); });
+  cancel.addEventListener("click", () => stop("Explanation canceled. Your analysis is unchanged."));
+  refresh.addEventListener("click", () => { void check(); });
+  copy.addEventListener("click", async () => {
+    const id = revision;
+    if (!prompt) return;
+    try {
+      await navigator.clipboard.writeText(prompt);
+      if (id === revision) status.textContent = "Prompt copied. Paste into your trusted offline model.";
+    } catch {
+      if (id === revision) {
+        (preview.closest("details") as HTMLDetailsElement).open = true;
+        status.textContent = "Clipboard unavailable. Select and copy the prompt below.";
+      }
+    }
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && !active) void check();
+  });
+  void check();
+  return { reset, setReport };
+}

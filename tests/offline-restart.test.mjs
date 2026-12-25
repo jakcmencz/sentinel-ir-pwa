@@ -141,6 +141,16 @@ test("installed cache survives a browser restart with the host unreachable and a
     await page.locator("#copy-ir").click();
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     assert.match(copied, /analysisStatus/);
+    // The local-model handoff is entirely available even after a cold restart
+    // with an unreachable origin and no network interface.
+    await page.locator("#local-ai > summary").tap();
+    await page.locator("#local-ai-copy").tap();
+    await page.waitForFunction(() => document.querySelector("#local-ai-message").textContent.includes("Prompt copied"));
+    const aiPrompt = await page.evaluate(() => navigator.clipboard.readText());
+    assert.match(aiPrompt, /"language": "rust"/);
+    assert.doesNotMatch(aiPrompt, /edited_offline|offline\.rs/);
+    await page.locator("#local-ai > summary").tap();
+
     // Real clipboard on a cold persistent profile with the origin stopped.
     await page.locator("#archive-input").setInputFiles({name:"offline.zip",mimeType:"application/zip",buffer:sampleArchive()});
     await page.waitForSelector('#archive-panel[data-state="done"]');

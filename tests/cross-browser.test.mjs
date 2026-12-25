@@ -60,6 +60,12 @@ test("cross-browser smoke test", { skip: !browserSelected }, async () => {
     { timeout: 60000 }
   );
 
+  await page.waitForFunction(() => document.querySelector("#local-ai-status")?.dataset.state !== "checking");
+  await page.locator("#local-ai > summary").click();
+  assert.equal(await page.locator("#local-ai-copy").isEnabled(), true);
+  assert.match(await page.locator("#local-ai-preview").textContent(), /"status": "complete"/);
+  await page.locator("#local-ai > summary").click();
+
   await page.click('[data-example="pytorch"]');
   await page.waitForSelector('#result-panel[data-state="done"]');
   assert.equal(await page.textContent("#risk-pill"), "critical");

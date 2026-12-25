@@ -1138,3 +1138,28 @@ body.source-editor-mode .editor-panel {
 #archive-ir-output { max-height: 40vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: #091117; padding: 10px; border: 1px solid var(--line); border-radius: 8px; font-size: .75rem; }
 
 #archive-copy-status { color: #9eb0bb; font-size: .75rem; }
+
+#local-ai-status[data-state="available"] .status-dot {
+  background: var(--mint);
+  box-shadow: 0 0 0 3px rgba(114, 243, 204, .12);
+}
+.local-ai {
+  margin: 12px 0;
+  padding: 10px 12px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel-strong);
+}
+.local-ai summary { cursor: pointer; color: var(--mint); font-weight: 650; font-size: .79rem; }
+.local-ai p { font-size: .76rem; color: var(--muted); line-height: 1.5; margin: 8px 0; }
+.local-ai-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.local-ai-actions button { min-height: 38px; white-space: normal; }
+.local-ai-prompt { margin-top: 10px; }
+.local-ai pre {
+  max-width: 100%; max-height: 15rem; overflow: auto;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  font: .75rem/1.5 ui-monospace, monospace;
+  color: var(--text); padding: 9px; border: 1px solid var(--line); border-radius: 7px;
+}
+@media (any-pointer: coarse) { .local-ai-actions button { min-height: 44px; } }

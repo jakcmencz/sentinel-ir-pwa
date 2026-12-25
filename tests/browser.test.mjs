@@ -2591,3 +2591,235 @@ test("offline MCP guide builds portable local stdio configurations without netwo
     assert.equal(await page.locator("#mcp-offline-project").inputValue(), "");
   } finally { await context.close(); }
 });
+
+test("optional native browser AI uses only bounded rule metadata, works offline and never probes localhost", async () => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ["clipboard-read", "clipboard-write"] });
+  try {
+    await context.addInitScript(() => {
+      window.aiTest = { state: "available", calls: [], destroys: 0 };
+      Object.defineProperty(globalThis, "LanguageModel", { configurable: true, value: {
+        availability: async () => window.aiTest.state,
+        create: async ({ monitor }) => {
+          // The Prompt API spec emits synthetic 0 and 1 progress even when
+          // an installed model initializes without any new download.
+          const events = new EventTarget();
+          monitor(events);
+          events.dispatchEvent(new ProgressEvent("downloadprogress", { loaded: 0, total: 1 }));
+          events.dispatchEvent(new ProgressEvent("downloadprogress", { loaded: 1, total: 1 }));
+          window.aiTest.calls.push("create");
+          return {
+            async prompt(text) {
+              window.aiTest.calls.push(text);
+              return "<img src='http://127.0.0.1:11434/probe'> Explanation fixture";
+            },
+            destroy() { window.aiTest.destroys++; }
+          };
+        }
+      } });
+    });
+    const page = await context.newPage();
+    const external = [];
+    context.on("request", r => { if (new URL(r.url()).origin !== origin) external.push(r.url()); });
+    await page.goto(appUrl);
+    await page.waitForSelector('#local-ai-status[data-state="available"]');
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    await page.waitForSelector('#offline-status[data-cache="ready"]', { timeout: 60000 });
+    assert.deepEqual(await page.evaluate(() => window.aiTest.calls), []);
+    await context.setOffline(true);
+    await page.locator('#source').fill('const SENTINEL_TEST_SECRET = process.env.SECRET_TOKEN;\nfetch("https://example.invalid", {body: SENTINEL_TEST_SECRET});');
+    await page.locator('#analyze-button').click();
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    const before = await page.locator('#ir-output').textContent();
+    const risk = await page.locator('#risk-pill').textContent();
+    await page.locator('#local-ai > summary').click();
+    await page.locator('.local-ai-prompt > summary').first().click();
+    const prompt = await page.locator('#local-ai-preview').textContent();
+    assert.match(prompt, /"totalSignals": [1-9]/);
+    assert.doesNotMatch(prompt, /SENTINEL_TEST_SECRET|SECRET_TOKEN|example\.invalid|fetch\(/);
+    await page.locator('#local-ai-copy').click();
+    await page.waitForFunction(() => document.querySelector('#local-ai-message').textContent.includes("Prompt copied"));
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), prompt);
+    await page.locator('#local-ai-explain').click();
+    await page.waitForSelector('#local-ai-output:not([hidden])');
+    assert.match(await page.locator('#local-ai-output').textContent(), /<img.*Explanation fixture/);
+    assert.equal(await page.locator('#local-ai-output img').count(), 0);
+    assert.equal(await page.locator('#ir-output').textContent(), before);
+    assert.equal(await page.locator('#risk-pill').textContent(), risk);
+    assert.equal(await page.evaluate(() => window.aiTest.destroys), 1);
+    assert.deepEqual(await page.evaluate(() => window.aiTest.calls), ["create", prompt]);
+    assert.deepEqual(external, []);
+    // Analyze a broken snippet: do not report a definitive security verdict.
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('[data-example="broken"]').click();
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    assert.match(await page.locator('#local-ai-preview').textContent(), /"status": "incomplete"/);
+    assert.match(await page.locator('#local-ai-preview').textContent(), /"parseLocation"/);
+    assert.equal(await page.locator('#local-ai-output').isVisible(), false);
+  } finally { await context.close(); }
+});
+
+test("browser model missing, downloadable, or evicted: deterministic results and copy prompt remain available", async () => {
+  const context = await browser.newContext();
+  try {
+    await context.addInitScript(() => {
+      window.aiTest = { state: "downloadable", creates: 0 };
+      Object.defineProperty(globalThis, "LanguageModel", { configurable: true, value: {
+        availability: async () => window.aiTest.state,
+        create: async () => { window.aiTest.creates++; throw Error("Must not start a download"); }
+      } });
+    });
+    const page = await context.newPage();
+    await page.goto(appUrl);
+    await page.waitForSelector('#local-ai-status[data-state="downloadable"]');
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    await page.locator('#local-ai > summary').click();
+    assert.equal(await page.locator('#local-ai-explain').isDisabled(), true);
+    assert.equal(await page.locator('#local-ai-copy').isEnabled(), true);
+    await page.evaluate(() => { window.aiTest.state = "available"; });
+    await page.locator('#local-ai-check').click();
+    await page.waitForSelector('#local-ai-status[data-state="available"]');
+    // Simulate model eviction between discovery and the generation click.
+    await page.evaluate(() => { window.aiTest.state = "unavailable"; });
+    await page.locator('#local-ai-explain').click();
+    await page.waitForSelector('#local-ai-status[data-state="unavailable"]');
+    assert.equal(await page.evaluate(() => window.aiTest.creates), 0);
+    assert.equal(await page.locator('#risk-pill').textContent(), "low");
+    assert.equal(await page.locator('#local-ai-copy').isEnabled(), true);
+  } finally { await context.close(); }
+});
+
+test("cancel, source edits and a late browser model response cannot display stale AI output", async () => {
+  const context = await browser.newContext();
+  try {
+    await context.addInitScript(() => {
+      window.aiTest = { creates: 0, destroys: 0, resolve: null };
+      Object.defineProperty(globalThis, "LanguageModel", { configurable: true, value: {
+        availability: async () => "available",
+        create: async () => {
+          window.aiTest.creates++;
+          return {
+            prompt: () => new Promise(resolve => { window.aiTest.resolve = resolve; }),
+            destroy: () => { window.aiTest.destroys++; }
+          };
+        }
+      } });
+    });
+    const page = await context.newPage();
+    await page.goto(appUrl);
+    await page.waitForSelector('#local-ai-status[data-state="available"]');
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    await page.locator('#local-ai > summary').click();
+    await page.locator('#local-ai-explain').click();
+    await page.waitForFunction(() => typeof window.aiTest.resolve === "function");
+    await page.locator('#local-ai-cancel').click();
+    await page.evaluate(() => { window.aiTest.resolve("STALE CANCELED"); window.aiTest.resolve = null; });
+    assert.equal(await page.locator('#local-ai-output').isVisible(), false);
+    await page.locator('#local-ai-explain').click();
+    await page.waitForFunction(() => typeof window.aiTest.resolve === "function");
+    await page.locator('#source').fill("const newRevision = 42;");
+    await page.evaluate(() => window.aiTest.resolve("STALE SOURCE"));
+    await page.waitForSelector('#result-panel[data-state="stale"]');
+    assert.equal(await page.locator('#local-ai').isVisible(), false);
+    assert.equal(await page.locator('#local-ai-output').textContent(), "");
+    assert.equal(await page.evaluate(() => window.aiTest.destroys), 2);
+    await page.locator('#analyze-button').click();
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    assert.equal(await page.locator('#local-ai-output').isVisible(), false);
+  } finally { await context.close(); }
+});
+
+test("late model creation after cancellation is destroyed without prompting", async () => {
+  const context = await browser.newContext();
+  try {
+    await context.addInitScript(() => {
+      window.aiTest = { destroys: 0, prompts: 0, resolve: null };
+      Object.defineProperty(globalThis, "LanguageModel", { configurable: true, value: {
+        availability: async () => "available",
+        create: () => new Promise(resolve => {
+          window.aiTest.resolve = () => resolve({
+            prompt: async () => { window.aiTest.prompts++; return "Should not run"; },
+            destroy: () => { window.aiTest.destroys++; }
+          });
+        })
+      } });
+    });
+    const page = await context.newPage();
+    await page.goto(appUrl);
+    await page.waitForSelector('#local-ai-status[data-state="available"]');
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    await page.locator('#local-ai > summary').click();
+    await page.locator('#local-ai-explain').click();
+    await page.waitForFunction(() => typeof window.aiTest.resolve === "function");
+    await page.locator('#local-ai-cancel').click();
+    await page.evaluate(() => window.aiTest.resolve());
+    await page.waitForFunction(() => window.aiTest.destroys >= 1);
+    assert.equal(await page.evaluate(() => window.aiTest.prompts), 0);
+    assert.equal(await page.locator('#local-ai-output').isVisible(), false);
+  } finally { await context.close(); }
+});
+
+test("model error and unsupported browser do not affect deterministic results", async () => {
+  const context = await browser.newContext();
+  try {
+    await context.addInitScript(() => {
+      Object.defineProperty(globalThis, "LanguageModel", { configurable: true, value: {
+        availability: async () => "available",
+        create: async () => { throw Error("model failed"); }
+      } });
+    });
+    const page = await context.newPage();
+    await page.goto(appUrl);
+    await page.waitForSelector('#local-ai-status[data-state="available"]');
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    await page.locator('#local-ai > summary').click();
+    await page.locator('#local-ai-explain').click();
+    await page.waitForFunction(() => document.querySelector('#local-ai-message').textContent.includes("could not explain"));
+    assert.equal(await page.locator('#risk-pill').textContent(), "low");
+    await page.evaluate(() => { delete globalThis.LanguageModel; });
+    await page.locator('#local-ai-check').click();
+    await page.waitForSelector('#local-ai-status[data-state="unavailable"]');
+    assert.equal(await page.locator('#local-ai-copy').isEnabled(), true);
+    assert.equal(await page.locator('#local-ai-explain').isDisabled(), true);
+    for (const width of [320, 360, 390, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), "AI card overflows at " + width);
+    }
+  } finally { await context.close(); }
+});
+
+test("unexpected download progress aborts generation without submitting the summary", async () => {
+  const context = await browser.newContext();
+  try {
+    await context.addInitScript(() => {
+      window.aiTest = { prompts: 0, destroys: 0 };
+      Object.defineProperty(globalThis, "LanguageModel", { configurable: true, value: {
+        availability: async () => "available",
+        create: async ({ monitor }) => {
+          const events = new EventTarget();
+          monitor(events);
+          events.dispatchEvent(new ProgressEvent("downloadprogress", { loaded: 0, total: 1 }));
+          // ProgressEvent fields may be integer-normalized by some test
+          // runtimes; use the standard event name and fractional value.
+          const progress = new Event("downloadprogress");
+          Object.defineProperty(progress, "loaded", { value: 0.4 });
+          events.dispatchEvent(progress);
+          return {
+            prompt: async () => { window.aiTest.prompts++; return "Should not run"; },
+            destroy: () => { window.aiTest.destroys++; }
+          };
+        }
+      } });
+    });
+    const page = await context.newPage();
+    await page.goto(appUrl);
+    await page.waitForSelector('#local-ai-status[data-state="available"]');
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    await page.locator('#local-ai > summary').click();
+    await page.locator('#local-ai-explain').click();
+    await page.waitForFunction(() => document.querySelector('#local-ai-message').textContent.includes("canceled or timed out"));
+    assert.equal(await page.evaluate(() => window.aiTest.prompts), 0);
+    assert.ok(await page.evaluate(() => window.aiTest.destroys) >= 1);
+    assert.equal(await page.locator('#local-ai-output').isVisible(), false);
+    assert.equal(await page.locator('#risk-pill').textContent(), "low");
+  } finally { await context.close(); }
+});

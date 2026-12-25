@@ -122,3 +122,25 @@ Sentinel-IR is static analysis. It does not prove that code is safe, execute sou
 ## Licensing
 
 The app is Apache-2.0. The build copies the Sentinel-IR, web-tree-sitter, all five grammar and Workbox notices into the generated site's licenses directory. Build-time tools are not shipped to the browser. See the repository LICENSE and generated third-party notices for exact attributions.
+
+## Optional on-device AI explanation
+
+The browser status bar reports whether the native `LanguageModel` Prompt API
+has an already-available model. On supported desktop browsers (see
+[Chrome's Prompt API documentation](https://developer.chrome.com/docs/ai/prompt-api)),
+open **Explain with local AI** after analysis and request an explanation.
+Sentinel requests a session only after availability reports an installed model, and aborts if new download progress is detected. The browser itself manages model files. Sentinel never intentionally starts model setup, performs a background localhost scan,
+or falls back to a cloud API. Model availability depends on the browser and
+device, and mobile support is not assumed. Availability is not independent proof of a browser implementation's physical execution location; consult your browser's documentation and test with internet disconnected if needed. The deterministic analyzer is
+unchanged and works without any AI.
+
+Review or copy the generated prompt into a trusted local model in Ollama,
+LM Studio or another local client. The prompt contains only known rule IDs,
+fixed descriptions, counts and numeric locations; not source, file names,
+evidence, identifiers or raw Compact IR. Use a genuinely offline model
+(not an Ollama cloud model or a remotely hosted endpoint). AI explanations
+are advisory; incomplete or zero-signal analysis is not proof of safety.
+Direct loopback integration is deferred: it needs explicit consent,
+origin-specific access controls, and a way to verify the server is not
+forwarding requests to the cloud. The PWA's same-origin network policy
+remains unchanged.
