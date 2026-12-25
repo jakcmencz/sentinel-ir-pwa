@@ -2431,6 +2431,33 @@ test("offline status rechecks cache completeness when the connection drops", asy
   await context.close();
 });
 
+test("missed online event still restores the offline cache", async () => {
+  const context = await browser.newContext({serviceWorkers:"allow"});
+  try {
+    const page = await context.newPage();
+    await page.goto(appUrl);
+    await page.waitForSelector('#offline-status[data-cache="ready"]');
+    // Reproduce Firefox's observed behavior: navigator.onLine changes but no
+    // online/offline event arrives. The actual origin remains reachable for repair.
+    await page.evaluate(async () => {
+      Object.defineProperty(navigator, "onLine", {configurable:true, get:()=>window.testOnline});
+      window.testOnline = false;
+      for (const name of await caches.keys()) {
+        const cache = await caches.open(name);
+        for (const request of await cache.keys()) {
+          if (new URL(request.url).pathname.endsWith("/icon-192.png")) await cache.delete(request);
+        }
+      }
+    });
+    await page.waitForFunction(()=>document.querySelector("#offline-status").textContent.includes("incomplete"));
+    assert.equal(await page.locator("#network-status").getAttribute("data-state"),"offline");
+    await page.evaluate(()=>{window.testOnline = true;});
+    await page.waitForSelector('#offline-status[data-cache="ready"]');
+    assert.equal(await page.locator("#network-status").getAttribute("data-state"),"online");
+    assert.ok(await page.evaluate(async()=>Boolean(await caches.match("./icon-192.png",{ignoreSearch:true}))));
+  } finally { await context.close(); }
+});
+
 test("the first tab can apply a worker update without reloading another editor", async () => {
   const context = await browser.newContext({ serviceWorkers: "allow" });
   try {

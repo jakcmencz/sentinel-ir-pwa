@@ -1000,8 +1000,10 @@ async function refreshOfflineStatus(): Promise<void> {
 
 function setupNetworkAndUpdates(): void {
   const network = $("network-status");
+  let lastOnline = navigator.onLine;
   const refreshNetwork = () => {
     const online = navigator.onLine;
+    lastOnline = online;
     network.dataset.state = online ? "online" : "offline";
     network.lastElementChild!.textContent = online ? "Network detected" : "Offline";
     network.title = "Browser network status; does not prove internet reachability.";
@@ -1018,6 +1020,13 @@ function setupNetworkAndUpdates(): void {
 
   window.addEventListener("online", refreshConnection);
   window.addEventListener("offline", refreshConnection);
+  // Some browser/PWA contexts update navigator.onLine without delivering an
+  // online/offline event. Detect only a changed boolean while visible, not by
+  // polling a network endpoint or repeatedly hashing the offline cache.
+  window.setInterval(() => {
+    if (document.visibilityState === "visible" && navigator.onLine !== lastOnline) refreshConnection();
+  }, 1500);
+
   // Mobile operating systems can evict cache data while the app is in
   // the background, without a network transition.
   document.addEventListener("visibilitychange", () => {
