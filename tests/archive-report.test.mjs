@@ -44,3 +44,19 @@ test("blocked archive metadata is reviewable without becoming an engine risk fin
   assert.equal(report.files[0].analysisStatus,"Not eligible");
   assert.equal(report.files[0].risk,undefined);
 });
+
+test("advisory filename warnings stay separate from content risk and coverage",()=>{
+  const files=[
+    {name:"instruction.js",size:9,status:"Candidate",pathWarnings:["path_instruction_like"],result:{status:"Complete",risk:"low",detail:""}},
+    {name:"alias.py",size:4,status:"Candidate",pathWarnings:["path_alias"]},
+    {name:"link/",size:4,status:"Link or special file"}
+  ];
+  const report=JSON.parse(projectReport("project.zip",files,0,"partial"));
+  assert.equal(report.inventoryWarnings,3);
+  assert.equal(report.blockedEntries,1);
+  assert.equal(report.pathWarningFiles,2);
+  assert.equal(report.indicators.filesWithIndicators,0);
+  assert.equal(report.coverage.analyzed,1);
+  assert.deepEqual(report.files[0].pathWarnings,["path_instruction_like"]);
+  assert.deepEqual(report.reviewOrder,files.map(e=>e.name));
+});
