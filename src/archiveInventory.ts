@@ -25,7 +25,8 @@ function coverage(count: number, total: number): string {
 
 export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: boolean) => void,
   signalLabels: Readonly<Record<string, string>>, editorRevision: () => number,
-  openEditor: (name: string, source: string, expectedRevision: number) => boolean):
+  openEditor: (name: string, source: string, expectedRevision: number) => boolean,
+  verifyReadyAfterFailure: () => void):
   (file: File, navigate?: boolean) => void {
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const panel = $("archive-panel");
@@ -473,7 +474,9 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
       };
       instance.onerror = event => {
         event.preventDefault();
-        if (token === revision) error("Could not start the ZIP inventory. Verify the offline cache and try again.");
+        if (token !== revision) return;
+        error("Could not start the ZIP inventory. Verify the offline cache and try again.");
+        verifyReadyAfterFailure();
       };
       instance.onmessageerror = () => {
         if (token === revision) error("Could not read the inventory response. Try again.");
@@ -494,6 +497,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     clear.textContent = "Clear inventory";
     analyze.textContent = "Analyze again";
     reportChanged(c.processed > 0);
+    if (c.failed > 0) verifyReadyAfterFailure();
     renderSummary();
     renderPage();
   }
@@ -560,7 +564,9 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
       };
       instance.onerror = event => {
         event.preventDefault();
-        if (token === revision) finishScan("ZIP analysis worker stopped. Completed results are kept.", true);
+        if (token !== revision) return;
+        finishScan("ZIP analysis worker stopped. Completed results are kept.", true);
+        verifyReadyAfterFailure();
       };
       instance.onmessageerror = () => {
         if (token === revision) finishScan("Could not read an analysis response. Completed results are kept.", true);

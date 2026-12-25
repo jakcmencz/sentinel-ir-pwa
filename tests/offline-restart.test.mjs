@@ -569,3 +569,48 @@ test("a failed update can be retried in place and the native waiting worker acti
     await server?.stop();
   }
 });
+
+test("parser failures invalidate readiness even without a new network or visibility event", async () => {
+  const host = await serveBuild();
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const archive of [false, true]) {
+      const context = await browser.newContext();
+      const page = await context.newPage();
+      await page.goto("http://127.0.0.1:" + host.port + prefix);
+      await done(page);
+      await ready(page);
+      await context.setOffline(true);
+      await page.waitForSelector('#network-status[data-state="offline"]');
+      // Allow the one-off registration and connectivity checks to settle.
+      await page.waitForTimeout(1700);
+      await ready(page);
+      const removed = await page.evaluate(async () => {
+        for (const name of await caches.keys()) {
+          const cache = await caches.open(name);
+          const key = (await cache.keys()).find(k => k.url.includes("tree-sitter-rust.wasm"));
+          if (key) return cache.delete(key);
+        }
+        return false;
+      });
+      assert.equal(removed, true);
+      const content = "fn main() {}";
+      if (archive) {
+        await page.setInputFiles("#archive-input", { name: "test.zip", mimeType: "application/zip",
+          buffer: makeZip([{ name: "lib.rs", content }, { name: "ok.js", content: "const x=1;" }]) });
+        await page.waitForSelector('#archive-panel[data-scan="finished"]');
+        assert.match(await page.textContent("#archive-summary"), /1 failed/);
+      } else {
+        await page.setInputFiles("#file-input", { name: "lib.rs", mimeType: "text/plain", buffer: Buffer.from(content) });
+        await page.waitForSelector('#result-panel[data-state="error"]');
+      }
+      await page.waitForFunction(() => document.getElementById("offline-status").textContent.includes("incomplete"), null, { timeout: 5000 });
+      await context.setOffline(false);
+      await ready(page);
+      await context.close();
+    }
+  } finally {
+    await browser.close();
+    await host.stop();
+  }
+});
