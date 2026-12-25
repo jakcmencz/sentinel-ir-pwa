@@ -36,6 +36,45 @@ after(async () => {
   server?.kill("SIGTERM");
 });
 
+test("short zoomed fullscreen keeps a whole source line and all actions visible after rotation", async () => {
+  const page = await browser.newPage({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true });
+  try {
+    const cdp = await page.context().newCDPSession(page);
+    await page.goto(appUrl);
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    const original = await page.inputValue("#source");
+    await page.tap("#editor-fullscreen-button");
+    // Height can shrink independently with orientation and the on-screen keyboard.
+    for (const [width, height, scale] of [[800,360,3],[720,320,4],[320,640,4],[360,320,3],[800,210,4],[360,800,1]]) {
+      await page.setViewportSize({ width, height });
+      await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: scale });
+      await page.waitForFunction(s => Math.abs(visualViewport.scale - s) < .02 &&
+        Math.abs(document.getElementById("editor-wrap").clientHeight - visualViewport.height) <= 1, scale);
+      for (const reading of [false, true]) {
+        if (reading) await page.tap("#source-fullscreen-edit");
+        const visible = await page.evaluate(reading => {
+          const v = visualViewport;
+          const el = document.getElementById(reading ? "source-fullscreen-content" : "source");
+          const rect = el.getBoundingClientRect(), style = getComputedStyle(el);
+          const height = Math.min(rect.bottom - parseFloat(style.paddingBottom), v.offsetTop + v.height)
+            - Math.max(rect.top + parseFloat(style.paddingTop), v.offsetTop);
+          const fits = [...document.querySelectorAll(".source-fullscreen-actions button")].every(button => {
+            const b = button.getBoundingClientRect();
+            return b.width >= 24 && b.height >= 24 && b.top >= v.offsetTop - 1 && b.left >= v.offsetLeft - 1 &&
+              b.bottom <= v.offsetTop + v.height + 1 && b.right <= v.offsetLeft + v.width + 1;
+          });
+          return { line: height >= parseFloat(style.lineHeight), fits };
+        }, reading);
+        assert.deepEqual(visible, { line: true, fits: true }, width + "x" + height + " @" + scale + " reading=" + reading);
+      }
+      await page.tap("#source-fullscreen-keyboard");
+      assert.equal(await page.evaluate(() => document.activeElement.id), "source");
+    }
+    await page.tap("#source-fullscreen-close");
+    assert.equal(await page.inputValue("#source"), original);
+  } finally { await page.close(); }
+});
+
 test("all five language grammars work offline and requests stay on this origin", async () => {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
