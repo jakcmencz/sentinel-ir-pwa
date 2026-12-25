@@ -1938,6 +1938,83 @@ test("ZIP batch cancellation and timeout preserve accumulated results and allow 
   } finally { await context.close(); }
 });
 
+test("fresh source replacements reset the caret without moving an existing draft", async () => {
+  const context = await browser.newContext({ viewport: { width: 393, height: 873 },
+    isMobile: true, hasTouch: true });
+  try {
+    const page = await context.newPage();
+    await page.goto(appUrl);
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    const source = page.locator("#source");
+    const cursor = () => source.evaluate(node => ({
+      start: node.selectionStart, end: node.selectionEnd, top: node.scrollTop, left: node.scrollLeft
+    }));
+    const atStart = { start: 0, end: 0, top: 0, left: 0 };
+    const long = Array.from({ length: 140 }, (_, i) => "// line " + i + " " + "x".repeat(220)).join("\n");
+    const file = (name, value) => page.locator("#file-input").setInputFiles({
+      name, mimeType: "text/javascript", buffer: Buffer.from(value)
+    });
+    let accept = true;
+    page.on("dialog", dialog => accept ? dialog.accept() : dialog.dismiss());
+
+    await file("long.js", long);
+    await page.waitForFunction(value => document.querySelector("#source").value === value &&
+      document.querySelector("#result-panel").dataset.state === "done", long);
+    assert.deepEqual(await cursor(), atStart, "new file starts at the beginning");
+    await page.locator("#editor-fullscreen-button").tap();
+    assert.deepEqual(await cursor(), atStart);
+    await page.locator("#source-fullscreen-edit").tap();
+    assert.equal(await page.locator("#source-fullscreen-content").evaluate(node => node.scrollTop), 0);
+    await page.locator("#source-fullscreen-keyboard").tap();
+    // A real editor selection is retained when toggling modes and closing.
+    await source.evaluate(node => node.setSelectionRange(3, 5));
+    await page.locator("#source-fullscreen-edit").tap();
+    await page.locator("#source-fullscreen-keyboard").tap();
+    assert.equal((await cursor()).start, 3);
+    assert.equal((await cursor()).end, 5);
+    await page.locator("#source-fullscreen-close").tap();
+    const before = await cursor();
+    assert.equal(before.start, 3);
+    assert.equal(before.end, 5);
+
+    // Reopening identical content does not move the cursor, nor does a
+    // cancelled replacement. A genuinely different source starts at 0.
+    await file("same.js", long);
+    await page.waitForFunction(() => document.querySelector("#file-name").textContent === "same.js");
+    assert.deepEqual(await cursor(), before);
+    accept = false;
+    await file("cancelled.js", "const different = true;");
+    assert.equal(await source.inputValue(), long);
+    assert.deepEqual(await cursor(), before);
+    accept = true;
+    await page.locator('[data-example="broken"]').tap();
+    await page.waitForFunction(() => document.querySelector("#file-name").textContent === "broken.js");
+    assert.deepEqual(await cursor(), atStart, "different example starts at the beginning");
+    await source.evaluate(node => node.setSelectionRange(3, 5));
+    const exampleCursor = await cursor();
+    await page.locator('[data-example="broken"]').tap();
+    assert.deepEqual(await cursor(), exampleCursor, "same example keeps selection");
+
+    // Clipboard replacement uses the same reset policy.
+    await page.evaluate(value => Object.defineProperty(navigator, "clipboard", {
+      configurable: true, value: { readText: async () => value }
+    }), long);
+    await page.locator("#paste-code").tap();
+    await page.waitForFunction(value => document.querySelector("#source").value === value &&
+      document.querySelector("#result-panel").dataset.state === "done", long);
+    assert.deepEqual(await cursor(), atStart, "accepted clipboard replacement starts at the beginning");
+    await source.evaluate(node => node.setSelectionRange(3, 5));
+    const pastedCursor = await cursor();
+    await page.locator("#paste-code").tap();
+    await page.waitForFunction(() => document.querySelector("#paste-status").textContent.includes("already"));
+    assert.deepEqual(await cursor(), pastedCursor, "identical pasted source keeps selection");
+    // Ordinary typing remains at the user's current selection.
+    await source.press("Q");
+    assert.equal((await cursor()).start, 4);
+    assert.equal((await cursor()).end, 4);
+  } finally { await context.close(); }
+});
+
 test("Paste code reads the real clipboard offline and safely handles refusals and newer edits", async () => {
   const context = await browser.newContext({ viewport: { width: 320, height: 720 },
     isMobile: true, hasTouch: true, serviceWorkers: "allow" });
