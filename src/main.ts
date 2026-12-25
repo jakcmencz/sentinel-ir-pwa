@@ -6,6 +6,7 @@ import { registerSW } from "virtual:pwa-register";
 import { attemptServiceWorkerUpdate } from "./update.js";
 import { setupLocalAi } from "./localAi";
 import { setupArchiveInventory, isZipFile } from "./archiveInventory";
+import { setupArchiveComparison } from "./archiveCompareUi";
 import { OFFLINE_MCP_INSTALL_COMMAND, buildOfflineMcpConfig } from "./offlineMcp";
 
 type RiskSignal = { signal: string; line: number; evidence?: string };
@@ -1725,6 +1726,7 @@ function initialize(): void {
     archiveRevision++;
   }, signalLabels, () => sourceRevision, openArchiveSource, verifyReadyAfterFailure);
 
+  setupArchiveComparison(verifyReadyAfterFailure);
   loadExample(examples[0].id);
 }
 

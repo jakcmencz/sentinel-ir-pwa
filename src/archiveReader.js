@@ -19,6 +19,7 @@ export function displayArchiveName(name,max=512) {
 }
 
 export class ArchiveLimitError extends Error {}
+export class ArchiveOutputLimitError extends Error {}
 
 // zip.js provides both the displayed filename and the original metadata.
 // A forgiving UTF-8 decoder can silently replace malformed bytes with U+FFFD,
@@ -69,7 +70,7 @@ export function describe(entry, warnings) {
 // separator aliases can be valid on one system and collide on another. Keep
 // both entries and warn, without interpreting a path as a command or writing
 // anything to disk. Paths longer than the display limit are already blocked.
-function pathReview(entries) {
+export function pathReview(entries) {
   const warnings = new Map(), aliases = new Map();
   const add = (entry,kind) => {
     const list=warnings.get(entry)||[];
@@ -145,7 +146,7 @@ async function nestedBytes(entry,budget) {
   return result;
 }
 async function expandNested(all) {
-  const warnings=pathReview(all),files=[],budget={bytes:0};
+  const warnings=pathReview(all),files=[],budget={bytes:0},checksumScopes=[{name:"",entries:all}];
   let used=all.length,expandedArchives=0,nestedAttempts=0;
   for(const entry of all){
     if(classify(entry)!=="Nested TGZ"){files.push(entry);continue;}
@@ -161,6 +162,7 @@ async function expandNested(all) {
       const inner=parseUstar(tar,MAX_ENTRIES-used);
       if(!inner.length){files.push(Object.assign(entry,{nestedStatus:"Empty nested archive"}));continue;}
       used+=inner.length;expandedArchives++;
+      const members=[];
       for(const row of inner){
         const child={filename:entry.filename+"!/"+row.name,directory:row.directory,
           symlink:!row.regular&&!row.directory,compressionMethod:0,uncompressedSize:row.size,
@@ -171,13 +173,15 @@ async function expandNested(all) {
             finally {writer.releaseLock();}
           }};
         files.push(child);
+        members.push({...child,filename:row.name});
       }
+      checksumScopes.push({name:entry.filename,entries:members});
     } catch {files.push(Object.assign(entry,{nestedStatus:"Nested archive not expanded"}));}
   }
-  return {files,expandedArchives};
+  return {files,expandedArchives,checksumScopes};
 }
 
-export async function readDirectory(file) {
+export async function readDirectory(file, options = {}) {
   if (file.size > MAX_ARCHIVE_BYTES) throw new ArchiveLimitError("ZIP exceeds the 16 MiB inventory limit.");
   const zip = new ZipReader(new BlobReader(file), { useWebWorkers: false, checkAmbiguity: true });
   try {
@@ -187,7 +191,7 @@ export async function readDirectory(file) {
       all.push(entry);
     }
     await rejectImpossibleZip64Locator(file, zip);
-    const expanded=await expandNested(all);
+    const expanded=options.expandNestedArchives===false ? {files:all,expandedArchives:0,checksumScopes:[{name:"",entries:all}]} : await expandNested(all);
     const warnings=pathReview(expanded.files),files=[];
     let directories=0;
     for(const entry of expanded.files){
@@ -195,9 +199,29 @@ export async function readDirectory(file) {
       if(classify(entry)==="Directory" && !warnings.has(entry))directories++;
       else files.push(entry);
     }
-    return { zip, files, directories, warnings, expandedArchives:expanded.expandedArchives };
+    return { zip, files, directories, warnings, expandedArchives:expanded.expandedArchives, checksumScopes:expanded.checksumScopes };
   } catch (error) {
     await zip.close().catch(() => undefined);
     throw error;
   }
+}
+
+// The checksum/compare workers read exact bytes, without decoding or execution.
+// This also permits hashing binary and empty regular files when the integrity
+// budget allows it. Count all output including failed extraction.
+export async function readArchiveBytes(entry,budget,maxEntryBytes=MAX_SOURCE_BYTES,maxTotalBytes=MAX_ARCHIVE_BYTES) {
+  const size=entry.uncompressedSize;
+  if (!Number.isSafeInteger(size) || size<0 || size>maxEntryBytes || size>maxTotalBytes-budget.bytes)
+    throw new ArchiveOutputLimitError("Declared byte limit");
+  let actual=0;
+  const chunks=[];
+  await entry.getData(new WritableStream({write(chunk){
+    actual+=chunk.byteLength;budget.bytes+=chunk.byteLength;
+    if(actual>maxEntryBytes || budget.bytes>maxTotalBytes)throw new ArchiveOutputLimitError("Actual byte limit");
+    chunks.push(chunk.slice());
+  }}), {useWebWorkers:false,useCompressionStream:true,checkCrc32:true,checkAmbiguity:true,checkLocalDirectory:true,checkOverlappingEntry:true});
+  if(actual!==size)throw new Error("Incorrect output length");
+  const data=new Uint8Array(actual);let offset=0;
+  for(const chunk of chunks){data.set(chunk,offset);offset+=chunk.byteLength;}
+  return data;
 }

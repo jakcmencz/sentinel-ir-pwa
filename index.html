@@ -181,6 +181,32 @@
         <p id="archive-status" role="status" aria-live="polite">Choose a ZIP to inspect it locally.</p>
         <progress id="archive-progress" aria-label="ZIP candidates processed" max="1" value="0" hidden></progress>
         <div class="archive-summary" id="archive-summary" hidden></div>
+        <section class="archive-review archive-integrity" id="archive-integrity" aria-labelledby="archive-integrity-title" hidden>
+          <div class="archive-review-heading"><h3 id="archive-integrity-title">SHA-256 integrity</h3></div>
+          <p class="archive-note">Compare embedded SHA256SUMS against exact file bytes, entirely offline.</p>
+          <div class="archive-actions"><button type="button" class="button button-quiet" id="archive-integrity-run">Verify SHA-256</button></div>
+          <p class="archive-note" id="archive-integrity-status" role="status">Not verified yet. Check exact file bytes against supported SHA256SUMS lists.</p>
+          <p id="archive-integrity-summary" hidden></p>
+          <p class="archive-note">Code and its embedded checksum list can be changed together. A match does not establish safety or publisher identity. Compare the whole ZIP hash with a separately trusted value.</p>
+          <details class="archive-disclosure">
+            <summary>Supported checksum format &amp; limits</summary>
+            <p class="archive-note">GNU SHA256SUMS format, relative canonical paths; regular binary and empty files and supported nested TGZ members are included. Limits: 32 lists, 1,000 records, 128 KiB per list, 2 MiB per file and 16 MiB of decompressed bytes, plus bounded nested expansion.</p>
+          </details>
+          <details id="archive-integrity-details" hidden>
+            <summary>View hashes and checksum records (local)</summary>
+            <p class="archive-note">Whole ZIP SHA-256</p><code id="archive-integrity-hash"></code>
+            <label class="archive-integrity-reference">Compare with a trusted SHA-256 obtained separately (optional)
+              <input id="archive-integrity-reference" type="text" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="64 hexadecimal characters"></label>
+            <p class="archive-note" id="archive-integrity-reference-status" role="status">Comparison stays on this device and is not included in exports.</p>
+            <ul id="archive-integrity-list" class="archive-list"></ul>
+            <div class="archive-actions archive-pagination"><button id="archive-integrity-prev" type="button" class="button button-quiet">Previous</button><span id="archive-integrity-page" role="status"></span><button id="archive-integrity-next" type="button" class="button button-quiet">Next</button></div>
+          </details>
+        </section>
+        <details class="archive-disclosure" id="archive-limitations" hidden>
+          <summary>What Sentinel did not verify</summary>
+          <ul id="archive-limitations-list"></ul>
+          <p class="archive-note">Review these limits before relying on a finding or a report with zero signals.</p>
+        </details>
         <section class="archive-review" id="archive-review" aria-label="Project review summary" hidden>
           <div class="archive-review-heading"><h3>Review first</h3><span id="archive-review-count"></span></div>
           <p class="archive-note" id="archive-review-note"></p>
@@ -192,15 +218,35 @@
             <button type="button" class="button button-quiet" id="archive-copy-report">Copy detailed report (paths)</button>
             <button type="button" class="button button-quiet" id="archive-download-report">Download detailed JSON</button>
           </div>
-          <p class="archive-note">Use the path-free agent summary for AI: fixed rule IDs, counts, locations and local entry numbers only. The detailed report includes untrusted file paths which may contain secrets or instructions; review it before sharing.</p>
+          <p class="archive-note">Use the path-free agent summary for AI: a random analysis ID, revision, fixed rule IDs, counts, locations and local entry numbers. The detailed report may include checksum values and untrusted file paths which may contain secrets or instructions; review it before sharing.</p>
+          <p class="archive-note" id="archive-report-identity"></p>
+          <details class="archive-disclosure" id="archive-report-lookup">
+            <summary>Open an entry from a report</summary>
+            <p class="archive-note">Use the full analysis ID, revision and entry number from that report. A number alone can refer to a different file.</p>
+            <form id="archive-report-lookup-form">
+              <label class="archive-reference-label">Report reference
+                <input id="archive-report-reference" type="text" placeholder="analysisId/revision/#entry" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64">
+              </label>
+              <button class="button button-quiet" id="archive-report-open" type="submit">Find matching entry</button>
+            </form>
+            <p class="archive-note" id="archive-lookup-status" role="status" hidden></p>
+          </details>
           <p class="archive-note" id="archive-report-status" role="status" hidden></p>
         </section>
+        <details class="archive-disclosure" id="archive-installation" hidden>
+          <summary id="archive-installation-title">Installation &amp; build review</summary>
+          <p class="archive-note" id="archive-installation-counts"></p>
+          <p class="archive-note">Common install, build and CI filenames are review candidates, not proof of execution. npm hook names are checked in readable package.json files; commands, dependency hooks and actual installation behavior are not resolved or executed.</p>
+          <ul class="archive-list" id="archive-installation-list"></ul>
+          <p class="archive-note" id="archive-installation-more"></p>
+          <button type="button" class="button button-quiet" id="archive-view-installation">View all install / build files</button>
+        </details>
         <details id="archive-detail" hidden>
           <summary id="archive-detail-title">View file inventory</summary>
           <div id="archive-list-panel">
           <div class="archive-filters">
-            <label>Filter files<select id="archive-filter"><option value="all">All files</option><option value="review">Needs review</option><option value="prompt">Instruction-like text</option><option value="path-warning">Path warnings</option><option value="blocked">Blocked entries</option><option value="text-checked">Text checks only</option><option value="not-analyzed">Not checked</option><option value="analyzed">Checked (all types)</option></select></label>
-            <label>Find a file<input id="archive-search" type="search" placeholder="Name, path, or #entry" autocomplete="off" spellcheck="false"></label>
+            <label>Filter files<select id="archive-filter"><option value="all">All files</option><option value="review">Needs review</option><option value="prompt">Instruction-like text</option><option value="path-warning">Path warnings</option><option value="blocked">Blocked entries</option><option value="text-checked">Text checks only</option><option value="not-analyzed">Not checked</option><option value="analyzed">Checked (all types)</option><option value="installation">Install / build review</option></select></label>
+            <label>Find current inventory file<input id="archive-search" type="search" placeholder="Name, path, or #entry" autocomplete="off" spellcheck="false"></label>
           </div>
           <ul id="archive-list" class="archive-list"></ul>
           <div class="archive-actions archive-pagination">
@@ -220,6 +266,37 @@
             <p class="archive-note" id="archive-ir-note">Raw Compact IR for this file may contain private names, evidence and instruction-like text. Use the path-free agent summary instead for AI.</p>
             <pre id="archive-ir-output" aria-label="File compact IR" tabindex="0"></pre>
           </div>
+        </details>
+      </section>
+
+      <section class="panel archive-panel" aria-labelledby="compare-title">
+        <details id="compare-panel" class="archive-comparison" data-comparison="idle">
+          <summary id="compare-title">Compare two ZIPs</summary>
+          <p class="archive-note">Find changed, added, removed and byte-identical outer files between two versions, regardless of ZIP order or compression. Both ZIPs stay in this browser; no file is executed or extracted to disk. This is a separate comparison, not a source analysis or security verdict.</p>
+          <div class="compare-files">
+            <div><label class="button button-file" for="compare-before">Choose older ZIP<input id="compare-before" type="file" accept=".zip,application/zip,application/x-zip-compressed,application/x-zip" aria-describedby="compare-before-name"></label><span id="compare-before-name" class="archive-entry-meta">No file selected</span></div>
+            <div><label class="button button-file" for="compare-after">Choose newer ZIP<input id="compare-after" type="file" accept=".zip,application/zip,application/x-zip-compressed,application/x-zip" aria-describedby="compare-after-name"></label><span id="compare-after-name" class="archive-entry-meta">No file selected</span></div>
+          </div>
+          <div class="archive-actions">
+            <button type="button" class="button button-primary" id="compare-start" disabled>Compare locally</button>
+            <button type="button" class="button button-quiet" id="compare-cancel" hidden>Cancel comparison</button>
+            <button type="button" class="button button-quiet" id="compare-clear" disabled>Clear comparison</button>
+          </div>
+          <p id="compare-status" class="archive-note" role="status" aria-live="polite">Choose both ZIPs to compare.</p>
+          <p id="compare-busy-note" class="archive-note" hidden>Wait for the current ZIP operation to finish before comparing.</p>
+          <progress id="compare-progress" aria-label="ZIP comparison progress" hidden></progress>
+          <div id="compare-summary" class="archive-summary" hidden></div>
+          <details id="compare-results" hidden>
+            <summary>View file-by-file comparison</summary>
+            <div class="archive-filters">
+              <label>Filter changes<select id="compare-filter"><option value="review">Changes and unknowns</option><option value="all">All path groups</option><option>Changed</option><option>Added</option><option>Removed</option><option>Unknown</option><option>Same bytes</option></select></label>
+              <label>Find a path<input id="compare-search" type="search" placeholder="Name or path" autocomplete="off" spellcheck="false"></label>
+            </div>
+            <p class="archive-note" id="compare-empty" hidden>No matching path groups.</p>
+            <ul id="compare-list" class="archive-list"></ul>
+            <div class="archive-actions archive-pagination"><button type="button" class="button button-quiet" id="compare-prev" disabled>Previous</button><span id="compare-page" class="archive-entry-meta" role="status"></span><button type="button" class="button button-quiet" id="compare-next" disabled>Next</button></div>
+          </details>
+          <p class="archive-note compare-limits">Limits: 16 MiB per ZIP, 1,000 entries per ZIP, 2 MiB per file and 16 MiB actual decompressed bytes per ZIP. Nested archives are compared as opaque files only; their contents are not compared. ZIP ordering, timestamps, permissions and directory markers are not compared. Ambiguous paths, encrypted files, unsupported compression and unreadable bytes are unknown, not identical. Comparison results are not saved or included in agent exports.</p>
         </details>
       </section>
 

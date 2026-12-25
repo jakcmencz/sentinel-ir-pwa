@@ -2,6 +2,7 @@ import { ArchiveLimitError, classify, MAX_SOURCE_BYTES, readDirectory } from "./
 import { decodeSource } from "./sourceText.js";
 import { archiveKind, archiveScanPriority } from "./archiveKinds.js";
 import { reviewArchiveText } from "./archiveTextReview.js";
+import { npmLifecycle } from "./installReview.js";
 
 const DEFAULT_LIMITS = Object.freeze({
   maxFiles: 100,
@@ -121,14 +122,15 @@ export async function runArchiveBatch(file, analyze, send, limits = DEFAULT_LIMI
         let linesInspected = 1;
         for (let at=source.indexOf("\n");at>=0;at=source.indexOf("\n",at+1)) linesInspected++;
         const flagged = new Set(lineNumbers.filter(line=>line<=linesInspected));
-        textMeta = {kind, ...textReview, linesInspected, flaggedLines:flagged.size};
+        textMeta = {kind, ...textReview, linesInspected, flaggedLines:flagged.size,
+          ...(/(^|[\\/])package\.json$/i.test(entry.filename) ? {lifecycle:npmLifecycle(source)} : {})};
         // Instructions/docs are scanned as untrusted text, not mislabeled as
         // JavaScript and not passed to unknown-language command heuristics.
         if (kind === "text") {
           const detail = /\.(?:patch|diff)$/i.test(entry.filename)
             ? "Diff text patterns only; additions, removals and context may match. Patch was not applied or parsed."
             : /(?:sha(?:256|512)sums|\.sha(?:256|512))$/i.test(entry.filename)
-              ? "Checksum text patterns only; hashes were not verified."
+              ? "Checksum text patterns only; hashes were not verified by this check. The separate integrity check supports SHA256SUMS lists only."
               : "Instruction-like text patterns only; not a syntax or security verdict";
           result("Text checked", detail, textMeta);
           continue;
