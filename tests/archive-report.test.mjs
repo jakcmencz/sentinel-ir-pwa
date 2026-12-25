@@ -29,3 +29,18 @@ test("project export preserves coverage and pending work without raw IR, source 
   assert.equal(report.files[1].risk,undefined);
   assert.equal(report.files[2].analysisStatus,"Not processed");
 });
+
+test("blocked archive metadata is reviewable without becoming an engine risk finding",()=>{
+  const files=[
+    {name:"link.js",size:9,status:"Link or special file"},
+    {name:"encrypted.txt",size:4,status:"Encrypted"},
+    {name:"document.pdf",size:10,status:"Unsupported type"},
+    {name:"normal.js",size:9,status:"Candidate",result:{status:"Complete",risk:"low",detail:""}}
+  ];
+  assert.deepEqual(files.filter(needsReview).map(e=>e.name),["link.js","encrypted.txt"]);
+  const report=JSON.parse(projectReport("project.zip",files,0,"finished"));
+  assert.equal(report.inventoryWarnings,2);
+  assert.equal(report.indicators.filesWithIndicators,0);
+  assert.equal(report.files[0].analysisStatus,"Not eligible");
+  assert.equal(report.files[0].risk,undefined);
+});
