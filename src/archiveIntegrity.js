@@ -1,5 +1,7 @@
 import { ArchiveOutputLimitError, classify, displayArchiveName, MAX_ARCHIVE_BYTES, MAX_SOURCE_BYTES, pathReview, readArchiveBytes, readDirectory } from "./archiveReader.js";
 
+import { windowsReservedName } from "./windowsPath.js";
+
 const MAX_MANIFEST_BYTES=128*1024;
 const MAX_MANIFESTS=32;
 const MAX_REFERENCES=1000;
@@ -11,7 +13,7 @@ export function canonicalChecksumPath(name) {
     && name===name.normalize("NFC") && !/[\\\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/u.test(name)
     && name.split("/").every(part=>part.length>0 && part!=="." && part!==".."
       && !/[<>:"|?*]|[. ]$/u.test(part)
-      && !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part));
+      && !windowsReservedName(part));
 }
 const isManifest=name=>/(?:^|\/)SHA256SUMS$/i.test(name);
 
