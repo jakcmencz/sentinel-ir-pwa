@@ -246,6 +246,12 @@
               <button class="button mcp-copy-button" id="copy-mcp-offline-install" type="button">Copy install</button>
             </div>
             <p class="mcp-copy-status" id="mcp-offline-install-status" role="status" aria-live="polite">Install while connected. The regular npx command may depend on its cache; a fresh installation cannot be downloaded offline.</p>
+            <p><strong>Check the installed versions.</strong> In the same folder, run this offline check to see the MCP server and its analysis engine. Opening a release ZIP here does not install it or update your agent.</p>
+            <div class="mcp-command-row">
+              <code class="mcp-install-command" id="mcp-offline-versions">npm ls --offline --prefix sentinel-ir-local --all sentinel-ir-mcp sentinel-ir</code>
+              <button class="button mcp-copy-button" id="copy-mcp-offline-versions" type="button">Copy check</button>
+            </div>
+            <p class="mcp-copy-status" id="mcp-offline-version-status" role="status" aria-live="polite">A version number alone cannot confirm support for a feature. Check the three tools in your client in step 3.</p>
             <h3>2 · Generate a local stdio configuration</h3>
             <p>Enter real absolute paths on the device running your agent. This page only formats the configuration; it cannot check your disk. It does not store or send paths. Use your Node executable's absolute path if your client cannot find <code>node</code> (run <code>node -p "process.execPath"</code> in its environment).</p>
             <div class="mcp-offline-fields">

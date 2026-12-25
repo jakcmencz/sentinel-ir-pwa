@@ -2673,6 +2673,36 @@ test("the first tab can apply a worker update without reloading another editor",
   }
 });
 
+test("an older clipboard request cannot mark an edited MCP configuration as copied", async () => {
+  const page = await browser.newPage({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true });
+  try {
+    await page.goto(appUrl);
+    await page.waitForSelector('#offline-status[data-cache="ready"]');
+    await page.context().setOffline(true);
+    await page.locator("#mcp-offline summary").tap();
+    await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+      configurable: true, value: { writeText: value => new Promise((resolve, reject) => {
+        window.pendingCopy = { value, resolve, reject };
+      }) }
+    }));
+    const project = page.locator("#mcp-offline-project");
+    const button = page.locator("#copy-mcp-offline-config");
+    const status = page.locator("#mcp-offline-config-status");
+    await page.fill("#mcp-offline-tools", "/tools/sentinel-ir-local");
+    for (const result of ["resolve", "reject"]) {
+      await project.fill("/example/first");
+      await button.tap();
+      assert.match(await page.evaluate(() => window.pendingCopy.value), /example\/first/);
+      await project.fill(result === "resolve" ? "/example/second" : "/");
+      const expected = await status.innerText();
+      await page.evaluate(key => window.pendingCopy[key](), result);
+      assert.equal(await button.innerText(), "Copy configuration");
+      assert.equal(await status.innerText(), expected);
+      assert.equal(await button.isDisabled(), result === "reject");
+    }
+  } finally { await page.close(); }
+});
+
 test("offline MCP guide builds portable local stdio configurations without network or persistence", async () => {
   const context = await browser.newContext({ viewport: { width: 320, height: 720 },
     isMobile: true, hasTouch: true, serviceWorkers: "allow" });
@@ -2697,6 +2727,11 @@ test("offline MCP guide builds portable local stdio configurations without netwo
     await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
     await page.locator("#copy-mcp-offline-install").tap();
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), install);
+    const check = "npm ls --offline --prefix sentinel-ir-local --all sentinel-ir-mcp sentinel-ir";
+    assert.equal(await page.textContent("#mcp-offline-versions"), check);
+    await page.tap("#copy-mcp-offline-versions");
+    await page.waitForFunction(() => document.getElementById("mcp-offline-version-status").textContent.startsWith("Copied."));
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), check);
     const tools = page.locator("#mcp-offline-tools");
     const project = page.locator("#mcp-offline-project");
     const node = page.locator("#mcp-offline-node");
