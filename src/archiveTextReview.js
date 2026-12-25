@@ -17,7 +17,7 @@ const RULES = [
 // to detect obfuscated instruction-like text. Newlines are retained so source
 // locations remain meaningful. Cap counts to keep work bounded on mobile.
 export function reviewArchiveText(source) {
-  const cleaned = source.normalize("NFKC").replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/gu,"").replace(/[*`]+/g,"");
+  const cleaned = source.replace(/\r\n?/g,"\n").normalize("NFKC").replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/gu,"").replace(/[*`]+/g,"");
   const bounded = cleaned.length > MAX_TEXT_CHARS;
   const text = cleaned.slice(0,MAX_TEXT_CHARS);
   let count = 0, capped = bounded;
