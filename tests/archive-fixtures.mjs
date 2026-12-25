@@ -53,7 +53,7 @@ export function makeZip(files) {
 export const sampleArchive = () => makeZip([
   { name: "src/" },
   ...Array.from({ length: 30 }, (_, i) => ({ name: "src/code-" + String(i).padStart(2, "0") + ".js", content: "const PRIVATE_ARCHIVE_FIXTURE = 1;", deflate: i % 2 === 0 })),
-  ...Array.from({ length: 90 }, (_, i) => ({ name: "note-" + String(i).padStart(2, "0") + ".txt", content: "Not source" }))
+  ...Array.from({ length: 90 }, (_, i) => ({ name: "note-" + String(i).padStart(2, "0") + ".pdf", content: "Not source" }))
 ]);
 
 // Info-ZIP encrypted synthetic fixture; the inventory must never ask for or
