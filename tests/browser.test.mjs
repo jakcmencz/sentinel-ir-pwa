@@ -3424,7 +3424,7 @@ test("opening a ZIP automatically inspects source, CI and prompt-like repository
     assert.match(summary,/Possible prompt injection/);
     assert.match(summary,/2 files · [1-9] text-pattern matches/);
     assert.match(summary,/Engine fallback warnings/);
-    await page.locator(".archive-breakdown summary").tap();
+    await page.locator("#archive-summary .archive-breakdown summary").tap();
     assert.match(await page.locator(".archive-breakdown").innerText(),/Possible instruction override/);
     assert.match(await page.locator(".archive-breakdown").innerText(),/Collects multiple secrets/);
     assert.match(await page.locator(".archive-priority-item").first().innerText(),/workflows\/ci\.yml.*CRITICAL engine hint/s);

@@ -183,11 +183,15 @@
         <div class="archive-summary" id="archive-summary" hidden></div>
         <section class="archive-review archive-integrity" id="archive-integrity" aria-labelledby="archive-integrity-title" hidden>
           <div class="archive-review-heading"><h3 id="archive-integrity-title">SHA-256 integrity</h3></div>
-          <p class="archive-note">Compare exact file bytes against embedded SHA256SUMS (GNU format, relative canonical paths). This separate offline check supports regular files, including binary or empty files and supported nested TGZ members. Limits: 32 lists, 1,000 records, 128 KiB per list, 2 MiB per file and 16 MiB of decompressed bytes, plus bounded nested expansion.</p>
+          <p class="archive-note">Compare embedded SHA256SUMS against exact file bytes, entirely offline.</p>
           <div class="archive-actions"><button type="button" class="button button-quiet" id="archive-integrity-run">Verify SHA-256</button></div>
           <p class="archive-note" id="archive-integrity-status" role="status">Not verified yet. Check exact file bytes against supported SHA256SUMS lists.</p>
           <p id="archive-integrity-summary" hidden></p>
-          <p class="archive-note">An embedded checksum list can be changed along with the code. A match does not establish safety, authenticity or publisher identity. Compare the whole ZIP hash with a trusted value obtained separately.</p>
+          <p class="archive-note">Code and its embedded checksum list can be changed together. A match does not establish safety or publisher identity. Compare the whole ZIP hash with a separately trusted value.</p>
+          <details class="archive-disclosure">
+            <summary>Supported checksum format &amp; limits</summary>
+            <p class="archive-note">GNU SHA256SUMS format, relative canonical paths; regular binary and empty files and supported nested TGZ members are included. Limits: 32 lists, 1,000 records, 128 KiB per list, 2 MiB per file and 16 MiB of decompressed bytes, plus bounded nested expansion.</p>
+          </details>
           <details id="archive-integrity-details" hidden>
             <summary>View hashes and checksum records (local)</summary>
             <p class="archive-note">Whole ZIP SHA-256</p><code id="archive-integrity-hash"></code>
@@ -229,7 +233,7 @@
           </details>
           <p class="archive-note" id="archive-report-status" role="status" hidden></p>
         </section>
-        <details class="archive-breakdown" id="archive-installation" hidden>
+        <details class="archive-disclosure" id="archive-installation" hidden>
           <summary id="archive-installation-title">Installation &amp; build review</summary>
           <p class="archive-note" id="archive-installation-counts"></p>
           <p class="archive-note">Common install, build and CI filenames are review candidates, not proof of execution. npm hook names are checked in readable package.json files; commands, dependency hooks and actual installation behavior are not resolved or executed.</p>
