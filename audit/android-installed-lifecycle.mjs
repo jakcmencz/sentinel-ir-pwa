@@ -90,16 +90,17 @@ const radio=()=>({airplane:adb("shell","settings","get","global","airplane_mode_
 const ui=()=>nodes(dump());
 function nativeFind(regex){return ui().find(n=>regex.test(n.label||"")&&n.bounds&&n.bounds!=="[0,0][0,0]")}
 function logUI(label){const u=ui();console.log(label,u.filter(n=>n.label||n.id).map(n=>({label:n.label,id:n.id,bounds:n.bounds})).slice(0,100));return u}
-async function homeIcon(){adb("shell","input","keyevent","KEYCODE_HOME");await sleep(1200);let icon=nativeFind(/^Sentinel-IR$/i);if(icon)return icon;
- // A WebAPK may be listed in All Apps rather than pinned to the first home screen.
- adb("shell","input","swipe","540","2100","540","600","420");await sleep(1400);
- for(let i=0;i<6;i++){icon=nativeFind(/^Sentinel-IR$/i);if(icon)return icon;adb("shell","input","swipe","540","1900","540","600","400");await sleep(550)}
+async function homeIcon(){adb("shell","input","keyevent","KEYCODE_HOME");await sleep(1400);let icon=nativeFind(/^Sentinel-IR$/i);if(icon)return icon;
+ // Pinned shortcut appeared on a separate launcher workspace page, not All Apps.
+ for(const [x1,x2] of [[950,120],[950,120],[120,950],[120,950],[120,950]]){adb("shell","input","swipe",String(x1),"1150",String(x2),"1150","420");await sleep(700);icon=nativeFind(/^Sentinel-IR$/i);if(icon){console.log("Pinned launcher icon",JSON.stringify(icon));return icon}}
+ // A WebAPK may instead be listed in All Apps.
+ adb("shell","input","swipe","540","2100","540","600","420");await sleep(1200);
+ for(let i=0;i<5;i++){icon=nativeFind(/^Sentinel-IR$/i);if(icon)return icon;adb("shell","input","swipe","540","1900","540","600","400");await sleep(550)}
  return null}
-
 async function ready(){await waitFor(()=>evalJS("document.querySelector('#offline-status')?.dataset.cache==='ready' && document.querySelector('#result-panel')?.dataset.state==='done'"),90000)}
-async function openHome(){const icon=await homeIcon();must(icon,"Sentinel-IR launcher icon not found");nativeTap(icon);await sleep(1500);await waitFor(async()=>{if(!await connect())return false;return (await pageInfo()).visible==="visible"},30000);await ready();const info=await pageInfo();console.log("launcher activity",adb("shell","dumpsys","activity","activities").split("\n").filter(l=>/mResumedActivity|topResumedActivity/.test(l)).slice(0,4));return info}
+async function openHome(existingIcon){const icon=existingIcon||await homeIcon();must(icon,"Sentinel-IR launcher icon not found");nativeTap(icon);await sleep(1500);await waitFor(async()=>{if(!await connect())return false;return (await pageInfo()).visible==="visible"},30000);await ready();const info=await pageInfo();console.log("launcher activity",adb("shell","dumpsys","activity","activities").split("\n").filter(l=>/mResumedActivity|topResumedActivity/.test(l)).slice(0,4));return info}
 const waitNative=async(re,ms=20000)=>waitFor(()=>nativeFind(re),ms);
-let installed=false,standalone=false,blockedReason=null,version="", info=null;
+let installed=false,standalone=false,blockedReason=null,version="", info=null,installedIcon=null;
 try{
 await step("public build online and verified cache",async()=>{version=adb("shell","dumpsys","package",PKG).match(/versionName=[^\n]+/)?.[0];await openReady();await ready();info=await pageInfo();must(info.build===BUILD&&info.online&&info.brave,"Wrong online build or no Brave");originalTarget=targetId;return info});
 try{
@@ -112,9 +113,9 @@ const menu=ui().find(n=>/menu_button$/.test(n.id||"")||/^(More options|Brave men
 await sleep(1200);logUI("install dialog");screen("install-dialog");
 for(let i=0;i<6;i++){let confirm=ui().find(n=>/^(Install|Add|Add automatically|Add to Home screen)$/i.test(n.label||"")&&n.bounds&&(/positive_button|button1|add_button/.test(n.id||"")||n.cls==="android.widget.Button"));if(!confirm)break;console.log("Confirm installation button",JSON.stringify(confirm));nativeTap(confirm);await sleep(1600);logUI("install confirmation "+i)}
 // Allow asynchronous launcher package/shortcut provisioning.
-let icon;for(let i=0;i<5&&!icon;i++){await sleep(5000);icon=await homeIcon();if(!icon){console.log("WebAPK packages",adb("shell","pm","list","packages").split("\n").filter(l=>/webapk|sentinel/i.test(l)));screen("launcher-search-"+i)}}must(icon,"Installation did not produce launcher icon");installed=true;screen("installed-icon");return {installed}
+let icon;for(let i=0;i<5&&!icon;i++){await sleep(5000);icon=await homeIcon();if(!icon){console.log("WebAPK packages",adb("shell","pm","list","packages").split("\n").filter(l=>/webapk|sentinel/i.test(l)));screen("launcher-search-"+i)}}must(icon,"Installation did not produce launcher icon");installed=true;installedIcon=icon;screen("installed-icon");console.log("Observed pinned icon",JSON.stringify(icon));return {installed}
 });
-await step("launch installed app from home screen online",async()=>{info=await openHome();must(info.build===BUILD&&info.online,"Launcher did not open expected build");standalone=info.standalone;must(standalone,"Launcher opened browser/shortcut, not verified standalone mode");return info});
+await step("launch installed app from home screen online",async()=>{info=await openHome(installedIcon);must(info.build===BUILD&&info.online,"Launcher did not open expected build");standalone=info.standalone;must(standalone,"Launcher opened browser/shortcut, not verified standalone mode");return info});
 }catch(e){blockedReason=String(e);console.log("INSTALLED MODE NOT VERIFIED",blockedReason)}
 await step("airplane mode and force-stop then offline launch",async()=>{
 adb("shell","cmd","connectivity","airplane-mode","enable");adb("shell","svc","wifi","disable");adb("shell","svc","data","disable");must(radio().airplane==="1"&&radio().wifi==="0","OS radio state not offline");offline=true;ws.close();stopBrowser();await sleep(1000);
