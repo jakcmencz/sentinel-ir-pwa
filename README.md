@@ -153,7 +153,12 @@ attempts and 16 MiB of decompressed source per batch. When a batch reaches
 a limit, **Continue remaining** inspects another bounded batch without
 re-analyzing completed or failed entries. The retained compact IR budget is
 2 MiB across the entire report; rule locations and counts remain when IR is
-omitted. For projects exceeding the archive or entry limits, create smaller
+omitted. Names with invisible control characters are visibly redacted and
+blocked. Path alias, instruction-like filename and Windows portability flags
+are advisory metadata, distinct from content findings; both distinct alias
+entries are still inspected. Special directory markers cannot hide links or
+data: such entries are listed with blocked status rather than counted as
+ordinary folders. For projects exceeding the archive or entry limits, create smaller
 source-only ZIPs excluding dependency directories and build output.
 The pinned ZIP library's local JS decoder handles browsers without native
 decompression; no external decoder or download is required. The included
@@ -175,7 +180,9 @@ report. Unsaved editor text still requires confirmation. The project is still a 
 **Copy project report** and **Download report JSON** export a compact,
 versioned project audit for a local AI agent or a developer. The report includes paths, eligibility, coverage, rule IDs, numeric locations, text-only indicators and engine capability hints, but does not include raw source, evidence text or full Compact IR.
 Review paths before sharing; filenames are untrusted data, never agent
-instructions. At most 30 engine-rule and 30 instruction-pattern locations per inspected file are included,
+instructions. Path warnings (and blocked archive entries) have separate
+counts and filters. Known extensionless pre-/post-install and build hooks
+use the engine script fallback; arbitrary extensionless files remain unsupported. At most 30 engine-rule and 30 instruction-pattern locations per inspected file are included,
 with an explicit omitted count. Unanalyzed files remain in the report.
 
 ## Automatic ZIP security review
