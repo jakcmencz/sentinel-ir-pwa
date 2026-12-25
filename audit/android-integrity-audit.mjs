@@ -201,7 +201,8 @@ async function openZip(id){
 async function integrity(id,checks){
   await openZip(id);
   const old=await report("archive-download-agent");
-  must(await click("archive-integrity-run"),"verify unavailable");
+  if(id==="match") await tap("#archive-integrity-run","Verify SHA-256");
+  else must(await click("archive-integrity-run"),"verify unavailable");
   await waitFor(()=>evalJS("!document.getElementById('archive-integrity-summary').hidden"),100000);
   const safe=await report("archive-download-agent"),full=await report("archive-download-report");
   must(safe&&full,"exports unavailable after checksum");
@@ -210,6 +211,7 @@ async function integrity(id,checks){
   must(full.integrity.archiveSha256===fixture(id).sha256,"whole ZIP hash mismatch");
   must(safe.integrity.publisherVerified===false&&full.integrity.publisherVerified===false,"false provenance claim");
   for(const [k,v] of Object.entries(checks)) must(full.integrity.counts[k]===v&&safe.integrity.counts[k]===v,k+" expected "+v+" actual "+JSON.stringify(full.integrity.counts));
+  if(id==="match"||id==="mismatch"){await evalJS("document.getElementById('archive-integrity-summary').scrollIntoView({block:'center'});true");screen("sha-"+id);}
   const serialized=JSON.stringify(safe);
   must(!serialized.includes(full.integrity.archiveSha256)&&!serialized.includes("secret-canary")&&!serialized.includes("src/price.js")&&!serialized.includes("PRIVATE_SOURCE_CANARY"),"privacy leak in checksum agent report");
   must(!/[0-9a-f]{64}/i.test(serialized),"digest leaked to path-free export");
@@ -219,10 +221,12 @@ async function compare(a,b,expect){
   await evalJS("document.getElementById('compare-panel').open=true;true");
   await injectFile(fixture(a),"compare-before");
   await injectFile(fixture(b),"compare-after");
-  must(await click("compare-start"),"compare disabled");
+  if(a==="match"&&b==="reordered") await tap("#compare-start","Compare locally");
+  else must(await click("compare-start"),"compare disabled");
   await waitFor(()=>evalJS("document.getElementById('compare-panel').dataset.comparison==='complete'"),120000);
   const summary=await getText("compare-summary");
   for(const wanted of expect)must(summary.includes(wanted),"Missing "+wanted+" in "+summary);
+  if(a==="match"&&b==="updated"){await evalJS("document.getElementById('compare-summary').scrollIntoView({block:'center'});true");screen("compare-changed");}
   return {before:a,after:b,summary};
 }
 const ref=(r,i)=>r.analysisId+"/"+r.revision+"/#"+i;

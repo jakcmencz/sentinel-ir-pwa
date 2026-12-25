@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: jakcmencz/sentinel-ir-pwa
-          ref: 17799237e70030bf65df29480844bbc4106e45c4
+          ref: 845c3bb5bbf060e414478c4f674249f4e0d81438
           path: patched
           persist-credentials: false
       - uses: actions/checkout@v7
@@ -35,7 +35,7 @@ jobs:
       - name: Build exact merged PWA tree
         working-directory: patched
         env:
-          VITE_APP_BUILD_SHA: 17799237e70030bf65df29480844bbc4106e45c4
+          VITE_APP_BUILD_SHA: 845c3bb5bbf060e414478c4f674249f4e0d81438
         run: |
           npm install --no-audit --no-fund
           npm run build
@@ -109,7 +109,7 @@ jobs:
           else
             runner=audit/android-zip-audit.mjs
           fi
-          ANDROID_AUDIT_URL='http://127.0.0.1:4180/sentinel-ir-pwa/' ANDROID_AUDIT_BUILD='17799237' AUDIT_SERVER_PID="$server_pid" node "$runner" "$RUNNER_TEMP/zip-fixtures" 0 1
+          ANDROID_AUDIT_URL='http://127.0.0.1:4180/sentinel-ir-pwa/' ANDROID_AUDIT_BUILD='845c3bb5' AUDIT_SERVER_PID="$server_pid" node "$runner" "$RUNNER_TEMP/zip-fixtures" 0 1
       - name: Save regression evidence
         if: always()
         uses: actions/upload-artifact@v4
