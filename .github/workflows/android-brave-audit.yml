@@ -158,7 +158,7 @@ jobs:
           const visible = sel => evalJS("(()=>{const e=document.querySelector("+JSON.stringify(sel)+");return !!e&&!!e.getClientRects().length&&!e.hidden})()");
           const observations=[];
           const passed=[];
-          let dialogAccept=true, dialogs=[], externalOffline=[], trackOffline=false;
+          let dialogAccept=true, dialogs=[], externalOffline=[], trackOffline=false, offlineVerified=false;
           const record = (key,value) => { observations.push({key,value}); console.log("OBS",key,JSON.stringify(value)); };
           async function resultIs(expected,min=0){return waitFor(async()=>{let x=await risk();return x.risk.includes(expected)&&x.count>=min?x:false;},30000);}
           async function example(key,label,expected,count=0){await tap('[data-example="'+key+'"]',label);let r=await resultIs(expected,count);console.log("result",label,r);}
@@ -177,22 +177,29 @@ jobs:
             await tap('label[for="'+input+'"]',label);
             await sleep(900);
             let downloads=false;
-            for(let i=0;i<10;i++){
+            for(let i=0;i<18;i++){
               const ui=nodes(dump());
               console.log("File chooser:",ui.filter(x=>x.label).map(x=>x.label).join(" | ").slice(0,1600));
+              // Deny unrelated camera/mic permissions in the disposable emulator.
+              const deny=ui.find(x=>/^(Don.t allow|Deny)$/i.test(x.label||""));
+              if(deny&&ui.some(x=>/Allow Brave to|permission/i.test(x.label||""))){console.log("Optional browser permission denied:",ui.filter(x=>x.label).map(x=>x.label).join(" | "));nativeTap(deny);await sleep(750);continue;}
               const file=ui.find(x=>x.label===name||x.label?.startsWith(name+" "));
               if(file){nativeTap(file);await sleep(1200);record("native file picker",name);return true;}
               const download=ui.find(x=>/^Downloads?$/i.test(x.label||""));
               if(download&&!downloads){nativeTap(download);downloads=true;await sleep(800);continue;}
-              const browse=ui.find(x=>/^(Browse|Show roots|Open navigation drawer|Files)$/i.test(x.label||""));
+              const browse=ui.find(x=>/^(Browse|Browse files|Choose from files|Show roots|Open navigation drawer|Files|Documents|File manager)$/i.test(x.label||""));
               if(browse){nativeTap(browse);await sleep(800);continue;}
               const menu=ui.find(x=>/(?:Show roots|Open navigation drawer)/i.test(x.label||""));
               if(menu){nativeTap(menu);await sleep(600);}
               await sleep(300);
             }
             screen("unresolved-picker-"+name);
-            adb("shell","input","keyevent","4");
-            await sleep(800);
+            // Close any OS chooser/permission dialog before the next browser action.
+            for(let i=0;i<3;i++){const ui=nodes(dump());
+              if(!ui.some(x=>/choose an action|allow brave to|recent|downloads|browse files|files|cancel/i.test(x.label||"")&&!x.label?.includes("file inventory")))break;
+              adb("shell","input","keyevent","4");await sleep(500);
+            }
+            launch();await sleep(900);await connect();
             console.log("Native file picker unverified; CDP file input fallback:",name);
             try{
               await cdp("DOM.enable");
@@ -385,12 +392,17 @@ jobs:
             });
             // Cold navigation resets pinch, selection, and any test inputs before the offline run.
             await step("08 Airplane mode and cold Brave startup",async()=>{
-              await resetEditor();await radioOff();
+              await resetEditor();
+              // Reopen the cached page online first, isolating any earlier native chooser.
+              ws.close();adb("shell","am","force-stop",PKG);await sleep(1000);await openReady();
+              await waitFor(()=>evalJS("document.querySelector('#offline-status')?.textContent.includes('Offline ready')"),60000);
+              await radioOff();
               ws.close();adb("shell","am","force-stop",PKG);await sleep(1400);await openReady();
               await waitFor(()=>evalJS("document.querySelector('#offline-status')?.textContent.includes('Offline ready')"),60000);
               must(await evalJS("!navigator.onLine&&document.querySelector('#app-build').textContent==='"+BUILD+"'"),"Wrong build or online after restart");
               await resultIs("low",0);await example("js-credential-theft","Token leak","critical",6);
               await tap("#view-results","View results");await sleep(1500);
+              offlineVerified=true;
               record("offline token result",await risk());
             });
             await step("08b Android clipboard paste or documented fallback",async()=>{
@@ -469,6 +481,7 @@ jobs:
             });
             await step("13 No page-origin external requests in offline phase",async()=>{
               record("external CDP requests (offline page)",externalOffline);
+              must(offlineVerified&&trackOffline&&!(await evalJS("navigator.onLine")),"Offline phase itself was not verified");
               must(externalOffline.length===0,"External request attempted from offline PWA");
             });
             await step("14 Reconnection and install / launcher",async()=>{
