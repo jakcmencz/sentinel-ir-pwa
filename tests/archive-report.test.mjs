@@ -83,3 +83,14 @@ test("agent export is a strict projection: not a single source-derived string or
   assert.equal(report.review[1].entry,2);
   assert.match(projectReport(marker,entries,0,"partial"),/CANARY_FAKE_KEY/);
 });
+
+test("agent fallback counts exclude fully parsed capabilities", () => {
+  const entries = ["Complete", "Text checked"].map(status => ({
+    name: "example", size: 1, status: "Candidate",
+    result: { status, risk: "critical", capabilities: ["process_spawn"], detail: "" }
+  }));
+  const report = JSON.parse(projectAgentSummary(entries, 0, "finished", { process_spawn: "Starts a process" }));
+  assert.deepEqual(report.review.map(r => [r.entry, r.fallbackCapabilityCount]), [[1, 0], [2, 1]]);
+  assert.equal(report.indicators.fallbackCapabilities, 1);
+  assert.deepEqual(report.review[0].capabilities, ["process_spawn"]);
+});

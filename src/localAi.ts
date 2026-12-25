@@ -84,6 +84,10 @@ export function browserSelectionPrompt(summary: Summary): string {
 }
 export function parseSelection(value: unknown, summary: Summary): number[] | undefined {
   if(typeof value!=="string" || value.length>MAX_SELECTION_BYTES)return undefined;
+  // JSON.parse collapses duplicate keys and rounds high-precision fractions.
+  // This protocol needs only one literal field and a list of integer IDs.
+  const compact = value.replace(/[ \t\r\n]/g, "");
+  if (!/^\{"focus":\[(?:[0-9]+(?:,[0-9]+)*)?\]\}$/.test(compact)) return undefined;
   try{
     const parsed:unknown=JSON.parse(value);
     if(!parsed || typeof parsed!=="object" || Array.isArray(parsed) || Object.keys(parsed).length!==1 || !Object.hasOwn(parsed,"focus"))return undefined;

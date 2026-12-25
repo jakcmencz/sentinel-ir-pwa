@@ -238,7 +238,7 @@ export function projectAgentSummary(entries:ArchiveEntry[],directories:number,sc
         signals:safeLocations(r?.signals,known),promptLocations:safeLocations(r?.promptLocations,prompt),
         pathWarnings:(entry.pathWarnings||[]).filter(path),
         capabilities:(r?.capabilities||[]).filter(known).slice(0,30),
-        fallbackCapabilityCount:count(r?.capabilities?.length),
+        fallbackCapabilityCount:r?.status==="Complete" ? 0 : count(r?.capabilities?.length),
         parseLocation:r?.parseLocation?{line:location(r.parseLocation.line),column:location(r.parseLocation.column)}:undefined
       };
     })

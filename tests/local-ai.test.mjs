@@ -49,6 +49,8 @@ test("native explanation accepts only existing numeric IDs and never renders mod
     '{"focus":[1],"message":"CANARY_FAKE_KEY"}','{"focus":["CANARY_FAKE_KEY"]}',
     '{"focus":[999]}','{"focus":[1,1]}','{"focus":[]}','{"focus":[1.1]}','{"focus":[null]}',
     '{"focus":[1],"__proto__":{}}','{"focus":[1]} trailing text','{"focus":[1]}'+" ".repeat(600),
+    '{"focus":[99],"focus":[1]}', '{"f\\u006fcus":[],"focus":[1]}',
+    '{"focus":[1.00000000000000001]}',
     null,{focus:[1]}
   ];
   for(const answer of hostile){
