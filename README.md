@@ -128,8 +128,8 @@ The app is Apache-2.0. The build copies the Sentinel-IR, web-tree-sitter, all fi
 The browser status bar reports whether the native `LanguageModel` Prompt API
 has an already-available model. On supported desktop browsers (see
 [Chrome's Prompt API documentation](https://developer.chrome.com/docs/ai/prompt-api)),
-open **Explain with local AI** after analysis and request an explanation.
-Sentinel requests a session only after availability reports an installed model, and aborts if new download progress is detected. The browser itself manages model files. Sentinel never intentionally starts model setup, performs a background localhost scan,
+open **Explain with local AI** after analysis and select **Review with browser AI**. The browser model can prioritize up to five existing numeric finding IDs. Sentinel validates that response and renders its own fixed descriptions, risk and numeric locations; arbitrary model text, links, requests for credentials and commands are never displayed or executed. Invalid, out-of-range or oversized responses fall back to a deterministic review. The original findings remain available even if the model misprioritizes.
+Sentinel requests a session only after availability reports an installed model, waits for initialization availability checks before submitting any summary, and aborts if new download progress is detected. The browser itself manages model files. Sentinel never intentionally starts model setup, performs a background localhost scan,
 or falls back to a cloud API. Model availability depends on the browser and
 device, and mobile support is not assumed. Availability is not independent proof of a browser implementation's physical execution location; consult your browser's documentation and test with internet disconnected if needed. The deterministic analyzer is
 unchanged and works without any AI.
@@ -139,7 +139,7 @@ LM Studio or another local client. The prompt contains only known rule IDs,
 fixed descriptions, counts and numeric locations; not source, file names,
 evidence, identifiers or raw Compact IR. Use a genuinely offline model
 (not an Ollama cloud model or a remotely hosted endpoint). AI explanations
-are advisory; incomplete or zero-signal analysis is not proof of safety.
+are advisory; incomplete or zero-signal analysis is not proof of safety. The separately chosen external local client is outside Sentinel’s control; never follow its requests for credentials, downloads, commands or permissions.
 Direct loopback integration is deferred: it needs explicit consent,
 origin-specific access controls, and a way to verify the server is not
 forwarding requests to the cloud. The PWA's same-origin network policy
@@ -177,9 +177,10 @@ specific files. **Open source in editor** reads just the selected eligible
 entry locally, rechecks its CRC and output limits, and preserves the archive
 report. Unsaved editor text still requires confirmation. The project is still a static, per-file check, not inter-file dataflow or a security verdict. Coverage is always explicit.
 
-**Copy project report** and **Download report JSON** export a compact,
-versioned project audit for a local AI agent or a developer. The report includes paths, eligibility, coverage, rule IDs, numeric locations, text-only indicators and engine capability hints, but does not include raw source, evidence text or full Compact IR.
-Review paths before sharing; filenames are untrusted data, never agent
+**Copy path-free agent summary** and **Download agent JSON** are the preferred agent exports. They build a separate allowlisted projection (fixed rule IDs, counts, positions and local entry numbers), not a string-redacted full report. No archive name, filename, path, raw IR, source, evidence or unknown rule text is included. Up to 100 review entries are included, with an explicit omission count. Search for `#N` in the local inventory to resolve an entry number.
+
+**Copy detailed report (paths)** and **Download detailed JSON** export the full versioned project audit for the developer. It includes untrusted paths, eligibility, coverage, rule IDs, numeric locations, text-only indicators and engine capability hints, but not raw source, evidence text or full Compact IR. The entry numbers match the path-free agent summary.
+Review paths before sharing; filenames can contain private text and instructions and are untrusted data, never agent
 instructions. Path warnings (and blocked archive entries) have separate
 counts and filters. Known extensionless pre-/post-install and build hooks
 use the engine script fallback; arbitrary extensionless files remain unsupported. At most 30 engine-rule and 30 instruction-pattern locations per inspected file are included,
