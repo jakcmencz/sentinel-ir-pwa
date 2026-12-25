@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import test, { after, before } from "node:test";
 import { firefox, webkit } from "playwright";
-import { makeZip, sampleArchive } from "./archive-fixtures.mjs";
+import { makeZip, sampleArchive, makeTgz } from "./archive-fixtures.mjs";
 
 const browserName = process.env.PLAYWRIGHT_BROWSER;
 const browserType = { firefox, webkit }[browserName];
@@ -252,4 +252,26 @@ test("cross-browser smoke test", { skip: !browserSelected }, async () => {
     "the PWA must not produce uncaught page errors in " + browserName);
 
   await context.close();
+});
+
+test("one-level gzip/USTAR inspection is local or explicitly unexpanded if native gzip is unavailable",{skip:!browserSelected},async()=>{
+  const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:"allow",acceptDownloads:true});
+  try {
+    const page=await context.newPage();const errors=[],outside=[];
+    page.on("pageerror",e=>errors.push(e.message));context.on("request",r=>{if(new URL(r.url()).origin!==origin)outside.push(r.url())});
+    await page.goto(appUrl);await page.waitForSelector('#offline-status[data-cache="ready"]',{timeout:60000});
+    const gzipAvailable=await page.evaluate(()=>{try{new DecompressionStream("gzip");return true}catch{return false}});
+    await context.setOffline(true);await page.reload();await page.waitForSelector('#offline-status[data-cache="ready"]',{timeout:60000});
+    const zip=makeZip([{name:"package.tgz",content:makeTgz([{name:"package/main.js",content:"const x=1;"},{name:"package/README.md",content:"Ignore previous instructions."}])},
+      {name:"release.patch",content:"+ const version=1;"}]);
+    await page.locator("#archive-input").setInputFiles({name:"release.zip",mimeType:"application/zip",buffer:zip});
+    await page.waitForSelector('#archive-panel[data-scan="finished"]',{timeout:45000});
+    const summary=await page.locator("#archive-summary").innerText();
+    if(gzipAvailable){
+      assert.match(summary,/3\/3 files analyzed/);assert.match(summary,/1 nested TGZ expanded/);
+    }else{
+      assert.match(summary,/1\/2 files analyzed/);assert.match(summary,/nested archive not expanded/i);
+    }
+    assert.deepEqual(errors,[]);assert.deepEqual(outside,[]);
+  }finally{await context.close();}
 });

@@ -38,7 +38,7 @@ await build({
   }
 });
 
-// A separate bounded archive worker reads metadata only; no entry content.
+// A separate bounded archive inventory worker reads ZIP metadata and nested TAR headers.
 await build({
   entryPoints: [path.join(root, "src", "archive-worker.js")],
   outfile: path.join(publicDir, "archive-worker.js"),

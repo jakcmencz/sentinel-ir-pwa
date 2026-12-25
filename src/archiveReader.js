@@ -1,4 +1,8 @@
 import { BlobReader, ZipReader } from "@zip.js/zip.js/lib/zip-core-custom.js";
+import { configure } from "@zip.js/zip.js/lib/zip-core-native.js";
+import { expandGzip, parseUstar } from "./nestedTar.js";
+
+configure({ useWebWorkers: false, workerURI: null, wasmURI: null });
 
 export const MAX_ARCHIVE_BYTES = 16 * 1024 * 1024;
 export const MAX_ENTRIES = 1000;
@@ -21,6 +25,7 @@ export class ArchiveLimitError extends Error {}
 // changing path identity. Inspect the exact bytes that determined the name.
 // Legacy CP437 names remain valid, and a genuine U+FFFD character is allowed.
 function invalidFilenameEncoding(entry) {
+  if (entry.invalidEncoding) return true;
   const unicodePath = entry.extraFieldUnicodePath;
   const bytes = unicodePath?.valid ? unicodePath.data?.subarray(5)
     : entry.filenameUTF8 ? entry.rawFilename : undefined;
@@ -33,18 +38,21 @@ export function classify(entry) {
   const name = entry.filename;
   const path = name.replace(/\\/g, "/");
   const mode = entry.unixMode === undefined ? 0 : entry.unixMode & 0o170000;
-  if (invalidFilenameEncoding(entry) || name.length > 512 || HIDDEN_PATH.test(name)
+  if (entry.unsafe || invalidFilenameEncoding(entry) || name.length > 512 || HIDDEN_PATH.test(name)
       || path.startsWith("/") || /^[a-z]:/i.test(path)
       || path.split("/").some(part => part === "." || part === "..")) return "Unsafe path";
   if (entry.symlink || (mode !== 0 && mode !== (entry.directory ? 0o040000 : 0o100000))) return "Link or special file";
   if (entry.encrypted) return "Encrypted";
   if (entry.directory) return entry.uncompressedSize === 0 ? "Directory" : "Directory with data";
-  if (!archiveKind(name)) return "Unsupported type";
+  if (entry.nestedStatus) return entry.nestedStatus;
+  const tgz = /\.(?:tgz|tar\.gz)$/i.test(name);
+  if (tgz && entry.nestedChild) return "Nested archive not expanded";
+  if (!archiveKind(name) && !tgz) return "Unsupported type";
   if (!Number.isSafeInteger(entry.uncompressedSize) || entry.uncompressedSize < 0
       || entry.uncompressedSize > MAX_SOURCE_BYTES) return "Too large";
   if (entry.uncompressedSize === 0) return "Empty";
   if (![0, 8].includes(entry.compressionMethod)) return "Unsupported compression";
-  return "Candidate";
+  return tgz ? "Nested TGZ" : "Candidate";
 }
 
 export function describe(entry, warnings) {
@@ -121,6 +129,54 @@ async function rejectImpossibleZip64Locator(file, zip) {
     throw new ArchiveLimitError("ZIP64 locator points outside the possible record range; ZIP was not analyzed.");
 }
 
+// Shared by inventory, batch and preview. The exact same leaf ordering is
+// used in all three workers. Native gzip is required only for nested TGZ;
+// the ordinary ZIP paths and their fallback decoder remain independent.
+async function nestedBytes(entry,budget) {
+  const chunks=[];let size=0;
+  await entry.getData(new WritableStream({write(chunk){
+    size+=chunk.byteLength;budget.bytes+=chunk.byteLength;
+    if(size>MAX_SOURCE_BYTES || budget.bytes>MAX_ARCHIVE_BYTES)throw new Error("Nested byte limit");
+    chunks.push(chunk.slice());
+  }}), {useWebWorkers:false,useCompressionStream:true,checkCrc32:true,checkAmbiguity:true,checkLocalDirectory:true,checkOverlappingEntry:true});
+  if(size!==entry.uncompressedSize)throw new Error("Incorrect nested output length");
+  const result=new Uint8Array(size);let offset=0;
+  for(const chunk of chunks){result.set(chunk,offset);offset+=chunk.byteLength;}
+  return result;
+}
+async function expandNested(all) {
+  const warnings=pathReview(all),files=[],budget={bytes:0};
+  let used=all.length,expandedArchives=0,nestedAttempts=0;
+  for(const entry of all){
+    if(classify(entry)!=="Nested TGZ"){files.push(entry);continue;}
+    // Count the outer container in the global entry cap, but not in content
+    // coverage after expansion. Report a blocked row on any failed attempt.
+    if(warnings.has(entry)||nestedAttempts>=16||budget.bytes>=MAX_ARCHIVE_BYTES){
+      files.push(Object.assign(entry,{nestedStatus:"Nested archive not expanded"}));continue;
+    }
+    nestedAttempts++;
+    try {
+      const gzip=await nestedBytes(entry,budget);
+      const tar=await expandGzip(gzip,budget,MAX_ARCHIVE_BYTES);
+      const inner=parseUstar(tar,MAX_ENTRIES-used);
+      if(!inner.length){files.push(Object.assign(entry,{nestedStatus:"Empty nested archive"}));continue;}
+      used+=inner.length;expandedArchives++;
+      for(const row of inner){
+        const child={filename:entry.filename+"!/"+row.name,directory:row.directory,
+          symlink:!row.regular&&!row.directory,compressionMethod:0,uncompressedSize:row.size,
+          unsafe:row.unsafe,invalidEncoding:row.invalidEncoding,nestedChild:true,
+          getData:async sink=>{
+            const writer=sink.getWriter();
+            try {await writer.write(row.data);await writer.close();}
+            finally {writer.releaseLock();}
+          }};
+        files.push(child);
+      }
+    } catch {files.push(Object.assign(entry,{nestedStatus:"Nested archive not expanded"}));}
+  }
+  return {files,expandedArchives};
+}
+
 export async function readDirectory(file) {
   if (file.size > MAX_ARCHIVE_BYTES) throw new ArchiveLimitError("ZIP exceeds the 16 MiB inventory limit.");
   const zip = new ZipReader(new BlobReader(file), { useWebWorkers: false, checkAmbiguity: true });
@@ -131,14 +187,15 @@ export async function readDirectory(file) {
       all.push(entry);
     }
     await rejectImpossibleZip64Locator(file, zip);
-    const warnings=pathReview(all),files=[];
+    const expanded=await expandNested(all);
+    const warnings=pathReview(expanded.files),files=[];
     let directories=0;
-    for(const entry of all){
+    for(const entry of expanded.files){
       // A folder marker must not hide a symlink, data or ambiguous name.
       if(classify(entry)==="Directory" && !warnings.has(entry))directories++;
       else files.push(entry);
     }
-    return { zip, files, directories, warnings };
+    return { zip, files, directories, warnings, expandedArchives:expanded.expandedArchives };
   } catch (error) {
     await zip.close().catch(() => undefined);
     throw error;

@@ -163,7 +163,7 @@
           <div><span class="panel-kicker">03 / LOCAL ARCHIVES</span><h2 id="archive-title">ZIP project analysis</h2></div>
           <span class="file-limit">Up to 16 MiB</span>
         </div>
-        <p class="archive-note">Scan a ZIP project locally with Sentinel-IR: source code, scripts, CI configuration and instruction-like patterns in repository text. Text checks are not a full parser or proof of malware. Up to 100 eligible files and 16 MiB decompressed per batch; continue remaining files after each batch. No execution or extraction to disk.</p>
+        <p class="archive-note">Scan a ZIP project locally with Sentinel-IR: source code, scripts, CI configuration and instruction-like patterns in repository text and patches. One level of supported npm-style TGZ inside ZIP is expanded in memory (16 MiB total expansion limit). Text checks are not a full parser or proof of malware. Up to 100 eligible files and 16 MiB decompressed per batch; continue remaining files after each batch. No execution or extraction to disk.</p>
         <div class="archive-actions">
           <label class="button button-file" for="archive-input">Open ZIP<input id="archive-input" type="file" accept=".zip,application/zip,application/x-zip-compressed,application/x-zip"></label>
           <button type="button" class="button button-primary" id="archive-analyze" hidden>Analyze candidates</button>

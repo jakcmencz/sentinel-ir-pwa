@@ -1,6 +1,6 @@
 import { ArchiveLimitError, describe, readDirectory } from "./archiveReader.js";
 
-// Metadata only. Never open entry contents, extract files, follow links, or
+// ZIP metadata and bounded nested gzip/USTAR headers. Never extract files to disk, follow links, or
 // contact a host. The dedicated worker can be terminated if parsing stalls.
 self.fetch = () => Promise.reject(new TypeError("Network disabled in archive inventory"));
 for (const name of ["XMLHttpRequest", "WebSocket", "EventSource", "WebTransport"]) {
@@ -17,7 +17,7 @@ self.onmessage = async ({ data }) => {
     const files = directory.files.map(entry=>describe(entry,directory.warnings.get(entry)));
     await zip.close();
     zip = null;
-    self.postMessage({ type: "inventory", files, directories: directory.directories });
+    self.postMessage({ type: "inventory", files, directories: directory.directories, expandedArchives:directory.expandedArchives });
   } catch (error) {
     self.postMessage({ type: "error", message: error instanceof ArchiveLimitError ? error.message
       : "Could not read this ZIP safely. It may be damaged, ambiguous, or unsupported." });
