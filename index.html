@@ -122,6 +122,7 @@
           <p class="stale-warning" id="stale-warning" role="status" aria-live="polite" hidden>Analyze again to check the edited code.</p>
           <div class="incomplete-warning" id="incomplete-warning" role="status" hidden></div>
           <p class="review-guide" id="review-guide" hidden></p>
+          <p class="stale-warning" id="local-ai-stale-copy" role="status" aria-live="polite" hidden>An earlier prompt finished copying after the analysis changed. Copy the current prompt again before using it.</p>
           <details class="local-ai" id="local-ai" hidden>
             <summary>Explain with local AI (optional)</summary>
             <p><strong>Offline ready</strong> covers code and ZIP analysis. Browser AI needs its own model and only ranks findings from the editor. Sentinel supplies the descriptions and risk level. Check the full Signals list.</p>
@@ -374,6 +375,7 @@
               </label>
             </div>
             <p class="mcp-copy-status" id="mcp-offline-config-status" role="status" aria-live="polite">Enter the two absolute folder paths to generate the configuration.</p>
+            <p class="stale-warning" id="mcp-offline-stale-copy" role="status" aria-live="polite" hidden>An earlier configuration finished copying after the paths changed. Copy the current configuration again before using it.</p>
             <pre id="mcp-offline-config" tabindex="0" aria-label="Local MCP configuration">No configuration yet.</pre>
             <div class="mcp-offline-actions">
               <button type="button" class="button mcp-copy-button" id="copy-mcp-offline-config" disabled>Copy configuration</button>

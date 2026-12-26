@@ -1662,6 +1662,7 @@ function setupMcpIntegration(): void {
   const excludes = $<HTMLTextAreaElement>("mcp-offline-excludes");
   const result = $("mcp-offline-config");
   const configStatus = $("mcp-offline-config-status");
+  const staleConfigCopy = $("mcp-offline-stale-copy");
   const copy = $<HTMLButtonElement>("copy-mcp-offline-config");
   const download = $<HTMLButtonElement>("download-mcp-offline-config");
   let json = "";
@@ -1684,8 +1685,12 @@ function setupMcpIntegration(): void {
   copy.addEventListener("click", async () => {
     if (!json) return;
     const action = ++configAction;
+    const text = json;
     try {
-      await writeClipboardText(json);
+      await writeClipboardText(text);
+      // Do not suggest the edited scope is already on the clipboard, or
+      // replace an error about the current scope with the old copy status.
+      staleConfigCopy.hidden = text === json;
       if (action !== configAction) return;
       copy.textContent = "Copied";
       configStatus.textContent = "Copied. Merge the entry into your client configuration.";
