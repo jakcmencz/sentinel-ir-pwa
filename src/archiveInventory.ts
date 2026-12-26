@@ -108,7 +108,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     stopRead();
     renderLimitations();
     renderSummary();
-  });
+  },verifyReadyAfterFailure);
   function hasReport():boolean {
     return counts().processed>0 || entries.some(inventoryWarning) || Boolean(integrity.result());
   }
@@ -201,6 +201,11 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     reset();
     panel.dataset.state = "error";
     state.textContent = message;
+  }
+
+  function inventoryFailure(message: string): void {
+    error(message);
+    verifyReadyAfterFailure();
   }
 
   function counts() { return archiveCounts(entries); }
@@ -593,7 +598,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     try {
       const instance = worker = new Worker(new URL(baseUrl + "archive-worker.js", window.location.origin), { name: "sentinel-ir-archive" });
       timer = window.setTimeout(() => {
-        if (token === revision) error("ZIP inventory timed out. Try a smaller archive.");
+        if (token === revision) inventoryFailure("ZIP inventory timed out. Try a smaller archive.");
       }, INVENTORY_TIMEOUT_MS);
       instance.onmessage = (event: MessageEvent<InventoryReply>) => {
         if (token !== revision) return;
@@ -604,14 +609,13 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
       instance.onerror = event => {
         event.preventDefault();
         if (token !== revision) return;
-        error("Could not start the ZIP inventory. Verify the offline cache and try again.");
-        verifyReadyAfterFailure();
+        inventoryFailure("Could not start the ZIP inventory. Verify the offline cache and try again.");
       };
       instance.onmessageerror = () => {
-        if (token === revision) error("Could not read the inventory response. Try again.");
+        if (token === revision) inventoryFailure("Could not read the inventory response. Try again.");
       };
       instance.postMessage({ type: "inventory", file });
-    } catch { error("Could not start the ZIP inventory. Verify the offline cache and try again."); }
+    } catch { inventoryFailure("Could not start the ZIP inventory. Verify the offline cache and try again."); }
   }
 
   function finishScan(message: string, interrupted = false): void {
@@ -630,6 +634,11 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     renderLimitations();
     renderSummary();
     renderPage();
+  }
+
+  function scanFailure(message: string): void {
+    finishScan(message,true);
+    verifyReadyAfterFailure();
   }
 
   function startScan(continuing = false): void {
@@ -669,18 +678,18 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     try {
       const instance = worker = new Worker(new URL(baseUrl + "archive-analysis-worker.js", window.location.origin), { name: "sentinel-ir-archive-analysis" });
       timer = window.setTimeout(() => {
-        if (token === revision) finishScan("Analysis timed out. Completed results are kept; remaining files were not analyzed.", true);
+        if (token === revision) scanFailure("Analysis timed out. Completed results are kept; remaining files were not analyzed.");
       }, BATCH_TIMEOUT_MS);
       instance.onmessage = (event: MessageEvent<BatchReply>) => {
         if (token !== revision || panel.dataset.scan !== "running") return;
         const message = event.data;
         if (message.type === "batch-start") {
           if (message.total !== entries.length || message.candidates !== counts().candidates)
-            finishScan("ZIP inventory did not match the scan. Reopen the archive.", true);
+            scanFailure("ZIP inventory did not match the scan. Reopen the archive.");
         } else if (message.type === "batch-entry") {
           const entry = entries[message.index];
           if (!entry || entry.status !== "Candidate" || entry.result || !["Complete", "Incomplete", "Text checked", "Failed", "Skipped"].includes(message.status)) {
-            finishScan("Unexpected analysis response. Completed results are kept.", true);
+            scanFailure("Unexpected analysis response. Completed results are kept.");
             return;
           }
           entry.result = {status: message.status, detail: message.detail, risk: message.risk, compact: message.compact,
@@ -704,20 +713,19 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
         } else if (message.type === "batch-done") {
           finishScan("ZIP analysis finished. Review coverage and per-file results.");
         } else if (message.type === "batch-error") {
-          finishScan(message.message + " Completed results are kept.", true);
+          scanFailure(message.message + " Completed results are kept.");
         }
       };
       instance.onerror = event => {
         event.preventDefault();
         if (token !== revision) return;
-        finishScan("ZIP analysis worker stopped. Completed results are kept.", true);
-        verifyReadyAfterFailure();
+        scanFailure("ZIP analysis worker stopped. Completed results are kept.");
       };
       instance.onmessageerror = () => {
-        if (token === revision) finishScan("Could not read an analysis response. Completed results are kept.", true);
+        if (token === revision) scanFailure("Could not read an analysis response. Completed results are kept.");
       };
       instance.postMessage({ type: "analyze-archive", file: selectedFile, completedIndices, remainingDetailBytes: Math.max(0, 2 * 1024 * 1024 - retainedBytes) });
-    } catch { finishScan("Could not start ZIP analysis. Verify offline cache and retry.", true); }
+    } catch { scanFailure("Could not start ZIP analysis. Verify offline cache and retry."); }
   }
 
   document.addEventListener(RELOAD_REQUIRED_EVENT, () => {
@@ -775,6 +783,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
       if (token !== readToken) return;
       stopRead();
       sourceMessage("Could not read this source file safely. Your editor and ZIP report are unchanged.");
+      verifyReadyAfterFailure();
     };
     try {
       const instance = readWorker = new Worker(new URL(baseUrl + "archive-analysis-worker.js",window.location.origin),{name:"sentinel-ir-archive-source"});
