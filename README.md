@@ -30,7 +30,7 @@ An installable, offline-first browser app for [sentinel-ir](https://www.npmjs.co
 
 **Your source code stays in the browser. It is not uploaded and is never executed by this app.** There is no hosted analysis API, server-side parser, required AI model, API key, account or analytics script. Optional on-device AI is separate from the deterministic analysis.
 
-The editor is session-only: source is not saved automatically and is lost when you close or reload the page. Copy or save your work elsewhere before leaving.
+The editor is session-only: Sentinel does not automatically persist source code. Copy or save your work elsewhere before leaving. This is not a secure-erasure guarantee: the browser's session handling, extensions, device keyboards, system clipboard and any explicitly downloaded files are outside Sentinel's control.
 
 ## What it does
 
