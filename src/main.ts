@@ -643,6 +643,7 @@ function selectExample(id: string): void {
 // not immediately scroll a freshly loaded, long source to an unseen caret.
 // Identical text keeps the user's existing selection and scroll position.
 function replaceSourceText(contents: string): void {
+  sourceArea.dispatchEvent(new Event("sentinel-source-replaced"));
   if (sourceArea.value === contents) return;
   sourceArea.value = contents;
   sourceArea.setSelectionRange(0, 0);
@@ -1609,12 +1610,47 @@ function setupFullscreenSourceViewer(syncTouchMode: () => void): void {
     if (event.cancelable) event.preventDefault();
     setReading(false);
   }, { passive: false });
+  const result = $<HTMLButtonElement>("fullscreen-result");
+  let shortcutRevision = 0;
+  const clearShortcut = (): void => {
+    shortcutRevision++;
+    result.hidden = true;
+    result.disabled = true;
+    result.textContent = "";
+    hint.hidden = !opened;
+  };
+  sourceArea.addEventListener("input", clearShortcut);
+  sourceArea.addEventListener("sentinel-source-replaced", clearShortcut);
+  document.addEventListener(RELOAD_REQUIRED_EVENT, clearShortcut);
+  sourceArea.addEventListener("keydown", async event => {
+    if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || event.isComposing) return;
+    event.preventDefault();
+    if (!opened) { void runAnalysis(); return; }
+
+    const revision = ++shortcutRevision;
+    hint.hidden = true;
+    result.disabled = true;
+    result.hidden = false;
+    result.textContent = "Analyzing locally…";
+    await runAnalysis();
+    if (revision !== shortcutRevision) return;
+    if (resultPanel.dataset.state === "done" && errorMessage.hidden) {
+      result.textContent = resultsJump.textContent;
+      result.disabled = false;
+    } else {
+      result.textContent = isReloadRequired() ? "Reload to analyze" :
+        !sourceArea.value.trim() ? "Add some code before analyzing." :
+        sourceByteLength() > MAX_FILE_BYTES ? "Source exceeds 2 MiB." : "Analysis failed. Close fullscreen for details.";
+    }
+  });
+
   const closeFullscreen = (): void => {
     if (!opened) return;
     const previous = reading ? content : sourceArea;
     const top = previous.scrollTop;
     const left = previous.scrollLeft;
     opened = false;
+    clearShortcut();
     reading = false;
     content.hidden = true;
     sourceArea.hidden = false;
@@ -1635,6 +1671,11 @@ function setupFullscreenSourceViewer(syncTouchMode: () => void): void {
     $("source-fullscreen-name").textContent = "";
     $("source-fullscreen-count").textContent = "";
   };
+  result.addEventListener("click", () => {
+    if (!opened || result.disabled || resultPanel.dataset.state !== "done") return;
+    closeFullscreen();
+    showResults();
+  });
   closeButton.addEventListener("click", closeFullscreen);
   window.addEventListener("keydown", event => {
     if (opened && event.key === "Escape" && !event.defaultPrevented) {
@@ -1809,12 +1850,6 @@ function initialize(): void {
     replacingAll = false;
     selectExample("");
     markAnalysisStale();
-  });
-  sourceArea.addEventListener("keydown", event => {
-    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-      event.preventDefault();
-      void runAnalysis();
-    }
   });
   analyzeButton.addEventListener("click", () => {
     void runAnalysis(window.matchMedia("(max-width: 980px)").matches);
