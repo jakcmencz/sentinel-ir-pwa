@@ -12,6 +12,7 @@ on:
       - "src/offlineMcp.ts"
       - "src/windowsPath.js"
       - "package.json"
+      - "package-lock.json"
       - "tests/*ai*.mjs"
       - "tests/offline-mcp.test.mjs"
   workflow_dispatch:
@@ -45,7 +46,7 @@ jobs:
           node-version: "22"
       - name: Prepare the PWA and published MCP tools in separate directories
         run: |
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund
           npm install --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-audit --no-fund --save-exact sentinel-ir-mcp@${{ matrix.mcp }} sentinel-ir@0.5.30 @modelcontextprotocol/sdk@1.32.3
           npm run build
       - name: Check bounded AI metadata and configuration with IP sockets disabled
