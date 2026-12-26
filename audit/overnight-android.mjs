@@ -315,12 +315,22 @@ test("offline comparison detects changed, added, removed",async()=>compare("comp
 test("local MCP formatter refuses reserved Windows names and accepts ordinary Unicode",async()=>{
  await evalJS("document.getElementById('mcp-offline').open=true;true");
  const set=(id,value)=>evalJS("(()=>{const e=document.getElementById("+JSON.stringify(id)+");e.value="+JSON.stringify(value)+";e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
- await set("mcp-offline-client","stdio");await set("mcp-offline-tools","C:\Tools\sentinel-ir-local");await set("mcp-offline-project","C:\Work\COM¹");
+ const state=()=>evalJS("(()=>{const ids=['client','node','tools','project','excludes'];return Object.fromEntries(ids.map(x=>[x,document.getElementById('mcp-offline-'+x).value]).concat([['status',document.getElementById('mcp-offline-config-status').textContent],['disabled',document.getElementById('copy-mcp-offline-config').disabled]]))})()");
+ console.log("MCP initial",JSON.stringify(await state()));
+ await set("mcp-offline-client","stdio");await set("mcp-offline-node","node");await set("mcp-offline-excludes","");await set("mcp-offline-tools","C:\Tools\sentinel-ir-local");await set("mcp-offline-project","C:\Work\COM¹");
+ console.log("MCP reserved",JSON.stringify(await state()));
  must(await evalJS("document.getElementById('copy-mcp-offline-config').disabled"),"Reserved MCP path accepted");
  await set("mcp-offline-project","C:\Work\ordinary²");
- must(await evalJS("!document.getElementById('copy-mcp-offline-config').disabled"),"Normal Unicode path rejected");
+ await sleep(400);
+ const normal=await state();console.log("MCP normal",JSON.stringify(normal));
+ await evalJS("document.getElementById('mcp-offline-config-status').scrollIntoView({block:'center'});true");
+ must(!normal.disabled,"Normal Unicode path rejected: "+JSON.stringify(normal));
  const cfg=JSON.parse(await getText("mcp-offline-config"));must(cfg.args.at(-1)==="C:\Work\ordinary²","Wrong MCP root");
- return {reservedRejected:true,unicodeAccepted:true}
+ await set("mcp-offline-project","C:/Work/ordinary²");
+ const slash=await state();must(!slash.disabled,"Slash-form local Windows path rejected: "+JSON.stringify(slash));
+ await set("mcp-offline-tools","/home/demo/tools");await set("mcp-offline-project","/home/demo/project");
+ const posix=await state();must(!posix.disabled,"POSIX path rejected: "+JSON.stringify(posix));
+ return {reservedRejected:true,unicodeAccepted:true,normal,slash,posix}
 });
 test("native fullscreen keyboard and landscape round-trip preserve editor",async()=>{
  await evalJS("document.getElementById('source').blur();true");await fillSource(JSON.stringify("const OFFLINE_ANDROID_DRAFT = 1;\n"));
