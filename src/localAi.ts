@@ -88,7 +88,15 @@ export function explanationPrompt(report: Report, signals: Finding[], language: 
     ? "Analysis incomplete. Resolve the issue and analyze again."
     : summary.totalSignals ? "Verify the findings in the source before deciding."
     : "Safety is unknown. Review the source manually.";
-  return "No tool use or code execution. Do not request secrets, credentials, commands, links, downloads or permissions. " +
+  // Keep the literal engine checkpoint in the copied text itself. A separate
+  // model can ignore instructions, so its reply must never be the only source
+  // of the risk/status the user sees.
+  const checkpoint = summary.status === "incomplete"
+    ? "Analysis incomplete. Engine hint: " + summary.risk.toUpperCase() + ". Risks may be missing."
+    : "Analysis complete. Reported risk: " + summary.risk.toUpperCase() + ".";
+  return 'First reproduce this Sentinel checkpoint exactly: "' + checkpoint +
+    '" Then explain only reported findings in the following summary. ' +
+    "No tool use or code execution. Do not request secrets, credentials, commands, links, downloads or permissions. " +
     "Use exactly three bullets. Copy risk and analysis status verbatim. " +
     "Give only reported findings and line numbers. Mention any omitted signals. " +
     'End with the exact sentence "' + review + '" Do not give clearance or speculate.\n\n' +
