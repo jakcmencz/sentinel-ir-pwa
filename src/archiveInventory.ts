@@ -1,3 +1,4 @@
+import { isReloadRequired, RELOAD_REQUIRED_EVENT, RELOAD_REQUIRED_MESSAGE } from "./buildBoundary";
 import { writeClipboardText, clipboardFailure } from "./clipboard";
 import { setupArchiveIntegrity } from "./archiveIntegrityView";
 import { archiveCounts, archiveFindingCounts, archiveBreakdown, needsReview, notAnalyzed, projectReport, projectAgentSummary, reviewLabel, reviewPriority, inventoryWarning, blockedEntry, pathWarningLabels, archiveLimitations, newAnalysisIdentity, nextAnalysisRevision, resolveReportEntry } from "./archiveReport";
@@ -119,7 +120,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     readWorker?.terminate();
     readWorker = null;
     panel.dataset.preview = "idle";
-    openSource.disabled = false;
+    openSource.disabled = isReloadRequired();
   }
   document.addEventListener("sentinel-archive-operation", () => { if (readWorker) stopRead(); });
   function sourceMessage(text: string): void {
@@ -477,9 +478,9 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     progress.max = Math.max(1, c.candidates);
     progress.value = c.processed - c.skipped;
     analyze.hidden = c.candidates === 0;
-    analyze.disabled = panel.dataset.scan === "running" || integrity.isRunning();
-    resume.disabled = integrity.isRunning();
-    integrity.setAvailable(panel.dataset.state==="done"&&panel.dataset.scan!=="running",panel.dataset.state==="done");
+    analyze.disabled = isReloadRequired() || panel.dataset.scan === "running" || integrity.isRunning();
+    resume.disabled = isReloadRequired() || integrity.isRunning();
+    integrity.setAvailable(!isReloadRequired()&&panel.dataset.state==="done"&&panel.dataset.scan!=="running",panel.dataset.state==="done");
     const remaining = c.candidates - c.processed + c.skipped;
     resume.hidden = panel.dataset.scan !== "partial" || remaining === 0;
     resume.textContent = "Continue remaining (" + remaining + ")";
@@ -572,6 +573,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
   }
 
   function openArchive(file: File, navigate = false): void {
+    if (isReloadRequired()) { input.value = ""; state.textContent = RELOAD_REQUIRED_MESSAGE; return; }
     if (!confirmDiscard()) { input.value = ""; return; }
     document.dispatchEvent(new Event("sentinel-archive-operation"));
     if (selectedFile) reportChanged(false);
@@ -631,6 +633,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
   }
 
   function startScan(continuing = false): void {
+    if (isReloadRequired()) { state.textContent = RELOAD_REQUIRED_MESSAGE; return; }
     if (integrity.isRunning() || !selectedFile || panel.dataset.state !== "done" || !counts().candidates || panel.dataset.scan === "running") return;
     if (!continuing && entries.some(entry=>entry.result) && !window.confirm("Discard the current ZIP analysis results? Checksum comparisons will be kept.")) return;
     if (continuing && panel.dataset.scan !== "partial") return;
@@ -717,6 +720,18 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     } catch { finishScan("Could not start ZIP analysis. Verify offline cache and retry.", true); }
   }
 
+  document.addEventListener(RELOAD_REQUIRED_EVENT, () => {
+    input.disabled = true;
+    stopRead();
+    if (panel.dataset.scan === "running") {
+      finishScan("Analysis stopped for app update. Completed results are kept; reload to continue.", true);
+    } else if (panel.dataset.state === "running") {
+      error("Inventory stopped for app update. Reload before opening a ZIP.");
+    } else {
+      state.textContent = RELOAD_REQUIRED_MESSAGE;
+      if (panel.dataset.state === "done") renderSummary();
+    }
+  });
   input.addEventListener("change", () => {
     const file = input.files?.[0];
     if (file) openArchive(file);
@@ -741,6 +756,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     $("archive-text-view").scrollIntoView({block:"start"});
   }
   openSource.addEventListener("click", () => {
+    if (isReloadRequired()) { sourceMessage(RELOAD_REQUIRED_MESSAGE); return; }
     const entry = selectedEntry;
     const file = selectedFile;
     if (!entry || !file || !entry.result || readWorker || openSource.hidden) return;

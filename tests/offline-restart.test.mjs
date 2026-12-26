@@ -537,6 +537,15 @@ test("a failed update can be retried in place and the native waiting worker acti
     await other.goto(url);
     await ready(other);
     await done(other);
+    // Keep a completed report in the non-updating tab too. Activating a
+    // different worker must not start new inventory/parsing against the old UI.
+    const zip = makeZip([{name:"kept.js",content:"const kept = true;"}]);
+    await other.locator("#archive-input").setInputFiles({name:"kept.zip",mimeType:"application/zip",buffer:zip});
+    await other.waitForSelector('#archive-panel[data-scan="finished"]');
+    await other.locator("#archive-integrity-run").click();
+    await other.waitForSelector("#archive-integrity-summary:not([hidden])");
+    const keptSummary = await other.locator("#archive-summary").textContent();
+    const keptIntegrity = await other.locator("#archive-integrity-summary").textContent();
     const draft = "const unsavedOther = true;";
     await other.locator("#source").fill(draft);
     update = true;
@@ -554,6 +563,7 @@ test("a failed update can be retried in place and the native waiting worker acti
     fault = false;
     await context.setOffline(false);
     await first.waitForSelector("#update-button:visible", {timeout:30000});
+    await first.waitForFunction(async()=>Boolean((await navigator.serviceWorker.getRegistration())?.waiting));
     assert.ok(attempts > 1);
     // A fully downloaded waiting update needs no network to activate.
     await server.stop();
@@ -565,6 +575,21 @@ test("a failed update can be retried in place and the native waiting worker acti
     await ready(first);
     await other.getByRole("button", {name:"Reload to update"}).waitFor();
     assert.equal(await other.locator("#source").inputValue(), draft);
+    await other.waitForSelector('html[data-reload-required="true"]');
+    for (const id of ["analyze-button","archive-input","archive-analyze","archive-integrity-run","compare-start"]) {
+      assert.equal(await other.locator("#"+id).isDisabled(), true, id);
+    }
+    await other.locator("#source").press("Control+Enter");
+    assert.notEqual(await other.locator("#result-panel").getAttribute("data-state"),"running");
+    assert.equal(await other.locator("#archive-summary").textContent(),keptSummary);
+    assert.equal(await other.locator("#archive-integrity-summary").textContent(),keptIntegrity);
+    assert.equal(await other.locator("#archive-copy-agent").isEnabled(),true);
+    assert.equal(await other.locator("#source").inputValue(),draft);
+    other.once("dialog", dialog=>void dialog.accept());
+    await Promise.all([other.waitForEvent("load"),other.locator("#update-button").click()]);
+    await done(other);await ready(other);
+    assert.equal(await other.locator("html").getAttribute("data-reload-required"),null);
+    assert.equal(await other.locator("#archive-input").isEnabled(),true);
   } finally {
     await context.close();
     await browser.close();
