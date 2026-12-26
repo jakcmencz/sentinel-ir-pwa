@@ -109,7 +109,7 @@
             <div class="drop-overlay" id="drop-overlay" hidden>Drop a source file to inspect it</div>
           </div>
           <div class="editor-footer"><span id="source-count">0 lines · 0 bytes</span><span>Ctrl / ⌘ + Enter to analyze</span></div>
-          <p class="source-note" id="source-note">Not saved automatically. Save a copy before closing or reloading this page.</p>
+          <p class="source-note" id="source-note">Code is not saved automatically by Sentinel. Save a copy before closing or reloading. Copied and downloaded items may remain outside this page.</p>
           <p class="source-limit-warning" id="source-limit-warning" role="alert" hidden></p>
           <button class="button button-primary analyze-button" id="analyze-button" type="button"><span>Analyze locally</span><span aria-hidden="true">→</span></button>
           <p class="error-message" id="error-message" role="alert" hidden></p>
@@ -208,7 +208,7 @@
             <summary>View hashes and checksum records (local)</summary>
             <p class="archive-note">Whole ZIP SHA-256</p><code id="archive-integrity-hash"></code>
             <label class="archive-integrity-reference">Compare with a trusted SHA-256 obtained separately (optional)
-              <input id="archive-integrity-reference" type="text" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="64 hexadecimal characters"></label>
+              <input id="archive-integrity-reference" type="text" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="64 hexadecimal characters" autocorrect="off"></label>
             <p class="archive-note" id="archive-integrity-reference-status" role="status">Comparison stays on this device and is not included in exports.</p>
             <ul id="archive-integrity-list" class="archive-list"></ul>
             <div class="archive-actions archive-pagination"><button id="archive-integrity-prev" type="button" class="button button-quiet">Previous</button><span id="archive-integrity-page" role="status"></span><button id="archive-integrity-next" type="button" class="button button-quiet">Next</button></div>
@@ -237,7 +237,7 @@
             <p class="archive-note">Use the full analysis ID, revision and entry number from that report. A number alone can refer to a different file.</p>
             <form id="archive-report-lookup-form">
               <label class="archive-reference-label">Report reference
-                <input id="archive-report-reference" type="text" placeholder="analysisId/revision/#entry" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64">
+                <input id="archive-report-reference" type="text" placeholder="analysisId/revision/#entry" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64" autocorrect="off">
               </label>
               <button class="button button-quiet" id="archive-report-open" type="submit">Find matching entry</button>
             </form>
@@ -258,7 +258,7 @@
           <div id="archive-list-panel">
           <div class="archive-filters">
             <label>Filter files<select id="archive-filter"><option value="all">All files</option><option value="review">Needs review</option><option value="prompt">Instruction-like text</option><option value="path-warning">Path warnings</option><option value="blocked">Blocked entries</option><option value="text-checked">Text checks only</option><option value="not-analyzed">Not checked</option><option value="analyzed">Checked (all types)</option><option value="installation">Install / build review</option></select></label>
-            <label>Find current inventory file<input id="archive-search" type="search" placeholder="Name, path, or #entry" autocomplete="off" spellcheck="false"></label>
+            <label>Find current inventory file<input id="archive-search" type="search" placeholder="Name, path, or #entry" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off"></label>
           </div>
           <ul id="archive-list" class="archive-list"></ul>
           <div class="archive-actions archive-pagination">
@@ -302,7 +302,7 @@
             <summary>View file-by-file comparison</summary>
             <div class="archive-filters">
               <label>Filter changes<select id="compare-filter"><option value="review">Changes and unknowns</option><option value="all">All path groups</option><option>Changed</option><option>Added</option><option>Removed</option><option>Unknown</option><option>Same bytes</option></select></label>
-              <label>Find a path<input id="compare-search" type="search" placeholder="Name or path" autocomplete="off" spellcheck="false"></label>
+              <label>Find a path<input id="compare-search" type="search" placeholder="Name or path" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off"></label>
             </div>
             <p class="archive-note" id="compare-empty" hidden>No matching path groups.</p>
             <ul id="compare-list" class="archive-list"></ul>
@@ -377,16 +377,16 @@
                 </select>
               </label>
               <label>Node executable
-                <input id="mcp-offline-node" type="text" value="node" autocomplete="off" spellcheck="false">
+                <input id="mcp-offline-node" type="text" value="node" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off">
               </label>
               <label>Installed sentinel-ir-local folder
-                <input id="mcp-offline-tools" type="text" placeholder="/home/you/tools/sentinel-ir-local" autocomplete="off" spellcheck="false">
+                <input id="mcp-offline-tools" type="text" placeholder="/home/you/tools/sentinel-ir-local" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off">
               </label>
               <label>Allowed project folder
-                <input id="mcp-offline-project" type="text" placeholder="/home/you/my-project" autocomplete="off" spellcheck="false">
+                <input id="mcp-offline-project" type="text" placeholder="/home/you/my-project" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off">
               </label>
               <label class="mcp-offline-excludes">Exclusions (optional · one pattern per line; no surrounding whitespace)
-                <textarea id="mcp-offline-excludes" rows="2" placeholder="secrets&#10;config/prod.js" autocomplete="off" spellcheck="false"></textarea>
+                <textarea id="mcp-offline-excludes" rows="2" placeholder="secrets&#10;config/prod.js" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
               </label>
             </div>
             <p class="mcp-copy-status" id="mcp-offline-config-status" role="status" aria-live="polite">Enter the two absolute folder paths to generate the configuration.</p>
