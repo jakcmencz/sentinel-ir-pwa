@@ -211,9 +211,15 @@ test("installed cache survives a browser restart with the host unreachable and a
 
     // Internal supporting content and a bookmarked URL also work offline.
     await page.locator("#source").fill("");
-    await page.getByRole("link", {name:"Third-party notices"}).click();
-    await page.waitForLoadState();
-    assert.match(await page.locator("body").innerText(), /licen[cs]e/i);
+    const [notices] = await Promise.all([
+      context.waitForEvent("page"),
+      page.getByRole("link", {name:"Third-party notices"}).click()
+    ]);
+    await notices.waitForLoadState();
+    assert.equal(notices.url(), url + "licenses/");
+    assert.match(await notices.locator("body").innerText(), /licen[cs]e/i);
+    assert.equal(await page.locator("#app-build").textContent(), originalBuild);
+    await notices.close();
     await page.goto(url + "?from=offline-audit#editor-wrap", {waitUntil:"networkidle"});
     await ready(page);
     await done(page);
