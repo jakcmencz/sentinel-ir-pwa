@@ -1,0 +1,7 @@
+# Draft-only handoff
+No merges or production deployment. This isolated branch combines drafts #93–98 against main 375bc0a4 solely to test their interactions.
+- truth-candidate-fix.patch: independently tested on Sola's exact #87–92 union, preserves 1 MiB report and checksum summary. Adapt/recheck against new Sola heads; do not blindly apply.
+- language-disclosure.probe.mjs: diagnostic intentionally fails future disclosure assertion on current builds. Run explicitly, not the normal suite. Six syntactically ambiguous untitled inputs × both PC/mobile, baseline and candidate; Auto JS complete/low/0 vs selected Python complete/critical/1. This is a grammar-selection ambiguity, not engine proof of malicious code. Recommend visible Auto guess/manual/file-extension provenance, confirm grammar in UI and local review. Do not solve by guessing from dangerous API names.
+- explicit-csp-denial-after-sola90-with-test.patch: optional targeted metadata follow-up after #90. Does not emulate full CSP or strip policies.
+- trust-boundary-documentation.patch: proposal, not a TOCTOU code fix; requires independent review. Static integrity cannot guarantee first uncontrolled origin load or against a local privileged concurrent writer. Do not solve by transparently copying gigabytes into mobile RAM.
+- audit-six-repro-producer.patch: optional additive producer metadata for detached reports, declared version (not authentication).

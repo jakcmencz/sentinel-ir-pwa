@@ -1388,7 +1388,7 @@ function enableZoomedTouchPan(
       identifier: touch.identifier,
       x: touch.clientX,
       y: touch.clientY,
-      startedAt: Date.now(),
+      startedAt: performance.now(),
       dragging: false
     };
   }, { passive: true });
@@ -1412,7 +1412,7 @@ function enableZoomedTouchPan(
     const deltaY = activeTouch.y - touch.clientY;
     if (!activeTouch.dragging) {
       // Leave long-press selection and ordinary taps to the browser/editor.
-      if (Date.now() - activeTouch.startedAt > 450) {
+      if (performance.now() - activeTouch.startedAt > 450) {
         activeTouch = null;
         return;
       }
@@ -1537,6 +1537,9 @@ function setupFullscreenSourceViewer(syncTouchMode: () => void): void {
       content.scrollLeft = left;
     } else {
       content.hidden = true;
+      // The read-only snapshot can contain the entire previous source. Drop
+      // it immediately on returning to edit mode; hidden is not erased.
+      content.textContent = "";
       sourceArea.hidden = false;
       focusKeyboard();
       sourceArea.scrollTop = top;
@@ -1620,6 +1623,10 @@ function setupFullscreenSourceViewer(syncTouchMode: () => void): void {
     window.scrollTo(previousPage.x, previousPage.y);
     syncTouchMode();
     content.textContent = "";
+    // Drop private filename metadata as well as the retired source snapshot.
+    // Reopening the viewer always regenerates both heading fields.
+    $("source-fullscreen-name").textContent = "";
+    $("source-fullscreen-count").textContent = "";
   };
   closeButton.addEventListener("click", closeFullscreen);
   window.addEventListener("keydown", event => {

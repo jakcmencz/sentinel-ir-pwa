@@ -1,0 +1,60 @@
+name: Six-view combined draft fixes (CI and real local AI, no deployment)
+on:
+  push:
+    branches: [audit/dot-six-combined-fixes-20261226]
+    paths: ['src/**', 'index.html', 'local-models/**', 'tests/**', 'audit/**', '.github/workflows/six-combined-desktop.yml']
+permissions:
+  contents: read
+jobs:
+  all-regressions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: |
+          set -o pipefail
+          mkdir -p evidence
+          cp package-lock.json evidence/resolved-package-lock.json
+          VITE_APP_BUILD_SHA="$GITHUB_SHA" npm test | tee evidence/full-suite.log
+          REPRO_BROWSERS=chromium,firefox,webkit REPRO_OUTPUT=evidence/repro-browser.json node audit/repro-browser.mjs | tee evidence/repro-browser.log
+          node audit/repro-assets.mjs | tee evidence/repro-assets.log
+          PWA_LONG_CASES=clock,evict,touch node audit/offline-longevity.mjs | tee evidence/long-lifecycle.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: six-view-combined-desktop-evidence
+          path: evidence/
+          retention-days: 7
+  real-local-model-recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          set -euo pipefail
+          mkdir -p evidence
+          VITE_APP_BUILD_SHA="$GITHUB_SHA" npm run build
+          curl --fail --location --retry 2 --max-time 240 -o "$RUNNER_TEMP/qwen3.gguf" 'https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/8e42d41f70cb6c571f58c3f31bd9287b372d97cc/Qwen3-0.6B-Q4_K_M.gguf'
+          echo "b0638f08417a2d3c8652760462eb5407c6e30173cf9608ad0820757a281eea0e  $RUNNER_TEMP/qwen3.gguf" | sha256sum --check
+          PWA_AUDIT_DEVICE=desktop PWA_AUDIT_REAL_TIMEOUT=1 node tests/recovery-model-worker-probe.mjs "$RUNNER_TEMP/qwen3.gguf" | tee evidence/real-model-recovery.log
+          REPRO_MODEL_FILE="$RUNNER_TEMP/qwen3.gguf" node audit/repro-model.mjs | tee evidence/real-model-parity.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: six-view-combined-real-model-evidence
+          path: evidence/
+          retention-days: 7

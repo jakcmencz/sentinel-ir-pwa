@@ -1,0 +1,149 @@
+--- a/src/sw.js
++++ b/src/sw.js
+@@ -39,6 +39,26 @@
+   svg: ["image/svg+xml"], png: ["image/png"],
+   webmanifest: ["application/manifest+json", "application/json"], txt: ["text/plain"]
+ });
++// The app's pinned HTML uses an external same-origin script. If an HTTP
++// enforcement policy explicitly denies every script element, those bytes
++// cannot start the app. Honor that policy, but do not claim readiness.
++// This is a conservative check for explicit denial, not a complete CSP
++// interpreter. Report-only policies must not invalidate an otherwise
++// usable build. With duplicate directives, CSP uses the first directive.
++function explicitlyDeniesScriptElements(response) {
++  const policies = response.headers.get("content-security-policy");
++  if (!policies) return false;
++  return policies.split(",").some(policy => {
++    const directives = new Map();
++    for (const raw of policy.split(";")) {
++      const [name, ...sources] = raw.trim().split(/\s+/);
++      const key = name.toLowerCase();
++      if (key && !directives.has(key)) directives.set(key, sources);
++    }
++    const sources = directives.get("script-src-elem") ?? directives.get("script-src") ?? directives.get("default-src");
++    return sources !== undefined && (sources.length === 0 || (sources.length === 1 && sources[0].toLowerCase() === "'none'"));
++  });
++}
+ function matchesMetadata(response, entry) {
+   if (!response || response.status !== 200 || !entry) return false;
+   const extension = new URL(entry.url, self.registration.scope).pathname.split(".").pop().toLowerCase();
+@@ -49,6 +69,7 @@
+   // A navigation must render the UTF-8 app rather than downloading or
+   // interpreting the same bytes using a different document character set.
+   if (/^\s*attachment(?:\s*;|\s*$)/i.test(response.headers.get("content-disposition") || "")) return false;
++  if (extension === "html" && explicitlyDeniesScriptElements(response) && entry.url === "index.html") return false;
+   if (extension === "html" || extension === "css") {
+     const charset = type.match(/(?:^|;)\s*charset\s*=\s*"?([^";\s]+)"?/i);
+     if (charset && !/^utf-?8$/i.test(charset[1])) return false;
+--- a/local-models/sw.template.js
++++ b/local-models/sw.template.js
+@@ -6,12 +6,28 @@
+ const files=new Map(ASSETS.map(a=>[new URL(a.path,scope).href,a]));
+ const metaTypes={html:['text/html'],js:['text/javascript','application/javascript'],css:['text/css'],wasm:['application/wasm'],txt:['text/plain']};
+ function assetFor(url){const u=new URL(url);if(u.origin!==self.location.origin)return undefined;u.search='';u.hash='';if(u.href===scope)u.pathname+='index.html';return files.get(u.href);}
++// The runner's pinned HTML requires its external same-origin script.
++// Honor HTTP CSP but reject an explicitly deny-all script-element policy
++// as incompatible with offline startup. This is not a full CSP interpreter.
++function explicitlyDeniesScriptElements(response){
++  const policies=response.headers.get('content-security-policy');if(!policies)return false;
++  return policies.split(',').some(policy=>{
++    const directives=new Map();
++    for(const raw of policy.split(';')){
++      const [name,...sources]=raw.trim().split(/\s+/),key=name.toLowerCase();
++      if(key&&!directives.has(key))directives.set(key,sources);
++    }
++    const sources=directives.get('script-src-elem')??directives.get('script-src')??directives.get('default-src');
++    return sources!==undefined&&(sources.length===0||(sources.length===1&&sources[0].toLowerCase()==="'none'"));
++  });
++}
+ // Exact bytes do not guarantee that the document is rendered or decoded.
+ function validMetadata(response,a){
+   if(!response||response.status!==200)return false;
+   const ext=a.path.split('.').pop(),type=response.headers.get('content-type')||'';
+   if(!metaTypes[ext]?.includes(type.split(';')[0].trim().toLowerCase()))return false;
+   if(/^\s*attachment(?:\s*;|\s*$)/i.test(response.headers.get('content-disposition')||''))return false;
++  if(ext==='html'&&a.path==='index.html'&&explicitlyDeniesScriptElements(response))return false;
+   if(ext==='html'||ext==='css'){
+     const charset=type.match(/(?:^|;)\s*charset\s*=\s*"?([^";\s]+)"?/i);
+     if(charset&&!/^utf-?8$/i.test(charset[1]))return false;
+diff --git a/tests/offline-csp-metadata.browser.test.mjs b/tests/offline-csp-metadata.browser.test.mjs
+new file mode 100644
+index 0000000..97d5e04
+--- /dev/null
++++ b/tests/offline-csp-metadata.browser.test.mjs
+@@ -0,0 +1,75 @@
++import { chromium } from 'playwright';
++import { createServer } from 'node:http';
++import { readFile } from 'node:fs/promises';
++import { extname,resolve,relative } from 'node:path';
++import assert from 'node:assert/strict';
++import test from 'node:test';
++const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.wasm':'application/wasm','.png':'image/png','.svg':'image/svg+xml','.txt':'text/plain','.webmanifest':'application/manifest+json'};
++
++test('core and optional offline checks reject an explicit HTTP CSP script-element denial on pinned shells',{timeout:180000},async()=>{
++ const root=resolve('dist'),prefix='/sentinel-ir-pwa/';let wrongPolicy=false;
++ const server=createServer(async(req,res)=>{
++  try{
++   const p=new URL(req.url,'http://127.0.0.1').pathname;if(!p.startsWith(prefix)){res.writeHead(404).end();return}
++   let name=decodeURIComponent(p.slice(prefix.length));if(!name||name.endsWith('/'))name+='index.html';
++   const file=resolve(root,name);if(relative(root,file).startsWith('..')){res.writeHead(404).end();return}
++   if(wrongPolicy&&['index.html','local-models/index.html'].includes(name))res.setHeader('Content-Security-Policy',"script-src 'none'");
++   res.setHeader('Content-Type',mime[extname(file)]||'application/octet-stream');res.setHeader('Cache-Control','no-store');res.end(await readFile(file));
++  }catch{res.writeHead(404).end()}
++ });
++ await new Promise((ok,fail)=>server.once('error',fail).listen(0,'127.0.0.1',ok));
++ const origin='http://127.0.0.1:'+server.address().port,url=origin+prefix;
++ const browser=await chromium.launch({headless:true,...(process.env.PW_EXECUTABLE_PATH?{executablePath:process.env.PW_EXECUTABLE_PATH,args:['--no-sandbox','--disable-gpu']}: {})});
++ const reply=(page,type,repair=false)=>page.evaluate(({type,repair})=>new Promise((resolve,reject)=>{
++  const channel=new MessageChannel(),timer=setTimeout(()=>reject(Error('worker status timeout')),30000);
++  channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data)};
++  navigator.serviceWorker.controller.postMessage({type,repair},[channel.port2]);
++ }),{type,repair});
++ const poison=(page,path,header,value)=>page.evaluate(async({path,header,value})=>{
++  for(const name of await caches.keys()){
++   const c=await caches.open(name),key=(await c.keys()).find(r=>new URL(r.url).pathname===path);
++   if(!key)continue;
++   if(!header){await c.delete(key);return true;}
++   const response=await c.match(key),headers=new Headers(response.headers);
++   headers.set(header,value);await c.put(key,new Response(await response.arrayBuffer(),{status:200,headers}));return true;
++  }
++  return false;
++ },{path,header,value});
++ try{
++  for(const viewport of [{width:1280,height:800},{width:360,height:800}]){
++   const ctx=await browser.newContext({viewport,isMobile:viewport.width===360,hasTouch:viewport.width===360,serviceWorkers:'allow'});
++   try{
++    const main=await ctx.newPage();await main.goto(url);await main.waitForSelector('#offline-status[data-cache="ready"]',{timeout:60000});
++    const runner=await ctx.newPage();await runner.goto(url+'local-models/?profile=qwen3');await runner.waitForSelector('#runtime-status[data-state="unavailable"]');await runner.click('#prepare');await runner.waitForSelector('#runtime-status[data-state="ready"]',{timeout:60000});
++    const layers=[[main,prefix+'index.html','SENTINEL_OFFLINE_STATUS'],[runner,prefix+'local-models/index.html','MODEL_CACHE_STATUS']];
++    // Positive controls: an extra restrictive HTTP header is not blindly
++    // rejected. A report-only policy makes no enforcement decision. CSP's
++    // first recognized duplicate directive takes precedence.
++    for(const [header,value] of [
++      ['Content-Security-Policy',"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'"],
++      ['Content-Security-Policy-Report-Only',"script-src 'none'"],
++      ['Content-Security-Policy',"script-src 'self' 'wasm-unsafe-eval'; script-src 'none'"]
++    ]){
++      await ctx.setOffline(false);for(const [p,path,type] of layers){await poison(p,path);assert.equal((await reply(p,type,true)).missing,0)}
++      await ctx.setOffline(true);
++      for(const [p,path,type] of layers){assert.ok(await poison(p,path,header,value));assert.equal((await reply(p,type)).missing,0)}
++    }
++    await ctx.setOffline(false);for(const [p,path,type] of layers){await poison(p,path);assert.equal((await reply(p,type,true)).missing,0)}
++    await ctx.setOffline(true);
++    for(const [p,path,type] of layers){assert.ok(await poison(p,path,'Content-Security-Policy',"script-src 'none'"));assert.equal((await reply(p,type)).missing,1)}
++    // No browser fetch may receive the incompatible response while offline.
++    const fetchStatus=(p,path)=>p.evaluate(async path=>{try{return (await fetch(path)).status}catch{return 0}},path);
++    assert.equal(await fetchStatus(main,prefix+'index.html'),0);
++    assert.equal(await fetchStatus(runner,prefix+'local-models/index.html'),503);
++    // Fresh users must not start a broken shell that merely had the right hash.
++    const extra=await ctx.newPage();try{await assert.rejects(()=>extra.goto(url))}finally{await extra.close()}
++    wrongPolicy=true;await ctx.setOffline(false);
++    for(const [p,path,type] of layers){assert.ok((await reply(p,type,true)).missing>=1);assert.notEqual(await fetchStatus(p,path),200)}
++    wrongPolicy=false;
++    for(const [p,path,type] of layers){assert.equal((await reply(p,type,true)).missing,0);assert.equal(await fetchStatus(p,path),200)}
++    await ctx.setOffline(true);await main.reload();await runner.reload();
++    await main.waitForSelector('#offline-status[data-cache="ready"]',{timeout:60000});await runner.waitForSelector('#runtime-status[data-state="ready"]',{timeout:60000});
++   }finally{wrongPolicy=false;await ctx.close();}
++  }
++ }finally{await browser.close();server.closeAllConnections();await new Promise(r=>server.close(r));}
++});

@@ -18,7 +18,7 @@ const labels = {
 
 // Independent, cancellable worker; never overlaps static parsing. Neither the
 // raw archive hash nor supplied hashes are used to identify an agent export.
-export function setupArchiveIntegrity(baseUrl:string, selectedFile:()=>File|null, onChanged:()=>void) {
+export function setupArchiveIntegrity(baseUrl:string, selectedFile:()=>File|null, onChanged:()=>void, verifyReadyAfterFailure:()=>void) {
   const panel=document.getElementById("archive-integrity")!;
   const button=document.getElementById("archive-integrity-run") as HTMLButtonElement;
   const state=document.getElementById("archive-integrity-status")!;
@@ -85,13 +85,17 @@ export function setupArchiveIntegrity(baseUrl:string, selectedFile:()=>File|null
     archiveHash.textContent=result.archiveSha256||"Not computed";renderReference();
     renderPage();
   }
-  function fail(message:string) {
+  function fail(message:string, checkCache=true) {
     stop();result=undefined;details.open=false;state.textContent=message;
     render();onChanged();
+    // Worker startup/response/timeout errors may be the first indication of
+    // eviction while an already-offline tab remains visible. Do not retain
+    // a stale readiness claim. User cancellation is not a cache failure.
+    if(checkCache)verifyReadyAfterFailure();
   }
   button.addEventListener("click",()=>{
     if(isReloadRequired())return;
-    if(worker){fail("Verification canceled. No checksum claim retained.");return;}
+    if(worker){fail("Verification canceled. No checksum claim retained.",false);return;}
     const file=selectedFile();
     if(!file||!available)return;
     document.dispatchEvent(new Event("sentinel-archive-operation"));
@@ -115,7 +119,7 @@ export function setupArchiveIntegrity(baseUrl:string, selectedFile:()=>File|null
     } catch {fail("Could not start checksum verification in this browser.");}
   });
   document.addEventListener(RELOAD_REQUIRED_EVENT,()=> {
-    if(worker)fail("Verification stopped for app update. No checksum claim retained.");
+    if(worker)fail("Verification stopped for app update. No checksum claim retained.",false);
     else render();
   });
   prev.addEventListener("click",()=>{page--;renderPage();});
