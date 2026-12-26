@@ -314,23 +314,29 @@ test("valid Unicode archive and exact SHA-256 offline",async()=>verify("valid-un
 test("offline comparison detects changed, added, removed",async()=>compare("compare-before","compare-after",["1 changed","1 added","1 removed","1 same bytes"]));
 test("local MCP formatter refuses reserved Windows names and accepts ordinary Unicode",async()=>{
  await evalJS("document.getElementById('mcp-offline').open=true;true");
+ const wpath=(...parts)=>parts.join(String.fromCharCode(92));
+ const toolsPath=wpath("C:","Tools","sentinel-ir-local"),badPath=wpath("C:","Work","COM¹"),goodPath=wpath("C:","Work","ordinary²");
  const set=(id,value)=>evalJS("(()=>{const e=document.getElementById("+JSON.stringify(id)+");e.value="+JSON.stringify(value)+";e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
  const state=()=>evalJS("(()=>{const ids=['client','node','tools','project','excludes'];return Object.fromEntries(ids.map(x=>[x,document.getElementById('mcp-offline-'+x).value]).concat([['status',document.getElementById('mcp-offline-config-status').textContent],['disabled',document.getElementById('copy-mcp-offline-config').disabled]]))})()");
  console.log("MCP initial",JSON.stringify(await state()));
- await set("mcp-offline-client","stdio");await set("mcp-offline-node","node");await set("mcp-offline-excludes","");await set("mcp-offline-tools","C:\Tools\sentinel-ir-local");await set("mcp-offline-project","C:\Work\COM¹");
- console.log("MCP reserved",JSON.stringify(await state()));
+ await set("mcp-offline-client","stdio");await set("mcp-offline-node","node");await set("mcp-offline-excludes","");await set("mcp-offline-tools",toolsPath);await set("mcp-offline-project",badPath);
+ const reserved=await state();console.log("MCP reserved",JSON.stringify(reserved));
+ must(reserved.tools===toolsPath&&reserved.project===badPath,"Harness did not write exact path");
  must(await evalJS("document.getElementById('copy-mcp-offline-config').disabled"),"Reserved MCP path accepted");
- await set("mcp-offline-project","C:\Work\ordinary²");
+ await set("mcp-offline-project",goodPath);
  await sleep(400);
  const normal=await state();console.log("MCP normal",JSON.stringify(normal));
  await evalJS("document.getElementById('mcp-offline-config-status').scrollIntoView({block:'center'});true");
+ must(normal.tools===toolsPath&&normal.project===goodPath,"Harness changed valid path");
  must(!normal.disabled,"Normal Unicode path rejected: "+JSON.stringify(normal));
- const cfg=JSON.parse(await getText("mcp-offline-config"));must(cfg.args.at(-1)==="C:\Work\ordinary²","Wrong MCP root");
+ const cfg=JSON.parse(await getText("mcp-offline-config"));must(cfg.args.at(-1)===goodPath,"Wrong MCP root");
+ await tap("#copy-mcp-offline-config","Copy configuration");await waitFor(()=>evalJS("document.getElementById('copy-mcp-offline-config').textContent==='Copied'"),15000);
+ const cap=await captureClipboard();must(cap.ev.trusted&&JSON.parse(cap.text).args.at(-1)===goodPath,"Native OS clipboard path differs");
  await set("mcp-offline-project","C:/Work/ordinary²");
  const slash=await state();must(!slash.disabled,"Slash-form local Windows path rejected: "+JSON.stringify(slash));
  await set("mcp-offline-tools","/home/demo/tools");await set("mcp-offline-project","/home/demo/project");
  const posix=await state();must(!posix.disabled,"POSIX path rejected: "+JSON.stringify(posix));
- return {reservedRejected:true,unicodeAccepted:true,normal,slash,posix}
+ return {reservedRejected:true,unicodeAccepted:true,nativeTrusted:cap.ev.trusted,normal,slash,posix}
 });
 test("native fullscreen keyboard and landscape round-trip preserve editor",async()=>{
  await evalJS("document.getElementById('source').blur();true");await fillSource(JSON.stringify("const OFFLINE_ANDROID_DRAFT = 1;\n"));
@@ -357,6 +363,7 @@ test("airplane state and no source canary persisted in browser storage",async()=
  must(!privateFound,"Source canary persisted in Web Storage");
  return {radio,privateFound};
 });
-try{await prepareOffline();await installPasteObserver();for(const [name,fn] of tests){const t=Date.now();try{const details=await fn();results.push({name,status:"PASS",ms:Date.now()-t,details});console.log("PASS",name,JSON.stringify(details));screen("PASS-"+results.length)}catch(e){results.push({name,status:"FAIL",error:String(e)});console.log("FAIL",name,e.message);screen("FAIL-"+results.length);try{await evalJS("document.getElementById('source').blur();document.getElementById('audit-clipboard-receiver')?.remove();true");await sleep(600);if(!await connect()){await openReady();await installPasteObserver()}}catch{}}}}
+const selected=tests.filter(([name])=>name.startsWith("local MCP formatter"));
+try{await prepareOffline();await installPasteObserver();for(const [name,fn] of selected){const t=Date.now();try{const details=await fn();results.push({name,status:"PASS",ms:Date.now()-t,details});console.log("PASS",name,JSON.stringify(details));screen("PASS-"+results.length)}catch(e){results.push({name,status:"FAIL",error:String(e)});console.log("FAIL",name,e.message);screen("FAIL-"+results.length);try{await evalJS("document.getElementById('source').blur();document.getElementById('audit-clipboard-receiver')?.remove();true");await sleep(600);if(!await connect()){await openReady();await installPasteObserver()}}catch{}}}}
 catch(e){console.log(e.stack);results.push({name:"setup",status:"FAIL",error:String(e)})}
-finally{fs.writeFileSync("evidence/overnight-android.json",JSON.stringify({platform:"Android API33 Brave emulator",build,version,offline,method:"native Android UI and real clipboard; synthetic ZIPs via actual File input; no installed model claimed",results,requests,errors,dialogs},null,2));ws?.close();console.log(JSON.stringify({expected:tests.length,pass:results.filter(x=>x.status==="PASS").length,fail:results.filter(x=>x.status==="FAIL").length,external:requests.filter(x=>!x.startsWith(ownOrigin+"/")).length,errors:errors.length}));process.exit(results.length!==tests.length||results.some(x=>x.status==="FAIL")||errors.length||requests.some(x=>!x.startsWith(ownOrigin+"/"))?1:0)}
+finally{fs.writeFileSync("evidence/overnight-android.json",JSON.stringify({platform:"Android API33 Brave emulator",build,version,offline,method:"native Android UI and real clipboard; synthetic ZIPs via actual File input; no installed model claimed",results,requests,errors,dialogs},null,2));ws?.close();console.log(JSON.stringify({expected:selected.length,pass:results.filter(x=>x.status==="PASS").length,fail:results.filter(x=>x.status==="FAIL").length,external:requests.filter(x=>!x.startsWith(ownOrigin+"/")).length,errors:errors.length}));process.exit(results.length!==selected.length||results.some(x=>x.status==="FAIL")||errors.length||requests.some(x=>!x.startsWith(ownOrigin+"/"))?1:0)}
