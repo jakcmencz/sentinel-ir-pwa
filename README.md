@@ -77,6 +77,22 @@ Use the browser's Share menu and choose **Add to Home Screen**. If your current 
 
 PWA installation differs by browser and platform. The button gives a native prompt when the browser provides one, and an honest manual guide everywhere else. It does not pretend one click is available on every device.
 
+## Optional offline model files (experimental)
+
+The header also offers an **offline model file** choice. Use **Open model** to open the separate local runner. On its first visit while connected, explicitly choose **Prepare offline model engine** (about 11 MB). This optional engine is not in the ordinary PWA's Offline ready cache; code and ZIP analysis remain unchanged if you never use it.
+
+Select a pinned GGUF release, save that model file on your device while connected, and then choose the file in the runner. The app verifies the exact size and streaming SHA-256 before loading. No model is downloaded automatically and no weights are uploaded or retained by this app. Models run with CPU WebAssembly, one at a time; a phone may be too slow or run out of memory. Unload the model before switching routes. The runner shares the browser review Web Lock with the main PWA, not with separately launched external clients.
+
+| Local file | Approx. size | Role in the runner |
+|---|---:|---|
+| Qwen2.5-Coder 0.5B Q4_K_M | 491 MB | Compact code review, lightest verified option |
+| Qwen3 0.6B Q8_0 | 639 MB | General-purpose and multilingual model, non-thinking review mode |
+| DeepSeek-R1-Distill-Qwen 1.5B Q4_K_M | 1.12 GB | Reasoning-trained model, community Q4 quantization; bounded non-thinking review, slower, desktop first |
+
+Use the existing **Copy offline AI prompt** or **Copy path-free agent summary** button and paste the summary into the runner. It reconstructs a bounded fixed-rule report; source, paths, arbitrary labels and instructions are not forwarded. A local model selects only existing finding IDs, while Sentinel renders the risk, findings and coverage. No tool execution, automatic localhost connection, remote model or cloud fallback is provided. The browser's native model remains a separate option; it may be unavailable even when the ordinary PWA is Offline ready.
+
+The optional runner uses wllama/llama.cpp and @noble/hashes (MIT licenses in the runner). Its isolated document requires a blob worker for local inference; the ordinary app keeps its existing CSP and offline cache. Model files are obtained separately from the pinned release publishers; they are not redistributed in the PWA.
+
 ## Use with AI agents (MCP)
 
 The browser playground and the MCP server are separate ways to use Sentinel-IR.
