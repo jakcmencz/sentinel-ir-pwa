@@ -2,6 +2,8 @@ import {execFileSync} from "node:child_process";
 import fs from "node:fs";
 const URL = process.env.ANDROID_AUDIT_URL || "https://jakcmencz.github.io/sentinel-ir-pwa/";
 const BUILD = process.env.ANDROID_AUDIT_BUILD || "706bdcc7";
+const UPDATE_BUILD = process.env.ANDROID_UPDATE_BUILD;
+let updateEvidence;
 const ownOrigin = new globalThis.URL(URL).origin;
 const PKG = "com.brave.browser";
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
@@ -171,6 +173,13 @@ async function prepareOffline(){
  await waitFor(()=>evalJS("document.querySelector('#offline-status')?.dataset.cache==='ready'"),90000);
  let info=await pageInfo();must(info.build===BUILD&&info.online&&info.brave,"Wrong online build or no Brave");build=info.build;
  console.log("ONLINE",JSON.stringify(info));
+ if(UPDATE_BUILD){
+   await tap("#mcp-review-pause","Pause browser AI for MCP");
+   await waitFor(()=>evalJS("document.getElementById('mcp-pause-status').dataset.state==='paused'"),12000);
+   fs.cpSync(process.env.ANDROID_UPDATE_DIST,process.env.ANDROID_ORIGIN_DIR,{recursive:true,force:true});
+   await evalJS("navigator.serviceWorker.getRegistration().then(r=>r.update()).then(()=>true)");
+   await waitFor(()=>evalJS("navigator.serviceWorker.getRegistration().then(r=>Boolean(r.waiting)&&!document.getElementById('update-button').hidden)"),90000);
+ }
  if(process.env.AUDIT_SERVER_PID){
    // Positive warm-cache load succeeded. Stop the local patched-build
    // server and remove Android's reverse TCP mapping before offline restart.
@@ -184,9 +193,20 @@ async function prepareOffline(){
  await waitFor(()=>evalJS("!navigator.onLine"),30000);
  let radio={airplane:adb("shell","settings","get","global","airplane_mode_on"),wifi:adb("shell","settings","get","global","wifi_on"),mobileDataPreference:adb("shell","settings","get","global","mobile_data")};
  must(radio.airplane==="1"&&radio.wifi==="0","Android OS radio state not offline");offline=true;
+ if(UPDATE_BUILD){
+   await tap("#update-button","Update ready");
+   await waitFor(()=>evalJS("document.getElementById('update-button').textContent==='Finish AI review first'"),15000);
+   const stillPaused=await evalJS("navigator.locks.query().then(s=>document.getElementById('mcp-pause-status').dataset.state==='paused'&&s.held.some(x=>x.name==='sentinel-ir-pwa:browser-review'))");
+   must(stillPaused&&(await pageInfo()).build===BUILD,"Offline update silently released the MCP pause");screen("update-blocked-MCP-pause");
+   await tap("#mcp-review-resume","Resume browser AI");
+   await tap("#update-button","Finish AI review first");
+   await waitFor(()=>evalJS("document.getElementById('app-build')?.textContent==="+JSON.stringify(UPDATE_BUILD)+"&&document.getElementById('offline-status')?.dataset.cache==='ready'"),90000);
+   const updated=await pageInfo();must(!updated.online&&updated.build===UPDATE_BUILD,"Cached update did not activate offline");
+   updateEvidence={oldBuild:BUILD,newBuild:UPDATE_BUILD,stillPaused,updatedOffline:true};console.log("ANDROID UPDATE PASS",JSON.stringify(updateEvidence));screen("update-applied-offline");
+ }
  ws.close();adb("shell","am","force-stop",PKG);await sleep(1000);await openReady();
  await waitFor(()=>evalJS("document.querySelector('#offline-status')?.dataset.cache==='ready'"),90000);
- info=await pageInfo();must(info.build===BUILD&&!info.online&&info.brave,"Cold start not actually offline");offline=true;
+ info=await pageInfo();must(info.build===(UPDATE_BUILD||BUILD)&&!info.online&&info.brave,"Cold start not actually offline");build=info.build;offline=true;
  console.log("OFFLINE",JSON.stringify({radio,info}));screen("offline-start");
  await installDownloadObserver();
 }
@@ -393,7 +413,19 @@ test("offline exclusion whitespace refuses unsafe config and native copy recover
   await set('mcp-offline-excludes','private folder');await tap('#copy-mcp-offline-config','Copy configuration');await waitFor(()=>evalJS("document.getElementById('copy-mcp-offline-config').textContent==='Copied'"),15000);
   const cap=await captureClipboard();must(cap.ev.trusted&&JSON.parse(cap.text).args.includes('--exclude=private folder'),'Native corrected config did not copy');return {refused:5,validInternalSpace:true,nativeTrusted:cap.ev.trusted};
 });
-const selected=tests.filter(([name])=>/actual Android offline browser AI|offline exclusion whitespace|native Android MCP pause|airplane state/.test(name));
+test("offline cached update preserves MCP pause until explicit resume",async()=>{must(updateEvidence?.stillPaused&&updateEvidence.updatedOffline,"Missing Android update evidence");return updateEvidence});
+test("Android refuses invisible scope characters and copies visible Unicode",async()=>{
+ await evalJS("document.getElementById('mcp-offline').open=true;true");
+ const set=(id,value)=>evalJS("(()=>{const e=document.getElementById("+JSON.stringify(id)+");e.value="+JSON.stringify(value)+";e.dispatchEvent(new Event('input',{bubbles:true}));return true})()");
+ const values={node:'node',tools:'/home/demo/tools',project:'/home/demo/žlutý project',excludes:'private folder'};
+ for(const [field,value] of Object.entries(values))await set('mcp-offline-'+field,value);
+ for(const [field,value] of Object.entries({node:'/usr/bin/no\u200bde',tools:'/home/demo/to\u202eols',project:'/home/demo/project\u2060',excludes:'private\u200b'})){
+   await set('mcp-offline-'+field,value);must(await evalJS("document.getElementById('copy-mcp-offline-config').disabled&&document.getElementById('download-mcp-offline-config').disabled"),"Ambiguous scope accepted: "+field);must((await getText('mcp-offline-config-status')).includes('invisible or control'),"No error explanation");
+   await set('mcp-offline-'+field,values[field]);must(!await evalJS("document.getElementById('copy-mcp-offline-config').disabled"),"Visible scope did not recover");
+ }
+ await tap('#copy-mcp-offline-config','Copy configuration');await waitFor(()=>evalJS("document.getElementById('copy-mcp-offline-config').textContent==='Copied'"),15000);const cap=await captureClipboard();must(cap.ev.trusted&&cap.text.includes('žlutý project')&&!cap.text.includes('\u200b'),"Native clipboard mismatch");return {refused:4,visibleUnicode:true,nativeTrusted:cap.ev.trusted};
+});
+const selected=tests.filter(([name])=>/actual Android offline browser AI|offline exclusion whitespace|native Android MCP pause|airplane state|offline cached update preserves MCP pause|Android refuses invisible/.test(name));
 try{await prepareOffline();await installPasteObserver();for(const [name,fn] of selected){const t=Date.now();try{const details=await fn();results.push({name,status:"PASS",ms:Date.now()-t,details});console.log("PASS",name,JSON.stringify(details));screen("PASS-"+results.length)}catch(e){results.push({name,status:"FAIL",error:String(e)});console.log("FAIL",name,e.message);screen("FAIL-"+results.length);try{await evalJS("document.getElementById('source').blur();document.getElementById('audit-clipboard-receiver')?.remove();true");await sleep(600);if(!await connect()){await openReady();await installPasteObserver()}}catch{}}}}
 catch(e){console.log(e.stack);results.push({name:"setup",status:"FAIL",error:String(e)})}
 finally{fs.writeFileSync("evidence/overnight-android.json",JSON.stringify({platform:"Android API33 Brave emulator",build,version,offline,method:"native Android UI and real clipboard; synthetic ZIPs via actual File input; no installed model claimed",results,requests,errors,dialogs},null,2));ws?.close();console.log(JSON.stringify({expected:selected.length,pass:results.filter(x=>x.status==="PASS").length,fail:results.filter(x=>x.status==="FAIL").length,external:requests.filter(x=>!x.startsWith(ownOrigin+"/")).length,errors:errors.length}));process.exit(results.length!==selected.length||results.some(x=>x.status==="FAIL")||errors.length||requests.some(x=>!x.startsWith(ownOrigin+"/"))?1:0)}

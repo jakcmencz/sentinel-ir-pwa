@@ -5,6 +5,11 @@ export const OFFLINE_MCP_INSTALL_COMMAND =
 
 type LocalPath = { value: string; windows: boolean };
 
+// Match the archive reader's invisible/control path policy. These characters
+// can make two different permission scopes look identical in the preview.
+// Refuse rather than normalize them away; visible Unicode names remain valid.
+const HIDDEN_SCOPE_CHAR = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/u;
+
 // This is only a formatter. We cannot inspect the user's device, resolve
 // environment variables, symlinks or home directories, or grant access.
 function localAbsolutePath(raw: string): LocalPath | null {
@@ -35,6 +40,8 @@ export type ConfigInput = {
 };
 
 export function buildOfflineMcpConfig(input: ConfigInput): { json: string; error: string } {
+  if ([input.node, input.tools, input.project, ...input.excludes.split(/\r?\n/)].some(value => HIDDEN_SCOPE_CHAR.test(value)))
+    return { json: "", error: "Paths and exclusions cannot contain invisible or control characters (including hidden whitespace). Verify the exact folder names on your device." };
   const tools = localAbsolutePath(input.tools);
   const project = localAbsolutePath(input.project);
   if (!tools || !project) return { json: "", error: "Enter exact absolute local folder paths without surrounding whitespace, ambiguous Windows names, whole disks or network shares." };

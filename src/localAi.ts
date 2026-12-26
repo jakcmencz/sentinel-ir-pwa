@@ -511,5 +511,8 @@ export function setupLocalAi() {
     if (document.visibilityState === "visible" && !active) void check();
   });
   void check();
-  return { reset, setReport };
+  // App-initiated reload would release a pause or cancel a review. A pause
+  // request is already busy before its Web Lock callback resolves.
+  const blocksReload = () => Boolean(active || releasePause || pause.disabled);
+  return { reset, setReport, blocksReload };
 }

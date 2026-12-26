@@ -1187,7 +1187,7 @@ function setupNetworkAndUpdates(): void {
     if (activated) return;
     activated = true;
     window.clearTimeout(updateTimer);
-    if (requestedRevision === sourceRevision && requestedArchiveRevision === archiveRevision) {
+    if (requestedRevision === sourceRevision && requestedArchiveRevision === archiveRevision && !localAi?.blocksReload()) {
       reloadApprovedSource();
       return;
     }
@@ -1305,6 +1305,13 @@ function setupNetworkAndUpdates(): void {
 
   button.addEventListener("click", async () => {
     if (!updateServiceWorker) return;
+    if (localAi?.blocksReload()) {
+      button.textContent = "Finish AI review first";
+      button.title = "Finish or cancel browser AI, or resume after your external MCP review, before updating.";
+      showError(button.title);
+      return;
+    }
+    button.removeAttribute("title");
     if ((hasUserSource && sourceArea.value.length || archiveUnsaved) &&
         !window.confirm("Update and reload Sentinel-IR now? Your current source code and any ZIP results are not saved and will be lost.")) return;
     if (activated) {

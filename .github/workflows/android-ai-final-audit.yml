@@ -1,7 +1,7 @@
-name: Android Brave final AI and MCP audit (isolated branch)
+name: Android Brave update and scope audit (isolated branch)
 on:
   push:
-    branches: [audit/android-ai-final-20261226]
+    branches: [audit/android-ai-update-scope-20261226]
     paths: ['.github/workflows/android-ai-final-audit.yml', 'audit/**']
 permissions:
   contents: read
@@ -22,6 +22,11 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npm run build
+          cp -a dist "$RUNNER_TEMP/initial-build"
+          VITE_APP_BUILD_SHA=20261226feedbeef npm run build
+          cp -a dist "$RUNNER_TEMP/update-build"
+          rm -rf dist
+          cp -a "$RUNNER_TEMP/initial-build" dist
       - name: Boot Android and audit combined offline PWA
         shell: bash
         run: |
@@ -82,12 +87,12 @@ jobs:
           curl -fsS 'http://127.0.0.1:4180/sentinel-ir-pwa/' >/dev/null
           adb reverse tcp:4180 tcp:4180
           python3 audit/generate-overnight-fixtures.py "$RUNNER_TEMP/zip-fixtures"
-          ANDROID_AUDIT_URL='http://127.0.0.1:4180/sentinel-ir-pwa/' ANDROID_AUDIT_BUILD="${GITHUB_SHA:0:8}" AUDIT_SERVER_PID="$server_pid" node audit/ai-final-android.mjs "$RUNNER_TEMP/zip-fixtures" 0 1
+          ANDROID_AUDIT_URL='http://127.0.0.1:4180/sentinel-ir-pwa/' ANDROID_AUDIT_BUILD="${GITHUB_SHA:0:8}" AUDIT_SERVER_PID="$server_pid" ANDROID_UPDATE_BUILD=20261226 ANDROID_UPDATE_DIST="$RUNNER_TEMP/update-build" ANDROID_ORIGIN_DIR="$RUNNER_TEMP/local-origin/sentinel-ir-pwa" node audit/ai-final-android.mjs "$RUNNER_TEMP/zip-fixtures" 0 1
       - name: Save regression evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: android-ai-final-evidence
+          name: android-ai-update-scope-evidence
           path: evidence/
           retention-days: 7
 
