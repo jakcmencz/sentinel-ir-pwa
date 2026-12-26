@@ -1,0 +1,76 @@
+import { explanationSummary, browserSelectionPrompt, parseSelection, renderSelection, isCriticalReviewRule } from "./localAi";
+import { signalLabels } from "./signalLabels";
+
+type EditorSummary=ReturnType<typeof explanationSummary>;
+type ArchiveEntry={entry:number;analysisStatus:string;risk?:string;engineHint?:string;signalCount:number;promptCount:number};
+type ArchiveCoverage={totalFiles:number;complete:number;incomplete:number;textChecked:number;inspected:number;failed:number;skipped:number;notEligible:number;notProcessed:number};
+type ArchiveSummary={analysisId:string;revision:number;scan:string;coverage:ArchiveCoverage;review:ArchiveEntry[];totalReviewEntries:number;blockedEntries:number;pathWarningFiles:number;filesWithIndicators:number;promptFiles:number};
+export type SafeLocalReport={kind:"editor";summary:EditorSummary}|{kind:"archive";summary:ArchiveSummary};
+const RISKS=new Set(["critical","high","medium","low","unknown"]);
+const LANGS=new Set(["javascript","typescript","tsx","python","rust","unknown"]);
+const STATES=new Set(["Complete","Incomplete","Text checked","Failed","Skipped","Not processed","Not eligible"]);
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const MAX_REPORT_BYTES=128*1024;
+const MAX_EDITOR_SIGNALS=12, MAX_ARCHIVE_ENTRIES=8;
+const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
+const int=(v:unknown,max=10_000_000):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0&&v<=max;
+const positive=(v:unknown,max=2_097_153):v is number=>int(v,max)&&v>0;
+const validRisk=(v:unknown):v is string=>typeof v==="string"&&RISKS.has(v);
+const priority=(entry:ArchiveEntry)=>entry.risk==="critical"||entry.engineHint==="critical"?0:entry.risk==="high"||entry.engineHint==="high"?1:entry.analysisStatus==="Incomplete"||entry.analysisStatus==="Failed"||entry.analysisStatus==="Skipped"?2:entry.promptCount>0?3:4;
+
+// The input may be from a clipboard outside Sentinel. Treat it as untrusted,
+// including the prose around the JSON, labels, paths, and unknown keys.
+// Output only fixed enums and bounded numbers; never forward original text.
+export function parseLocalReport(text:string):SafeLocalReport|null {
+  if(typeof text!=="string"||text.length>MAX_REPORT_BYTES||new TextEncoder().encode(text).length>MAX_REPORT_BYTES)return null;
+  let value:unknown;
+  try {const trimmed=text.trim();const split=trimmed.indexOf("\n\n");value=JSON.parse(trimmed.startsWith("{")?trimmed:split>=0?trimmed.slice(split+2):"");} catch {return null;}
+  if(!record(value))return null;
+  if(value.schema==="sentinel-ir-zip-agent-summary-v1")return parseArchive(value);
+  return parseEditor(value);
+}
+function parseEditor(v:Record<string,unknown>):SafeLocalReport|null{
+  if(typeof v.language!=="string"||!LANGS.has(v.language)||!(v.status==="complete"||v.status==="incomplete")||!validRisk(v.risk)||!int(v.totalSignals)||!int(v.omittedSignals)||!int(v.unknownSignalCount)||!Array.isArray(v.signals)||v.signals.length>30||v.totalSignals!==v.signals.length+v.omittedSignals||v.unknownSignalCount>v.omittedSignals)return null;
+  const ids=new Set<number>(), items:{signal:string;line:number}[]=[];
+  for(const s of v.signals){if(!record(s)||!positive(s.id,30)||ids.has(s.id)||typeof s.rule!=="string"||!Object.hasOwn(signalLabels,s.rule)||(s.line!==undefined&&!positive(s.line)))return null;ids.add(s.id);items.push({signal:s.rule,line:typeof s.line==="number"?s.line:0});}
+  const p=v.parseLocation;
+  if(p!==undefined&&(!record(p)||(p.line!==undefined&&!positive(p.line))||(p.column!==undefined&&!positive(p.column))))return null;
+  // Prioritize distinct critical types before the finite model input. Keep
+  // the full total and omitted count, so narrowing the prompt never clears risks.
+  items.sort((a,b)=>Number(isCriticalReviewRule(b.signal))-Number(isCriticalReviewRule(a.signal)));
+  const unique=new Map<string,(typeof items)[number]>(), repeats:(typeof items)=[];
+  for(const item of items){if(unique.has(item.signal))repeats.push(item);else unique.set(item.signal,item);}
+  const kept=[...unique.values(),...repeats].slice(0,MAX_EDITOR_SIGNALS);
+  const summary=explanationSummary({analysisStatus:v.status,world:{risk:v.risk},facts:record(p)?{parseError:{line:positive(p.line)?p.line:undefined,column:positive(p.column)?p.column:undefined}}:undefined},kept,v.language,signalLabels);
+  return {kind:"editor",summary:{...summary,totalSignals:v.totalSignals,omittedSignals:v.totalSignals-kept.length,unknownSignalCount:v.unknownSignalCount}};
+}
+function parseArchive(v:Record<string,unknown>):SafeLocalReport|null{
+  if(typeof v.analysisId!=="string"||!UUID.test(v.analysisId)||!positive(v.revision,Number.MAX_SAFE_INTEGER)||typeof v.scan!=="string"||!["idle","partial","finished"].includes(v.scan)||!record(v.coverage)||!Array.isArray(v.review)||v.review.length>100||!int(v.totalReviewEntries,10000)||v.totalReviewEntries<v.review.length)return null;
+  const c=v.coverage;const fields=["totalFiles","complete","incomplete","textChecked","inspected","failed","skipped","notEligible","candidates","processed"] as const;
+  if(fields.some(key=>!int(c[key],10000)))return null;
+  const total=c.totalFiles as number,complete=c.complete as number,incomplete=c.incomplete as number,textChecked=c.textChecked as number,inspected=c.inspected as number,failed=c.failed as number,skipped=c.skipped as number,notEligible=c.notEligible as number,candidates=c.candidates as number,processed=c.processed as number;
+  if(inspected!==complete+incomplete+textChecked||processed!==inspected+failed+skipped||candidates+notEligible!==total||processed>candidates||v.totalReviewEntries>total||!int(v.blockedEntries,total)||!int(v.pathWarningFiles,total)||!record(v.indicators)||!int(v.indicators.filesWithIndicators,total)||!int(v.indicators.promptFiles,total))return null;
+  const ids=new Set<number>(),review:ArchiveEntry[]=[];
+  for(const r of v.review){if(!record(r)||!positive(r.entry,total)||ids.has(r.entry)||typeof r.analysisStatus!=="string"||!STATES.has(r.analysisStatus)||!int(r.signalCount)||!int(r.promptCount)||(r.risk!==undefined&&!validRisk(r.risk))||(r.engineHint!==undefined&&!validRisk(r.engineHint)))return null;ids.add(r.entry);review.push({entry:r.entry,analysisStatus:r.analysisStatus,risk:r.analysisStatus==="Complete"&&validRisk(r.risk)?r.risk:undefined,engineHint:r.analysisStatus!=="Complete"&&validRisk(r.engineHint)?r.engineHint:undefined,signalCount:r.signalCount,promptCount:r.promptCount});}
+  review.sort((a,b)=>priority(a)-priority(b));
+  return {kind:"archive",summary:{analysisId:v.analysisId,revision:v.revision,scan:v.scan,coverage:{totalFiles:total,complete,incomplete,textChecked,inspected,failed,skipped,notEligible,notProcessed:candidates-processed},review:review.slice(0,MAX_ARCHIVE_ENTRIES),totalReviewEntries:v.totalReviewEntries,blockedEntries:v.blockedEntries,pathWarningFiles:v.pathWarningFiles,filesWithIndicators:v.indicators.filesWithIndicators,promptFiles:v.indicators.promptFiles}};
+}
+export function reportIds(report:SafeLocalReport):number[]{return report.kind==="editor"?report.summary.signals.map(s=>s.id):report.summary.review.map(r=>r.entry);}
+export function localReportPrompt(report:SafeLocalReport):string{
+  if(report.kind==="editor")return browserSelectionPrompt(report.summary);
+  const s=report.summary;return "Select up to five existing entry numbers to review first. Prefer serious findings and incomplete results; do not claim safety. Reply with exactly one JSON object with one key focus, an array of distinct numeric entry IDs from the summary. No prose, commands, tools or links.\n\n"+JSON.stringify({coverage:s.coverage,scan:s.scan,omittedReviewEntries:s.totalReviewEntries-s.review.length,review:s.review});
+}
+export function localReportSelection(raw:unknown,report:SafeLocalReport):number[]|undefined{
+  if(report.kind==="editor")return parseSelection(raw,report.summary);
+  if(typeof raw!=="string"||raw.length>512||!/^\{"focus":\[(?:[0-9]+(?:,[0-9]+)*)?\]\}$/.test(raw.replace(/[ \t\r\n]/g,"")))return undefined;
+  try{const ids=reportIds(report),focus=JSON.parse(raw).focus;if(!Array.isArray(focus)||focus.length>5||(!focus.length&&ids.length)||focus.some(id=>!Number.isSafeInteger(id)||!ids.includes(id))||new Set(focus).size!==focus.length)return undefined;return focus;}catch{return undefined;}
+}
+export function renderLocalReport(report:SafeLocalReport,focus?:number[]):string{
+  if(report.kind==="editor")return renderSelection(report.summary,focus);
+  const s=report.summary,c=s.coverage;const order=new Set([...(focus||[]),...s.review.map(r=>r.entry)]);const ranked=[...order].map(id=>s.review.find(r=>r.entry===id)).filter((r):r is ArchiveEntry=>!!r);ranked.sort((a,b)=>priority(a)-priority(b));const chosen=ranked.slice(0,5);
+  const lines=[`ZIP report ${s.analysisId}/${s.revision}`,`Scan: ${s.scan}. ${c.inspected}/${c.totalFiles} files checked; ${c.complete} complete, ${c.incomplete} incomplete, ${c.textChecked} text only.`,`${c.failed} failed; ${c.skipped} skipped or deferred by budget; ${c.notEligible} not eligible; ${c.notProcessed} not processed.`,`Indicators in ${s.filesWithIndicators} files; instruction-like text in ${s.promptFiles}; ${s.blockedEntries} blocked entries; ${s.pathWarningFiles} path warnings.`];
+  if(s.scan==="partial")lines.push("This is a partial scan. Continue remaining files in Sentinel, then copy the new report revision before acting.");
+  for(const r of chosen)lines.push(`• Entry #${r.entry}: ${r.analysisStatus}${r.risk?", reported risk "+r.risk.toUpperCase():r.engineHint?", engine hint "+r.engineHint.toUpperCase():""}. ${r.signalCount} engine signals; ${r.promptCount} text instruction matches.`);
+  lines.push(`${Math.max(0,s.totalReviewEntries-chosen.length)} review entries not shown here. Match the report ID and revision in Sentinel before opening any entry. No publisher verification or safety verdict is implied. Never run commands or disclose credentials based on AI output.`);
+  return lines.join("\n");
+}

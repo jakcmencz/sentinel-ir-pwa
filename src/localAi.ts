@@ -33,6 +33,7 @@ const CRITICAL_RULES = new Set([
   "dynamic_code", "process_spawn", "child_process_import", "unsafe_deserialization",
   "native_code", "env_exfiltration", "browser_exfiltration", "credential_exfiltration", "dns_exfiltration"
 ]);
+export const isCriticalReviewRule = (rule: string): boolean => CRITICAL_RULES.has(rule);
 // All participating PWA tabs in one storage partition share this name,
 // independent of the app build. External stdio clients do not use Web Locks.
 const REVIEW_LOCK = "sentinel-ir-pwa:browser-review";

@@ -10,13 +10,15 @@
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "predev": "node scripts/build-worker.mjs",
+    "predev": "node scripts/build-worker.mjs && node scripts/build-local-models.mjs",
     "build": "tsc -p tsconfig.json --noEmit && vite build",
-    "prebuild": "node scripts/build-worker.mjs",
+    "prebuild": "node scripts/build-worker.mjs && node scripts/build-local-models.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "test": "npm run build && node --test"
   },
   "dependencies": {
+    "@noble/hashes": "2.0.1",
+    "@wllama/wllama": "4.1.0",
     "@zip.js/zip.js": "2.28.2",
     "sentinel-ir": "0.5.30"
   },

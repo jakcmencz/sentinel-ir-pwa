@@ -1,0 +1,47 @@
+import {chromium} from 'playwright';import {createServer} from 'node:http';import {readFile,mkdtemp,open,rm,cp,writeFile} from 'node:fs/promises';import {tmpdir} from 'node:os';import {extname,resolve,relative,join} from 'node:path';import assert from 'node:assert/strict';import {createHash} from 'node:crypto';
+if(!process.argv[2])throw Error("Supply the pinned local Qwen Coder GGUF path; this audit never downloads weights.");
+const modelPath=resolve(process.argv[2]);
+let root=resolve('dist');const prefix='/sentinel-ir-pwa/',mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.wasm':'application/wasm','.png':'image/png','.svg':'image/svg+xml','.txt':'text/plain','.webmanifest':'application/manifest+json'};const log=[];const server=createServer(async(req,res)=>{try{const p=new URL(req.url,'http://127.0.0.1').pathname;if(!p.startsWith(prefix)){res.writeHead(404).end();return;}let name=decodeURIComponent(p.slice(prefix.length));if(!name||name.endsWith('/'))name+='index.html';const file=resolve(root,name);if(relative(root,file).startsWith('..')){res.writeHead(404).end();return;}log.push(p);res.setHeader('Content-Type',mime[extname(file)]||'application/octet-stream');res.setHeader('Cache-Control','no-store');res.end(await readFile(file));}catch{res.writeHead(404).end();}});await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port+prefix;
+const folder=await mkdtemp(join(tmpdir(),'sentinel-runtime-update-'));
+const orig=root;let browser;
+try{
+ await cp(orig,folder,{recursive:true});
+ const swpath=join(folder,'local-models','sw.js');
+ let sw=await readFile(swpath,'utf8');
+ const old=sw.match(/const VERSION="([^"]+)"/)[1],next=createHash('sha256').update(old+'synthetic-update').digest('hex').slice(0,20);
+ const manifest=JSON.parse(sw.match(/const ASSETS=(\[.*?\]);/)[1]);
+ const runnerPath=join(folder,'local-models','runner.js'),htmlPath=join(folder,'local-models','index.html');
+ const runnerBytes=(await readFile(runnerPath,'utf8')).replaceAll(old,next);
+ await writeFile(runnerPath,runnerBytes);
+ const html=(await readFile(htmlPath,'utf8')).replace('Review with a local model.','Review with a local model. Updated');
+ await writeFile(htmlPath,html);
+ for(const a of manifest) a.integrity='sha384-'+createHash('sha384').update(await readFile(join(folder,'local-models',a.path))).digest('base64');
+ sw=sw.replace('const VERSION="'+old+'"','const VERSION="'+next+'"').replace(/const ASSETS=\[.*?\];/,'const ASSETS='+JSON.stringify(manifest)+';');
+ await writeFile(swpath,sw);
+ browser=await chromium.launch({headless:true});
+ const c=await browser.newContext({viewport:{width:392,height:844},isMobile:true,hasTouch:true,serviceWorkers:'allow'}),external=[],errors=[];
+ c.on('request',r=>{if(/^https?:/.test(r.url())&&new URL(r.url()).origin!==new URL(url).origin)external.push(r.url())});
+ const main=await c.newPage(); main.on('pageerror',e=>errors.push(String(e)));await main.goto(url);await main.waitForSelector('#offline-status[data-cache="ready"]');
+ const a=await c.newPage();a.on('pageerror',e=>errors.push(String(e)));await a.goto(url+'local-models/?profile=qwen-coder');await a.waitForSelector('#runtime-status[data-state="unavailable"]');await a.click('#prepare');await a.waitForSelector('#runtime-status[data-state="ready"]',{timeout:120000});
+ await a.locator('#model-file').setInputFiles(modelPath);await a.click('#model-load');await a.waitForSelector('#model-status[data-state="loaded"]',{timeout:180000});
+ console.log('PASS model A active and lock held');
+
+ const fixtures=JSON.parse(await readFile('tests/fixtures/local-model-reports.json','utf8'));
+ await a.fill('#report',JSON.stringify(fixtures.editor[0].summary));
+ root=folder;
+ const forced=await a.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update();for(let i=0;i<200;i++){const w=r.waiting;if(w){document.querySelector('#review').click();w.postMessage({type:'MODEL_SKIP_WAITING'});return {posted:true};}await new Promise(ok=>setTimeout(ok,300));}return {posted:false,waiting:r.waiting?.state,active:r.active?.state};});
+ console.log('FORCED',JSON.stringify(forced));assert(forced.posted);
+ await a.waitForFunction(()=>document.querySelector('#review-status').textContent.includes('engine changed'),null,{timeout:60000});
+ const state=()=>a.evaluate(async()=>({runtime:document.querySelector('#runtime-status').dataset.state,model:document.querySelector('#model-status').dataset.state,review:document.querySelector('#review-status').textContent,outputHidden:document.querySelector('#output').hidden,held:(await navigator.locks.query()).held.map(l=>l.name)}));
+ console.log('IMMEDIATE',JSON.stringify(await state()));
+ await a.waitForFunction(()=>document.querySelector('#cancel-review').disabled,null,{timeout:180000});
+ console.log('AFTER REVIEW',JSON.stringify(await state()));
+ const final=await state();
+ assert.equal(final.runtime,'unavailable','Unexpected activation must not keep ready badge');
+ assert.equal(final.outputHidden,true,'Do not deliver output after engine change');
+ assert(!final.held.includes('sentinel-ir-pwa:browser-review'),'Release old model session after forced update');
+ console.log('PASS unexpected update canceled old review and released model');
+ await a.reload();await a.waitForSelector('#runtime-status[data-state="ready"]',{timeout:60000});
+ await c.setOffline(true);server.closeAllConnections();await new Promise(r=>server.close(r));await assert.rejects(()=>fetch(url));await a.reload();await a.waitForSelector('#runtime-status[data-state="ready"]',{timeout:60000});await main.reload();await main.waitForSelector('#offline-status[data-cache="ready"]',{timeout:60000});assert.equal(await a.evaluate(()=>navigator.onLine),false);assert.deepEqual(external,[]);assert.deepEqual(errors,[]);console.log('PASS new runtime and core reload without origin; external=0 errors=0');
+ await c.close();
+}finally{await browser?.close();if(server.listening){server.closeAllConnections();await new Promise(r=>server.close(r));}await rm(folder,{recursive:true,force:true});}

@@ -101,7 +101,7 @@ const navigation = createHandlerBoundToURL("index.html");
 const index = uniqueAssets.get("index.html");
 registerRoute(new NavigationRoute(options => navigation({
   ...options, params: { ...options.params, integrity: index.integrity }
-})));
+}), { denylist: [/\/local-models(?:\/|$)/] }));
 
 let checkInFlight, queuedCheck;
 function missingAssets() {
