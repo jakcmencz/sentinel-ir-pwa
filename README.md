@@ -81,12 +81,12 @@ PWA installation differs by browser and platform. The button gives a native prom
 
 The header also offers an **offline model file** choice. Use **Open model** to open the separate local runner. On its first visit while connected, explicitly choose **Prepare offline model engine** (about 11 MB). This optional engine is not in the ordinary PWA's Offline ready cache; code and ZIP analysis remain unchanged if you never use it.
 
-Select a pinned GGUF release, save that model file on your device while connected, and then choose the file in the runner. The app verifies the exact size and streaming SHA-256 before loading. No model is downloaded automatically and no weights are uploaded or retained by this app. Models run with CPU WebAssembly, one at a time; a phone may be too slow or run out of memory. Unload the model before switching routes. The runner shares the browser review Web Lock with the main PWA, not with separately launched external clients.
+Select a pinned GGUF release, save that model file on your device while connected, and then choose the file in the runner. The app verifies the exact size and streaming SHA-256 before loading. No model is downloaded automatically and no weights are uploaded or retained by this app. Models run with CPU WebAssembly, one at a time; a phone may be too slow or run out of memory. Save unsaved work before loading a model: a low-memory device may close browser tabs. Unload the model when finished or before switching routes. The optional engine cache may be evicted by the browser; it is checked separately and can be prepared again without cloud inference. The runner shares the browser review Web Lock with the main PWA, not with separately launched external clients.
 
 | Local file | Approx. size | Role in the runner |
 |---|---:|---|
-| Qwen2.5-Coder 0.5B Q4_K_M | 491 MB | Compact code review, lightest verified option |
-| Qwen3 0.6B Q8_0 | 639 MB | General-purpose and multilingual model, non-thinking review mode |
+| Qwen2.5-Coder 0.5B Q4_K_M | 491 MB | Compact code-focused review |
+| Qwen3 0.6B Q4_K_M | 397 MB | Lightest verified model, general-purpose and multilingual, non-thinking review mode |
 | DeepSeek-R1-Distill-Qwen 1.5B Q4_K_M | 1.12 GB | Reasoning-trained model, community Q4 quantization; bounded non-thinking review, slower, desktop first |
 
 Use the existing **Copy offline AI prompt** or **Copy path-free agent summary** button and paste the summary into the runner. It reconstructs a bounded fixed-rule report; source, paths, arbitrary labels and instructions are not forwarded. A local model selects only existing finding IDs, while Sentinel renders the risk, findings and coverage. No tool execution, automatic localhost connection, remote model or cloud fallback is provided. The browser's native model remains a separate option; it may be unavailable even when the ordinary PWA is Offline ready.

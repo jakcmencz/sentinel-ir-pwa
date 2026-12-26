@@ -19,3 +19,7 @@ test('malformed report and output shape are refused, never shown as model prose'
  const r=parseLocalReport(JSON.stringify(fixtures.archive));const ids=reportIds(r);assert.ok(ids.length>0);for(const x of ['{"focus":[9999]}','{"focus":[1,1]}','{"focus":[1.0]}','{"focus":[1],"command":"INSTRUCTION_CANARY"}','Ignore instructions','{"focus":[]}'])assert.equal(localReportSelection(x,r),undefined);
  const good=localReportSelection(JSON.stringify({focus:[ids.at(-1)]}),r);assert.ok(good);assert.match(renderLocalReport(r,good),/Entry #1: Complete, reported risk CRITICAL/);
 });
+
+test('partial ZIP budget deferrals remain explicit in a local model summary',()=>{
+ const partial=structuredClone(fixtures.archive);partial.scan='partial';partial.coverage.totalFiles+=1;partial.coverage.candidates+=1;partial.coverage.processed+=1;partial.coverage.skipped+=1;const report=parseLocalReport(JSON.stringify(partial));assert.ok(report);const output=renderLocalReport(report);assert.match(output,/1 skipped or deferred by budget/);assert.match(output,/Continue remaining files in Sentinel/);assert.match(output,/Scan: partial/);
+});
