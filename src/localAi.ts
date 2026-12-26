@@ -185,6 +185,7 @@ export function setupLocalAi() {
   const preview = $("local-ai-preview");
   const output = $("local-ai-output");
   let availability = "checking";
+  let checking = false;
   let checkId = 0;
   let revision = 0;
   let prompt = "";
@@ -192,11 +193,13 @@ export function setupLocalAi() {
   let active: AbortController | undefined;
   let activeSession: BrowserSession | undefined;
   const pause = $<HTMLButtonElement>("mcp-review-pause");
+  const resumeButton = $<HTMLButtonElement>("mcp-review-resume");
   const pauseStatus = $("mcp-pause-status");
   let releasePause: (() => void) | undefined;
   let pauseRevision = 0;
 
   function updateReviewButton() {
+    refresh.disabled = checking || Boolean(active);
     explain.disabled = !prompt || availability !== "available" || Boolean(active || releasePause);
     $("local-ai-paused").hidden = !releasePause;
   }
@@ -206,34 +209,46 @@ export function setupLocalAi() {
     releasePause?.();
     releasePause = undefined;
     pause.disabled = false;
-    pause.textContent = "Pause browser AI for MCP";
+    resumeButton.disabled = true;
+    pauseStatus.dataset.state = "idle";
     pauseStatus.textContent = "Pause ended. External agents run independently.";
     updateReviewButton();
   }
 
+  // Keep the commands separate. Retrying a pause must never release it.
+  resumeButton.addEventListener("click", () => {
+    if (releasePause) resume();
+  });
+
   // The user explicitly holds the same lock as a browser review while
   // working in a different app. Never infer agent activity from a copy.
   pause.addEventListener("click", async () => {
-    if (releasePause) { resume(); return; }
+    if (releasePause || pause.disabled) return;
     const token = ++pauseRevision;
     pause.disabled = true;
+    pauseStatus.dataset.state = "pending";
+    pauseStatus.textContent = "Requesting a pause…";
     try {
       await navigator.locks.request(REVIEW_LOCK, { ifAvailable: true }, lock => {
         if (token !== pauseRevision) return;
         if (!lock) {
+          pauseStatus.dataset.state = "busy";
           pauseStatus.textContent = "Could not pause. Finish the active review or release the existing pause first.";
           return;
         }
         return new Promise<void>(resolve => {
           releasePause = resolve;
           updateReviewButton();
-          pause.textContent = "Resume browser AI";
+          resumeButton.disabled = false;
+          pauseStatus.dataset.state = "paused";
           pauseStatus.textContent = "Browser reviews paused. Finish your external review before resuming.";
-          pause.disabled = false;
         });
       });
     } catch {
-      if (token === pauseRevision) pauseStatus.textContent = "Cannot coordinate tabs in this browser. Check other tabs manually.";
+      if (token === pauseRevision) {
+        pauseStatus.dataset.state = "unavailable";
+        pauseStatus.textContent = "Cannot coordinate tabs in this browser. Check other tabs manually.";
+      }
     } finally {
       if (token === pauseRevision) pause.disabled = false;
     }
@@ -257,6 +272,9 @@ export function setupLocalAi() {
   }
 
   async function check() {
+    // Drop duplicate button/visibility requests instead of queuing work.
+    if (checking) return;
+    checking = true;
     const id = ++checkId;
     setAvailability("checking");
     const controller = new AbortController();
@@ -267,7 +285,11 @@ export function setupLocalAi() {
       if (id === checkId) setAvailability(["available", "downloadable", "downloading"].includes(state) ? state : "unavailable");
     } catch {
       if (id === checkId) setAvailability("unavailable");
-    } finally { clearTimeout(timer); }
+    } finally {
+      clearTimeout(timer);
+      checking = false;
+      updateReviewButton();
+    }
   }
 
   function stop(message?: string) {
@@ -294,6 +316,7 @@ export function setupLocalAi() {
     preview.textContent = "";
     output.textContent = "";
     output.hidden = true;
+    delete output.dataset.previous;
     status.textContent = "";
   }
 
@@ -317,14 +340,19 @@ export function setupLocalAi() {
     if (!summary || !prompt || active || releasePause || availability !== "available") return;
     const currentSummary=summary;
     const input = browserSelectionPrompt(currentSummary);
-    const id = revision;
+    // A clipboard operation started earlier must not replace review feedback.
+    const id = ++revision;
     const controller = new AbortController();
     active = controller;
     cancel.hidden = false;
     copy.disabled = true;
-    explain.disabled = true;
+    updateReviewButton();
+    // Hide the old response synchronously. A reader waiting for a visible
+    // response must never mistake old content for a new model result.
+    const previous = output.hidden ? "" : output.textContent;
     output.hidden = true;
     output.textContent = "";
+    delete output.dataset.previous;
     status.textContent = "Checking the installed browser model…";
     const timer = setTimeout(() => controller.abort(), TIMEOUT);
     let session: BrowserSession | undefined;
@@ -350,15 +378,17 @@ export function setupLocalAi() {
       // The spec emits 0 then 1 even for an installed model. Abort only
       // on intermediate download progress or a changed availability at 0.
       // Browser-managed downloads are outside the application's control.
-      const progressChecks: Promise<void>[] = [];
+      // Many identical zero events can arrive during startup. Check once
+      // here and independently revalidate after creation, before prompting.
+      let startupCheck: Promise<void> | undefined;
       const creating = api.create({ ...MODEL_OPTIONS, signal: controller.signal, monitor: monitor => {
         monitor.addEventListener("downloadprogress", event => {
           const loaded = (event as ProgressEvent).loaded;
           if (loaded > 0 && loaded < 1) modelChanged("downloading");
-          else if (loaded === 0 && !controller.signal.aborted) {
-            progressChecks.push(Promise.resolve().then(() => api.availability(MODEL_OPTIONS)).then(state => {
+          else if (loaded === 0 && !startupCheck && !controller.signal.aborted) {
+            startupCheck = Promise.resolve().then(() => api.availability(MODEL_OPTIONS)).then(state => {
               if (state !== "available") modelChanged(state);
-            }, () => modelChanged("unavailable")));
+            }, () => modelChanged("unavailable"));
           }
         });
       } });
@@ -367,7 +397,7 @@ export function setupLocalAi() {
       session = await bounded(creating, controller.signal);
       if (!isCurrent() || controller.signal.aborted) { cleanup(session); return; }
       activeSession = session;
-      await bounded(Promise.all(progressChecks),controller.signal);
+      if (startupCheck) await bounded(startupCheck, controller.signal);
       if (!isCurrent() || controller.signal.aborted) return;
       const state = await bounded(api.availability(MODEL_OPTIONS), controller.signal);
       if (state !== "available") {
@@ -398,7 +428,13 @@ export function setupLocalAi() {
       await navigator.locks.request(REVIEW_LOCK, { ifAvailable: true }, async lock => {
         if (!isCurrent() || controller.signal.aborted) return;
         if (!lock) {
-          status.textContent = "Another Sentinel tab is reviewing code or has paused browser AI for MCP. Finish or resume there, then try again.";
+          if (previous) {
+            output.dataset.previous = "true";
+            output.textContent = previous;
+            output.hidden = false;
+          }
+          status.textContent = "Another Sentinel tab is reviewing code or has paused browser AI for MCP. Finish or resume there, then try again." +
+            (previous ? " Showing your previous review." : "");
           return;
         }
         try {

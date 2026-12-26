@@ -69,6 +69,23 @@ try {
   assert.deepEqual(directory.incomplete, ["bad.py"]);
   await call("analyze_file", { path: "omitted/skip.js" }, /excluded/i);
   await call("analyze_file", { path: "../outside.js" }, /access denied/i);
+  // Same stdio connection, many request IDs. Check each response against
+  // its own input, including two distinct reasons to deny a file request.
+  const burst = await Promise.all(Array.from({ length: 6 }, () => Promise.all([
+    call("analyze_file", { path: "demo.js" }),
+    call("analyze_file", { path: "bad.py" }),
+    call("analyze_file", { path: "omitted/skip.js" }, /excluded/i),
+    call("analyze_file", { path: "../outside.js" }, /access denied/i)
+  ])));
+  for (const [complete, incomplete] of burst) {
+    assert.equal(complete.analysisStatus, "complete");
+    assert.equal(complete.sha256, file.sha256);
+    assert.deepEqual(complete.facts.riskSignals, file.facts.riskSignals);
+    assert.equal(incomplete.analysisStatus, "incomplete");
+    assert.equal(incomplete.sha256, broken.sha256);
+    assert.deepEqual(incomplete.facts.parseError, broken.facts.parseError);
+  }
+  console.log("24 concurrent requests matched their results, including 12 expected denials.");
   const repeat = await call("analyze_file", { path: "demo.js" });
   assert.equal(repeat.sha256, file.sha256);
   assert.deepEqual(repeat.facts, file.facts);

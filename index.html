@@ -134,7 +134,7 @@
               <button class="button button-quiet" id="local-ai-check" type="button">Check model</button>
               <button class="button button-quiet" id="local-ai-copy" aria-describedby="local-ai-checkpoint local-ai-caution" type="button" disabled>Copy offline AI prompt</button>
             </div>
-            <p id="local-ai-paused" hidden>Browser reviews are paused here. <a href="#mcp-review-pause">Resume after using MCP</a>.</p>
+            <p id="local-ai-paused" hidden>Browser reviews are paused here. <a href="#mcp-review-resume">Resume after using MCP</a>.</p>
             <p id="local-ai-availability" role="status" aria-live="polite"></p>
             <p id="local-ai-message" role="status" aria-live="polite"></p>
             <pre id="local-ai-output" tabindex="0" aria-label="Constrained local AI review" hidden></pre>
@@ -326,9 +326,12 @@
           <p class="mcp-copy-status" id="mcp-copy-status" role="status" aria-live="polite">The setup wizard asks which client to configure and confirms the change before writing. It may download packages. The MCP server is a separate local install; this browser demo does not send source code to your agent.</p>
         </div>
         <div class="mcp-offline mcp-offline-body">
-          <button type="button" class="button button-quiet" id="mcp-review-pause" aria-describedby="mcp-pause-note">Pause browser AI for MCP</button>
+          <div class="mcp-review-actions">
+            <button type="button" class="button button-quiet" id="mcp-review-pause" aria-describedby="mcp-pause-note mcp-pause-status">Pause browser AI for MCP</button>
+            <button type="button" class="button button-quiet" id="mcp-review-resume" aria-describedby="mcp-pause-note mcp-pause-status" disabled>Resume browser AI</button>
+          </div>
           <p id="mcp-pause-note">Keep this tab open while using your agent. The pause covers browser reviews in Sentinel tabs sharing this browser’s storage. Leaving or reloading this page ends it. Sentinel cannot start or stop your external agent.</p>
-          <p role="status" id="mcp-pause-status"></p>
+          <p role="status" id="mcp-pause-status" data-state="idle"></p>
         </div>
         <details class="mcp-offline" id="mcp-offline">
           <summary>Prepare MCP for offline agents</summary>

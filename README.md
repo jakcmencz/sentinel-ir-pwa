@@ -161,6 +161,8 @@ A browser review starts only on request. Sentinel takes a Web Lock before openin
 
 Before starting an external agent, choose **Pause browser AI for MCP** in the agent section and wait for confirmation. Keep that tab open. When you finish in the other app, choose **Resume browser AI**. Reloading, leaving or closing that tab releases the pause. The pause does not persist across restarts.
 
+For UI automation, use separate actions `#mcp-review-pause` and `#mcp-review-resume`. Wait for `#mcp-pause-status[data-state="paused"]` in the tab that requested the pause. The other states (`idle`, `pending`, `busy`, `unavailable`) do not confirm a reservation. Stop on failure or timeout. Repeating the pause action cannot resume AI. Avoid automatic retry loops. A tab that loses the lock keeps its previous result marked with `#local-ai-output[data-previous="true"]`. Do not count it as a new review.
+
 This lock covers Sentinel browser reviews only. It cannot stop another profile, another browser, a model running in a separate app or an independently launched MCP process. Finish one review before switching tools. A client that needs mutual exclusion across both routes must control both entry points.
 
 ## Optional on-device AI explanation

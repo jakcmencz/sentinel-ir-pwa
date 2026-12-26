@@ -1101,6 +1101,10 @@ body.source-editor-mode .editor-panel {
   font: 14px/1.5 system-ui, sans-serif;
 }
 .mcp-offline-excludes { grid-column: 1 / -1; }
+.mcp-review-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.mcp-review-actions .button { min-height: 44px; }
+#mcp-pause-status[data-state="paused"] { color: var(--mint); }
+#mcp-pause-status:is([data-state="unavailable"], [data-state="busy"]) { color: var(--amber); }
 .mcp-offline-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 #mcp-offline-config {
   min-width: 0;
