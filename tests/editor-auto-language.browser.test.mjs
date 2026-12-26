@@ -51,3 +51,43 @@ test("auto language detection distinguishes TypeScript angle assertions, JavaScr
     }
   }finally{await page.close();}
 });
+
+test("fullscreen shortcuts show current results without moving the caret", async () => {
+  const page = await browser.newPage({viewport:{width:360,height:800},isMobile:true,hasTouch:true});
+  try {
+    await page.goto(appUrl);
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    await page.waitForSelector('#offline-status[data-cache="ready"]');
+    await page.context().setOffline(true);
+    const source = page.locator("#source");
+    const result = page.locator("#fullscreen-result");
+    await page.tap("#editor-fullscreen-button");
+    const draft = "const answer = 42;";
+    await source.fill(draft);
+    await source.press("Home");
+    await source.press("Control+Enter");
+    await page.waitForSelector('#result-panel[data-state="done"]', {state:"attached"});
+    assert.equal(await result.isVisible(), true);
+    assert.match(await result.innerText(), /low risk.*0 signals/);
+    assert.deepEqual(await source.evaluate(el => [document.activeElement === el, el.selectionStart]), [true, 0]);
+    page.once("dialog", dialog => dialog.accept());
+    await page.setInputFiles("#file-input", {name:"next.js", mimeType:"text/javascript", buffer:Buffer.from("const next = 7;")});
+    await page.waitForFunction(() => document.querySelector("#source").value === "const next = 7;");
+    assert.equal(await result.isVisible(), false);
+    await source.press("Control+Enter");
+    await page.waitForSelector("#fullscreen-result:enabled");
+    await source.fill("");
+    assert.equal(await result.isVisible(), false);
+    await source.press("Control+Enter");
+    assert.match(await result.innerText(), /Add some code/);
+    assert.equal(await result.isDisabled(), true);
+    await source.fill(draft);
+    await source.press("Meta+Enter");
+    await page.waitForSelector("#fullscreen-result:enabled");
+    await result.tap();
+    assert.equal(await page.locator("#result-panel").isVisible(), true);
+    assert.equal(await source.inputValue(), draft);
+    await page.tap("#editor-fullscreen-button");
+    assert.equal(await result.isVisible(), false);
+  } finally { await page.close(); }
+});
