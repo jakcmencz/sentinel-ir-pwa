@@ -1388,7 +1388,7 @@ function enableZoomedTouchPan(
       identifier: touch.identifier,
       x: touch.clientX,
       y: touch.clientY,
-      startedAt: Date.now(),
+      startedAt: performance.now(),
       dragging: false
     };
   }, { passive: true });
@@ -1412,7 +1412,7 @@ function enableZoomedTouchPan(
     const deltaY = activeTouch.y - touch.clientY;
     if (!activeTouch.dragging) {
       // Leave long-press selection and ordinary taps to the browser/editor.
-      if (Date.now() - activeTouch.startedAt > 450) {
+      if (performance.now() - activeTouch.startedAt > 450) {
         activeTouch = null;
         return;
       }
