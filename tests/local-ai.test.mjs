@@ -106,6 +106,9 @@ test("copied reviews preserve risk independently of coverage and always require 
     assert.equal(facts.status, status ?? "incomplete");
     assert.equal(facts.risk, "medium");
     assert.match(instructions, /No tool use or code execution/);
+    assert.match(instructions, status === "complete"
+      ? /Sentinel checkpoint exactly: "Analysis complete\. Reported risk: MEDIUM\."/
+      : /Sentinel checkpoint exactly: "Analysis incomplete\. Engine hint: MEDIUM\. Risks may be missing\."/);
     assert.match(instructions, /Do not give clearance or speculate/);
     if (status === "complete") {
       assert.match(instructions, /Verify the findings in the source/);
