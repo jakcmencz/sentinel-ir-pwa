@@ -51,3 +51,45 @@ test("ZIP comparison selections and results warn before being lost on reload", a
     assert.equal(await warns(), false, "clearing both comparison inputs removes the warning");
   } finally { await page.close(); }
 });
+
+test("rejecting an invalid ZIP replacement preserves the previous pair and comparison", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(appUrl);
+    await page.locator("#compare-panel > summary").click();
+    const choose = (side, name, buffer) => page.locator("#compare-" + side).setInputFiles({
+      name, mimeType: "application/zip", buffer
+    });
+    const archive = n => makeZip([{name:"a.js", content:"const a=" + n + ";"}]);
+    await choose("before", "one.zip", archive(1));
+    await choose("after", "two.zip", archive(2));
+    const compare = page.locator("#compare-start");
+    const complete = () => page.waitForSelector('#compare-panel[data-comparison="complete"]');
+    await compare.click();
+    await complete();
+    const summary = page.locator("#compare-summary");
+    const original = await summary.innerText();
+    assert.match(original, /1 changed/);
+    await page.locator("#compare-results > summary").click();
+    for (const [side, name, buffer, reason] of [
+      ["after", "large.zip", Buffer.alloc(16 * 1024 * 1024 + 1), /16 MiB/],
+      ["before", "wrong.rar", Buffer.from("wrong type"), /ZIP archive/]
+    ]) {
+      await choose(side, name, buffer);
+      assert.match(await page.locator("#compare-status").innerText(), reason);
+      assert.equal(await page.locator("#compare-before-name").textContent(), "one.zip");
+      assert.equal(await page.locator("#compare-after-name").textContent(), "two.zip");
+      assert.equal(await summary.innerText(), original);
+      assert.equal(await page.locator("#compare-results[open]").isVisible(), true);
+      assert.equal(await compare.isEnabled(), true);
+    }
+    await compare.click();
+    await complete();
+    assert.equal(await summary.innerText(), original);
+    await choose("after", "fixed.zip", archive(1));
+    assert.equal(await summary.isVisible(), false);
+    await compare.click();
+    await complete();
+    assert.match(await summary.innerText(), /1 same bytes/);
+  } finally { await page.close(); }
+});
