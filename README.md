@@ -142,7 +142,7 @@ Use the app online once and wait for that status before going offline. Browser s
 Requirements: Node.js 22.12 or newer and npm.
 
 ~~~sh
-npm install
+npm ci
 npm run dev
 npm test
 npm run build
