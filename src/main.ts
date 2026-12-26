@@ -74,6 +74,7 @@ let localAi: ReturnType<typeof setupLocalAi> | undefined;
 let hasUserSource = false;
 let hasUnsavedChanges = false;
 let archiveUnsaved = false;
+let comparisonUnsaved = false;
 let archiveRevision = 0;
 let deferredInstallPrompt: BeforeInstallPromptEvent | null = null;
 let openArchive: ((file: File, navigate?: boolean) => void) | undefined;
@@ -211,7 +212,12 @@ function detectLanguage(source: string): string {
   if (/^\s*(?:from\s+[\w.]+\s+import|def\s+\w+\s*\(|class\s+\w+\s*:|if\s+__name__\s*==)/m.test(source)
     || pythonImport.test(trimmed)) return "python";
   if (/^\s*(?:pub(?:\([^)]*\))?\s+)?(?:use\s+[\w:]+|(?:(?:async|unsafe|const)\s+)*fn\s+\w+\s*(?:<|\())/m.test(source)) return "rust";
-  if (/<\/?[A-Za-z][\w.]*(?:\s|>|\/)/.test(source) || /return\s*\(?\s*<[A-Za-z]/.test(source)) return "tsx";
+  // An opening angle bracket alone is ambiguous: comparisons, TypeScript
+  // assertions and generic parameters can all look like an opening JSX tag.
+  // Prefer positive JSX evidence (closing/self-closing tags or fragments).
+  if (/<\/(?:[A-Za-z][\w.:-]*)?\s*>/.test(source) || /<[A-Za-z][\w.:-]*(?:\s[^<>]*)?\s*\/>/.test(source)) return "tsx";
+  if (/(?:^|[=(:,;]|\breturn\b)\s*<[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)?\s*>/m.test(source)
+    || /\bfunction\s+[\w$]+\s*<[^<>]+>\s*\(/.test(source)) return "typescript";
   if (/\b(?:interface|type)\s+\w+\s*(?:=|{)|:\s*(?:string|number|boolean|unknown|any|void|Promise|Record)\b/.test(source)) return "typescript";
   return "javascript";
 }
@@ -1195,6 +1201,7 @@ function setupNetworkAndUpdates(): void {
     // The prompt below already covered this version of the editor.
     hasUnsavedChanges = false;
     archiveUnsaved = false;
+    comparisonUnsaved = false;
     window.location.reload();
   };
   const handleActivation = (): void => {
@@ -1326,8 +1333,8 @@ function setupNetworkAndUpdates(): void {
       return;
     }
     button.removeAttribute("title");
-    if ((hasUserSource && sourceArea.value.length || archiveUnsaved) &&
-        !window.confirm("Update and reload Sentinel-IR now? Your current source code and any ZIP results are not saved and will be lost.")) return;
+    if ((hasUserSource && sourceArea.value.length || archiveUnsaved || comparisonUnsaved) &&
+        !window.confirm("Update and reload Sentinel-IR now? Your current source code, ZIP selections and results are not saved and will be lost.")) return;
     if (activated) {
       reloadApprovedSource();
       return;
@@ -1632,7 +1639,7 @@ function setupFullscreenSourceViewer(syncTouchMode: () => void): void {
 
 function setupUnsavedChangesWarning(): void {
   window.addEventListener("beforeunload", (event: BeforeUnloadEvent) => {
-    if ((!hasUnsavedChanges || sourceArea.value.length === 0) && !archiveUnsaved) return;
+    if ((!hasUnsavedChanges || sourceArea.value.length === 0) && !archiveUnsaved && !comparisonUnsaved) return;
     event.preventDefault();
     event.returnValue = "";
   });
@@ -1826,7 +1833,10 @@ function initialize(): void {
     archiveRevision++;
   }, signalLabels, () => sourceRevision, openArchiveSource, verifyReadyAfterFailure);
 
-  setupArchiveComparison(verifyReadyAfterFailure);
+  setupArchiveComparison(verifyReadyAfterFailure, unsaved => {
+    comparisonUnsaved = unsaved;
+    archiveRevision++;
+  });
   loadExample(examples[0].id);
 }
 

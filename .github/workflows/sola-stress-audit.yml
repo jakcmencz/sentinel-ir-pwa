@@ -1,0 +1,94 @@
+name: Sola candidate stress audit (isolated branch, no deployment)
+on:
+  push:
+    branches: [audit/dot-sola-stress-20261226]
+    paths: ['.github/workflows/sola-stress-audit.yml', 'tests/sola-*', 'audit/**']
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Install locked dependencies and browser
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Combined candidate tests (no production deployment)
+        env:
+          VITE_APP_BUILD_SHA: ${{ github.sha }}
+        run: |
+          mkdir -p evidence
+          set -o pipefail
+          npm test | tee evidence/full-suite.log
+      - name: Build exact previous main with identical dependency lock
+        run: |
+          mkdir -p "$RUNNER_TEMP/sola-baseline"
+          git archive 375bc0a4db715977c74bf0e2ddfe454af2c15763 | tar -x -C "$RUNNER_TEMP/sola-baseline"
+          cp package-lock.json "$RUNNER_TEMP/sola-baseline/"
+          ln -s "$PWD/node_modules" "$RUNNER_TEMP/sola-baseline/node_modules"
+          (cd "$RUNNER_TEMP/sola-baseline" && VITE_APP_BUILD_SHA=375bc0a4 npm run build)
+      - name: Actual offline browser A/B diagnostics
+        env:
+          BASELINE_DIST: ${{ runner.temp }}/sola-baseline/dist
+        run: |
+          set -o pipefail
+          for mode in language comparison cache; do node tests/sola-browser-pressure.mjs "$mode" | tee "evidence/$mode.log"; done
+          # Outcomes are diagnostic, NOT a merge gate. Known regressions must
+          # remain visible even if the workflow successfully gathered evidence.
+          grep LANGUAGE_DIFF evidence/language.log >> "$GITHUB_STEP_SUMMARY"
+          grep '^COMPARE' evidence/comparison.log >> "$GITHUB_STEP_SUMMARY"
+          echo 'See cache.log for all 12 individual header checks.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Real ZIP export and local Qwen3 inference (offline after preparation)
+        run: |
+          set -o pipefail
+          curl --fail --location --retry 2 --max-time 240 -o "$RUNNER_TEMP/qwen3.gguf" 'https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/8e42d41f70cb6c571f58c3f31bd9287b372d97cc/Qwen3-0.6B-Q4_K_M.gguf'
+          echo 'b0638f08417a2d3c8652760462eb5407c6e30173cf9608ad0820757a281eea0e  '"$RUNNER_TEMP/qwen3.gguf" | sha256sum --check
+          node tests/sola-real-zip-model.mjs "$RUNNER_TEMP/qwen3.gguf" | tee evidence/real-zip-model.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sola-browser-diagnostics
+          path: evidence/
+          retention-days: 7
+  locked-installs:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Two clean locked installs and same-build asset hashes
+        shell: bash
+        env:
+          VITE_APP_BUILD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm run build
+          node audit/dist-hashes.mjs > first.sha256
+          if [ "$RUNNER_OS" = Linux ]; then
+            python scripts/no-network.py npm ci --offline --no-audit --no-fund
+            python scripts/no-network.py npm run build
+          else
+            npm ci --offline --no-audit --no-fund
+            npm run build
+          fi
+          node audit/dist-hashes.mjs > second.sha256
+          diff -u first.sha256 second.sha256
+          git diff --exit-code -- package-lock.json
+          echo "Both same-platform clean builds have identical asset hashes."

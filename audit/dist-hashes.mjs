@@ -1,0 +1,2 @@
+import {readdir,readFile} from 'node:fs/promises';import {createHash} from 'node:crypto';import {join,relative} from 'node:path';
+async function walk(dir){const entries=await readdir(dir,{withFileTypes:true});const out=[];for(const e of entries){const p=join(dir,e.name);if(e.isDirectory())out.push(...await walk(p));else out.push(p);}return out;}const files=(await walk('dist')).sort((a,b)=>a.localeCompare(b,'en'));for(const p of files)console.log(createHash('sha256').update(await readFile(p)).digest('hex')+'  '+relative('dist',p).replaceAll('\\','/'));
