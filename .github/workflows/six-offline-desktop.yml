@@ -16,10 +16,11 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
-      - run: npm ci --no-audit --no-fund
+      - run: npm install --no-audit --no-fund
       - run: npx playwright install --with-deps chromium firefox webkit
       - run: |
           mkdir -p evidence
+          cp package-lock.json evidence/resolved-package-lock.json
           VITE_APP_BUILD_SHA="$GITHUB_SHA" npm run build
           REPRO_BROWSERS=chromium,firefox,webkit REPRO_OUTPUT=evidence/repro-browser.json node audit/repro-browser.mjs | tee evidence/repro-browser.log
       - uses: actions/upload-artifact@v4
