@@ -1,0 +1,49 @@
+name: Real compact Qwen3 and DeepSeek Firefox/WebKit (final candidate)
+on:
+  push:
+    branches: [audit/cross-browser-compact-final-20261226]
+    paths: ['.github/workflows/browser-local-compact-final.yml','audit/browser-local-gguf.mjs']
+permissions:
+  contents: read
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+        profile: [qwen3, deepseek-r1-distill]
+        include:
+          - profile: qwen3
+            sha: b0638f08417a2d3c8652760462eb5407c6e30173cf9608ad0820757a281eea0e
+            url: https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/8e42d41f70cb6c571f58c3f31bd9287b372d97cc/Qwen3-0.6B-Q4_K_M.gguf
+          - profile: deepseek-r1-distill
+            sha: 1741e5b2d062b07acf048bf0d2c514dadf2a48f94e2b4aa0cfe069af3838ee2f
+            url: https://huggingface.co/bartowski/DeepSeek-R1-Distill-Qwen-1.5B-GGUF/resolve/9cc28b17e86fa2415fcb070f8ee5ec27c965aa61/DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M.gguf
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Prepare verified browser and synthetic offline fixture
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps ${{ matrix.browser }}
+          npm run build
+          mkdir -p evidence
+          curl --fail --location --retry 2 --max-time 240 -o "$RUNNER_TEMP/model.gguf" '${{ matrix.url }}'
+          echo "${{ matrix.sha }}  $RUNNER_TEMP/model.gguf" | sha256sum --check
+      - name: Actual CPU inference after origin shutdown
+        env:
+          MODEL_AUDIT_BROWSER: ${{ matrix.browser }}
+          MODEL_PROFILE: ${{ matrix.profile }}
+        run: node audit/browser-local-gguf.mjs "$RUNNER_TEMP/model.gguf"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: local-model-${{ matrix.browser }}-${{ matrix.profile }}-diagnostics
+          path: evidence/
+          retention-days: 7
