@@ -708,3 +708,66 @@ test("byte-identical cache with unusable response metadata is not offline-ready"
     assert.equal(JSON.parse(await page.textContent("#ir-output")).analysisStatus,"complete");
   } finally {await context.close();await browser.close();await server.stop();}
 });
+
+test("a new offline readiness check does not reuse a pre-eviction cache snapshot", async () => {
+  const host = await serveBuild();
+  const browser = await chromium.launch({headless:true});
+  const context = await browser.newContext({serviceWorkers:"allow"});
+  try {
+    const page = await context.newPage();
+    await page.goto("http://127.0.0.1:" + host.port + prefix);
+    await ready(page);
+    await page.waitForTimeout(1700); // settle initial one-off setup checks
+    const worker = context.serviceWorkers()[0];
+    assert.ok(worker);
+    // Pause a genuine Cache.match after it captured the actual Rust response,
+    // before verification finishes. This deterministically models a slow
+    // earlier digest and is scoped to the disposable test service worker.
+    await worker.evaluate(() => {
+      self.auditHeld=false; self.auditQueries=0; self.auditOnce=true;
+      self.addEventListener("message",e=>{if(e.data?.type==="SENTINEL_OFFLINE_STATUS")self.auditQueries++;});
+      const original=Cache.prototype.match;
+      Cache.prototype.match=async function(request,options) {
+        const response=await original.call(this,request,options);
+        const href=typeof request==="string"?request:request.url;
+        if(self.auditOnce&&response&&href.includes("tree-sitter-rust.wasm")) {
+          self.auditOnce=false; self.auditHeld=true;
+          await new Promise(resolve=>self.auditRelease=resolve);
+        }
+        return response;
+      };
+    });
+    await page.evaluate(()=>{
+      window.auditReply=new Promise(resolve=>{
+        const channel=new MessageChannel();
+        channel.port1.onmessage=e=>{channel.port1.close();resolve(e.data);};
+        navigator.serviceWorker.controller.postMessage({type:"SENTINEL_OFFLINE_STATUS",repair:false,peerCheck:true},[channel.port2]);
+      });
+    });
+    for(let i=0;i<100&&!await worker.evaluate(()=>self.auditHeld);i++)await new Promise(r=>setTimeout(r,25));
+    assert.ok(await worker.evaluate(()=>self.auditHeld));
+    const removed=await page.evaluate(async()=>{
+      for(const name of await caches.keys()) {
+        const cache=await caches.open(name);
+        const key=(await cache.keys()).find(k=>k.url.includes("tree-sitter-rust.wasm"));
+        if(key)return cache.delete(key);
+      }
+      return false;
+    });
+    assert.ok(removed);
+    await context.setOffline(true);
+    await page.waitForFunction(()=>!navigator.onLine);
+    for(let i=0;i<100&&await worker.evaluate(()=>self.auditQueries)<2;i++)await new Promise(r=>setTimeout(r,25));
+    assert.ok(await worker.evaluate(()=>self.auditQueries>=2),"offline transition requested a new check");
+    await worker.evaluate(()=>self.auditRelease());
+    assert.equal((await page.evaluate(()=>window.auditReply)).missing,0,"earlier snapshot was complete");
+    await page.waitForFunction(()=>document.querySelector("#offline-status").textContent.includes("incomplete"));
+    assert.notEqual(await page.locator("#offline-status").getAttribute("data-cache"),"ready");
+    await context.setOffline(false);
+    await ready(page);
+    await context.setOffline(true);
+    await page.reload();await ready(page);await done(page);
+    await page.selectOption("#example-select","rust-command");await done(page);
+    assert.equal(JSON.parse(await page.locator("#ir-output").textContent()).analysisStatus,"complete");
+  } finally {await context.close();await browser.close();await host.stop();}
+});

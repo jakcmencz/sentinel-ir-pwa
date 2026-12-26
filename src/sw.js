@@ -103,13 +103,26 @@ registerRoute(new NavigationRoute(options => navigation({
   ...options, params: { ...options.params, integrity: index.integrity }
 })));
 
-let checkInFlight;
+let checkInFlight, queuedCheck;
 function missingAssets() {
-  checkInFlight ??= Promise.all(assets.map(async entry => {
-    const response = await matchPrecache(entry.url);
-    return await matchesBuild(response, entry) ? null : entry;
-  })).then(absent => absent.filter(Boolean)).finally(() => { checkInFlight = undefined; });
-  return checkInFlight;
+  // A later status request must not reuse responses captured by an earlier
+  // scan before eviction, a network transition, or repair. Coalesce only
+  // requests waiting to START the next scan. At most one scan runs at a time
+  // and at most one is queued, even with multiple visible windows.
+  if (queuedCheck) return queuedCheck;
+  const previous = checkInFlight;
+  const check = Promise.resolve(previous).catch(() => undefined).then(() => {
+    queuedCheck = undefined;
+    return Promise.all(assets.map(async entry => {
+      const response = await matchPrecache(entry.url);
+      return await matchesBuild(response, entry) ? null : entry;
+    }));
+  }).then(absent => absent.filter(Boolean)).finally(() => {
+    if (checkInFlight === check) checkInFlight = undefined;
+  });
+  queuedCheck = check;
+  checkInFlight = check;
+  return check;
 }
 
 let repairInFlight;
