@@ -413,6 +413,8 @@ body.source-editor-mode .editor-panel {
   overflow: visible;
 }
 .editor-wrap.is-fullscreen {
+  /* Do not let the previous landscape width expand the layout on rotation. */
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   position: relative;
