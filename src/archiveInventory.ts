@@ -230,7 +230,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     $("archive-ir-title").textContent = entry.name;
     const signalText = r.signalCount === undefined ? "" : " · " + r.signalCount + " engine signals";
     const promptText = r.promptCount === undefined ? "" : " · " + r.promptCount + (r.promptCapped ? "+" : "") + " instruction-like matches"
-      + (r.flaggedLines !== undefined && r.linesInspected !== undefined ? " · " + r.flaggedLines + (r.promptCapped ? "+" : "") + " flagged lines / " + r.linesInspected + " inspected" : "");
+      + (r.flaggedLines !== undefined && r.linesInspected !== undefined ? " · " + r.flaggedLines + (r.promptCapped ? "+" : "") + " flagged lines / " + r.linesInspected + (r.promptCapped ? " source lines in opened file; text check limited" : " inspected") : "");
     $("archive-file-result").dataset.priority = String(reviewPriority(entry));
     $("archive-file-result").textContent = "Entry #"+(entries.indexOf(entry)+1)+" · "+reviewLabel(entry) + signalText + promptText
       + (r.detail ? " · " + r.detail : "")
@@ -365,7 +365,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     if (limits.blockedFiles) explanations.push(limits.blockedFiles + (limits.blockedFiles===1 ? " file was blocked" : " files were blocked") + " on archive metadata; their content was not analyzed.");
     if (limits.incompleteParses) explanations.push(limits.incompleteParses + (limits.incompleteParses===1 ? " incomplete parse" : " incomplete parses") + " may miss additional risks.");
     if (limits.textOnlyChecks) explanations.push(limits.textOnlyChecks + (limits.textOnlyChecks===1 ? " text-only check" : " text-only checks") + " did not fully parse program behavior.");
-    if (limits.cappedTextChecks) explanations.push(limits.cappedTextChecks + (limits.cappedTextChecks===1 ? " text check" : " text checks") + " hit the match limit; further signals may exist.");
+    if (limits.cappedTextChecks) explanations.push(limits.cappedTextChecks + (limits.cappedTextChecks===1 ? " text check" : " text checks") + " hit a text scan limit; further signals may exist.");
     if (limits.omittedSignalDetails) explanations.push(limits.omittedSignalDetails + (limits.omittedSignalDetails===1 ? " file has" : " files have") + " additional finding details omitted by report limits.");
     const items=explanations.map(text=>{const li=document.createElement("li");li.textContent=text;return li;});
     $("archive-limitations-list").replaceChildren(...items);
@@ -412,7 +412,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     const indicatorRows = [
       ["Files with indicators", String(facts.filesWithIndicators)],
       ["Engine signals", String(facts.engineSignals)+" in "+facts.engineSignalFiles+(facts.engineSignalFiles===1?" file":" files")],
-      ["Flagged line locations",String(facts.flaggedLines)+(facts.cappedTextFiles ? "+" : "")+" across "+facts.linesInspected+" inspected lines"],
+      ["Flagged line locations",String(facts.flaggedLines)+(facts.cappedTextFiles ? "+" : "")+" across "+facts.linesInspected+(facts.cappedTextFiles ? " source lines in opened files; some text checks were limited" : " inspected lines")],
       ["Possible prompt injection", String(facts.promptFiles)+" files · "+facts.promptMatches+(facts.cappedTextFiles ? "+" : "")+" text-pattern matches · "+facts.engineInstructionMatches+" engine instruction-name signals"],
       ["Engine fallback warnings", String(facts.fallbackFiles)+(facts.fallbackFiles===1?" file":" files")+" · "+facts.fallbackCapabilities+(facts.fallbackCapabilities===1?" capability flag":" capability flags")]
     ];
