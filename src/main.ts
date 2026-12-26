@@ -1078,6 +1078,7 @@ function setupLocalModelPicker(): void {
   const select = $<HTMLSelectElement>("offline-model-choice");
   const open = $<HTMLAnchorElement>("open-local-models");
   const note = $("local-models-note");
+  const modelDescription = $("local-model-description");
   const runner = new URL("./local-models/", new URL(BASE_URL, location.origin));
   let prepared = false;
   for (const profile of LOCAL_MODEL_PROFILES) {
@@ -1092,6 +1093,7 @@ function setupLocalModelPicker(): void {
     if (profile) target.searchParams.set("profile", profile.id);
     open.href = target.href;
     open.title = profile?.description || "Choose a local model file.";
+    modelDescription.textContent = profile?.shortDescription || "Choose a local model file.";
     note.hidden = true;
   };
   const checkOptional = async () => {
