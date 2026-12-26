@@ -93,10 +93,29 @@ async function inspectStorage(page,label) {
        check(new TextDecoder().decode(body),"cache asset "+new URL(request.url).pathname);
      }
    }
+   // The optional model library supports OPFS-backed downloads elsewhere.
+   // Enumerate this disposable origin's filesystem directly. getDirectory
+   // may initialize empty metadata, but never writes files.
+   const opfsFiles=[];
+   if(typeof navigator.storage.getDirectory==="function"){
+     const root=await navigator.storage.getDirectory();
+     async function scan(dir,prefix=""){
+       for await(const [name,handle] of dir.entries()){
+         const path=prefix+name;check(path,"OPFS path");
+         if(handle.kind==="directory")await scan(handle,path+"/");
+         else{
+           const file=await handle.getFile();opfsFiles.push({path,bytes:file.size});
+           if(file.size<=32*1024*1024)check(await file.text(),"OPFS file "+path);
+         }
+       }
+     }
+     await scan(root);
+   }
    return {hits,localStorage:localStorage.length,sessionStorage:sessionStorage.length,cookies:document.cookie.length,
-           dbRecords,cacheNames,assetCount,bytes};
+           dbRecords,cacheNames,assetCount,bytes,opfsFiles};
  },privateMarks);
  assert.deepEqual(details.hits,[],label);
+ assert.deepEqual(details.opfsFiles,[],label+" must not persist source, report or manually selected model weights in OPFS");
  console.log("STORAGE",label,JSON.stringify(details));
  return details;
 }
@@ -230,6 +249,21 @@ async function testFlows(page,representative,phase,dir) {
  await runner.locator("#report").fill(JSON.stringify(altered));
  assert.match(await runner.locator("#review-status").textContent(),/normalized locally/);
  await inspectStorage(runner,tag+" runner loaded report");
+ // Opt-in (no download in ordinary CI): supply the exact pinned Qwen3 .gguf
+ // to independently verify storage during real inference.
+ if(representative==="desktop"&&phase==="offline"&&process.env.SENTINEL_FORENSIC_GGUF){
+   await runner.locator("#model-file").setInputFiles(resolve(process.env.SENTINEL_FORENSIC_GGUF));
+   await runner.locator("#model-load").click();
+   await runner.waitForSelector('#model-status[data-state="loaded"]',{timeout:180000});
+   await runner.locator("#review").click();
+   await runner.waitForSelector('#output:not([hidden])',{timeout:150000});
+   assert.match(await runner.locator("#review-status").textContent(),/Local model prioritized existing findings/);
+   noMarkers(await runner.locator("#output").textContent(),"Real Qwen3 fixed review output");
+   await inspectStorage(runner,tag+" real Qwen3 loaded/reviewed");
+   await runner.locator("#model-unload").click();
+   await runner.waitForSelector('#model-status[data-state="idle"]',{timeout:60000});
+   await inspectStorage(runner,tag+" real Qwen3 unloaded");
+ }
  await runner.locator("#clear-report").click();
  assert.equal(await runner.locator("#report").inputValue(),"");
  noMarkers(domText(await readDom(runner)),"Runner clear");
@@ -244,7 +278,7 @@ async function testFlows(page,representative,phase,dir) {
  await inspectStorage(page,tag+" active session");
  console.log("PASS",tag,"editor/AI prompt/raw clipboard/ZIP/checksum/export/compare/MCP/runner/clear");
 }
-for(const representative of ["desktop","mobile"]) test("forensic privacy: "+representative+" online → cold offline → reconnect", {timeout:300000}, async()=>{
+for(const representative of ["desktop","mobile"]) test("forensic privacy: "+representative+" online → cold offline → reconnect", {timeout:process.env.SENTINEL_FORENSIC_GGUF?600000:300000}, async()=>{
  let server=await serve(), context;const url=server.url,origin=new URL(url).origin,port=server.port,allCalls=[];
  const dir=await mkdtemp(join(tmpdir(),"sentinel-forensics-"));
  const profile=join(dir,"profile");
