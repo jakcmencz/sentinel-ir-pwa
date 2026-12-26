@@ -10,7 +10,10 @@ const RISKS=new Set(["critical","high","medium","low","unknown"]);
 const LANGS=new Set(["javascript","typescript","tsx","python","rust","unknown"]);
 const STATES=new Set(["Complete","Incomplete","Text checked","Failed","Skipped","Not processed","Not eligible"]);
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const MAX_REPORT_BYTES=128*1024;
+// The ZIP exporter retains up to 100 entries with 30 engine and 30
+// instruction locations each. Its formatted JSON can exceed 128 KiB.
+// Keep input bounded independently of the much smaller model prompt.
+const MAX_REPORT_BYTES=1024*1024;
 const MAX_EDITOR_SIGNALS=12, MAX_ARCHIVE_ENTRIES=8;
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
 const int=(v:unknown,max=10_000_000):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0&&v<=max;
