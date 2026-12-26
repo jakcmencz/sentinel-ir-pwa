@@ -1,3 +1,4 @@
+import { pressureTest, repeat, settled } from "./ai-pressure.mjs";
 import { checkReviewLock } from "./review-lock.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -4150,4 +4151,103 @@ test("model eviction during creation disables review until the next successful c
     await page.waitForSelector('#local-ai-status[data-state="available"]');
     assert.ok(await page.locator("#local-ai-explain").isEnabled());
   } finally { await context.close(); }
+});
+
+test("agent retry of pause cannot release the MCP reservation", async () => {
+  await pressureTest(browser, appUrl, async page => {
+    const resume = page.locator("#mcp-review-resume");
+    assert.ok(await resume.isDisabled());
+    assert.ok((await resume.boundingBox()).height >= 44);
+    await page.click("#mcp-review-pause");
+    await page.waitForSelector("#local-ai-paused");
+    assert.ok(await resume.isEnabled());
+    await repeat(page, "#mcp-review-pause", 1);
+    assert.ok(await page.isVisible("#local-ai-paused"));
+    await repeat(page, "#local-ai-explain");
+    assert.equal(await page.evaluate(() => window.pressure.creates), 0);
+    await page.click("#mcp-review-resume");
+    await settled(page);
+    await repeat(page, "#mcp-review-resume");
+    assert.ok(await page.isEnabled("#mcp-review-pause"));
+  });
+});
+
+test("agent refresh burst shares one pending availability check", async () => {
+  await pressureTest(browser, appUrl, async page => {
+    const before = await page.evaluate(() => {
+      const probe = window.pressure;
+      probe.pending = new Promise(resolve => { probe.finish = resolve; });
+      return probe.checks;
+    });
+    await repeat(page, "#local-ai-check");
+    assert.equal(await page.evaluate(() => window.pressure.checks) - before, 1);
+    await page.evaluate(() => {
+      window.pressure.finish("available");
+      delete window.pressure.pending;
+    });
+    await settled(page);
+    assert.ok(await page.isEnabled("#local-ai-check"));
+  });
+});
+
+test("agent review tolerates duplicated startup progress without multiplying model probes", async () => {
+  await pressureTest(browser, appUrl, async page => {
+    const before = await page.evaluate(() => {
+      window.pressure.progress = 40;
+      return window.pressure.checks;
+    });
+    await repeat(page, "#local-ai-explain");
+    await page.waitForSelector("#local-ai-output:visible");
+    await settled(page);
+    const probe = await page.evaluate(() => window.pressure);
+    assert.equal(probe.checks - before, 3); // before create, at zero progress and before prompt
+    assert.deepEqual([probe.creates, probe.prompts, probe.destroys], [1, 1, 1]);
+  });
+});
+
+test("agent contention across four offline tabs preserves the previous review", async () => {
+  await pressureTest(browser, appUrl, async (first, open) => {
+    const pages = [first, ...await Promise.all([open(), open(), open()])];
+    for (const page of pages) {
+      await page.click("#local-ai-explain");
+      await page.waitForSelector("#local-ai-output:visible");
+      await settled(page);
+      await page.evaluate(() => { window.pressure.hold = true; });
+    }
+    const before = await Promise.all(pages.map(page => page.textContent("#local-ai-output")));
+    await Promise.all(pages.map(page => repeat(page, "#local-ai-explain")));
+    await Promise.all(pages.map(page => page.waitForFunction(() =>
+      window.pressure.prompts === 2 || document.querySelector("#local-ai-message").textContent.includes("Another Sentinel tab"))));
+    const calls = await Promise.all(pages.map(page => page.evaluate(() => window.pressure.prompts)));
+    assert.deepEqual([...calls].sort(), [1, 1, 1, 2]);
+    const winner = pages[calls.indexOf(2)];
+    assert.ok(await winner.isHidden("#local-ai-output"));
+    await winner.evaluate(() => window.pressure.finish());
+    await Promise.all(pages.map(settled));
+    assert.deepEqual(await Promise.all(pages.map(page => page.textContent("#local-ai-output"))), before);
+    for (const page of pages) {
+      assert.equal(await page.getAttribute("#local-ai-output", "data-previous"), page === winner ? null : "true");
+    }
+    assert.deepEqual(await Promise.all(pages.map(page => page.evaluate(() => window.pressure.destroys))), calls);
+  });
+});
+
+test("agent delayed clipboard acknowledgement cannot overwrite a newer review", async () => {
+  await pressureTest(browser, appUrl, async page => {
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+        writeText: () => new Promise(resolve => { window.pressure.copied = resolve; })
+      } });
+    });
+    await page.click("#local-ai-copy");
+    await page.waitForFunction(() => !!window.pressure.copied);
+    await page.click("#local-ai-explain");
+    await page.waitForSelector("#local-ai-output:visible");
+    await settled(page);
+    const message = await page.textContent("#local-ai-message");
+    await page.evaluate(() => window.pressure.copied());
+    await page.waitForFunction(async () => !(await navigator.locks.query()).held
+      .some(lock => lock.name === "sentinel-ir-pwa:clipboard-write"));
+    assert.equal(await page.textContent("#local-ai-message"), message);
+  });
 });

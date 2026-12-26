@@ -44,14 +44,16 @@ export async function checkReviewLock(browser, appUrl) {
 
     const pause = "#mcp-review-pause";
     await second.click(pause);
-    await second.waitForFunction(() => document.querySelector("#mcp-review-pause").textContent === "Resume browser AI");
+    await second.waitForSelector('#mcp-pause-status[data-state="paused"]');
+    assert.ok(await second.isDisabled(pause));
+    await second.evaluate(() => document.querySelector("#mcp-review-pause").click());
     assert.ok(await second.isDisabled("#local-ai-explain"));
     assert.ok(await second.isVisible("#local-ai-paused"));
     await start(first);
     await busy(first);
     await idle(first);
     assert.equal(await first.evaluate(() => window.probe.creates), 0);
-    await second.click(pause);
+    await second.click("#mcp-review-resume");
     await idle(second);
     await start(first);
     await first.waitForFunction(() => window.probe.prompts === 1);
