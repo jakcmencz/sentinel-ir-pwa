@@ -168,6 +168,8 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     integrity.reset();
     entries = [];
     selectedFile = null;
+    archiveName = "";
+    selectedView = null;
     page = 0;
     directories = 0;
     expandedArchives = 0;
