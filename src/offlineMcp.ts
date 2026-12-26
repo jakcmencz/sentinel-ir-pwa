@@ -47,10 +47,15 @@ export function buildOfflineMcpConfig(input: ConfigInput): { json: string; error
   }
   const separator = tools.windows ? "\\" : "/";
   const entrypoint = [tools.value, "node_modules", "sentinel-ir-mcp", "bin", "sentinel-ir-mcp.js"].join(separator);
-  const rawPatterns = input.excludes.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  // The MCP CLI trims each pattern. A private folder can legitimately begin
+  // or end with whitespace on POSIX. Silently trimming changes which files
+  // are excluded; reject ambiguous entries rather than grant wider access.
+  const rawPatterns = input.excludes.split(/\r?\n/).filter(line => line !== "");
   if (rawPatterns.length > 100) return { json: "", error: "Use at most 100 exclusion patterns." };
   const patterns: string[] = [];
   for (const raw of rawPatterns) {
+    if (raw !== raw.trim())
+      return { json: "", error: "Exclusion patterns cannot start or end with whitespace. MCP trims them, which may exclude a different path." };
     // Match the published MCP CLI's relative exclusion format.
     let pattern = raw.normalize("NFC").replace(/\\/g, "/");
     if (pattern.length > 256 || /["&|<>^%!\u0000-\u001f]/.test(pattern) ||
@@ -58,6 +63,10 @@ export function buildOfflineMcpConfig(input: ConfigInput): { json: string; error
       return { json: "", error: "Use relative exclusion patterns of at most 256 characters." };
     while (pattern.startsWith("./")) pattern = pattern.slice(2);
     pattern = pattern.replace(/\/+/g, "/").replace(/\/$/, "");
+    // A ./ prefix or trailing slash can expose whitespace that the CLI
+    // would trim during its second normalization of our generated argument.
+    if (pattern !== pattern.trim())
+      return { json: "", error: "Exclusion patterns cannot normalize to surrounding whitespace. Use a narrower allowed folder if needed." };
     // Validate again after stripping ./ and collapsing separators. Otherwise
     // .//secret or ./C:/private becomes an absolute exclusion that MCP rejects.
     if (!pattern || pattern.startsWith("/") || /^[a-z]:/i.test(pattern) ||

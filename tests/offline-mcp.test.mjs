@@ -49,3 +49,15 @@ test("Windows DOS device names, including superscripts and extensions, are rejec
   // The formatter does not impose Windows semantics on a POSIX local path.
   assert.equal(JSON.parse(buildOfflineMcpConfig({...base,project:"/work/COM¹"}).json).args.at(-1),"/work/COM¹");
 });
+
+
+test("offline MCP refuses exclusion whitespace that the CLI would trim to a different target", () => {
+  for (const excludes of [" private", "private ", "./ private", "private /", "\tprivate", "private\u00a0", " ", "normal\n private", "./\u00a0private", "private\u00a0/"]) {
+    const result = buildOfflineMcpConfig({...base, excludes});
+    assert.equal(result.json, "", JSON.stringify(excludes));
+    assert.match(result.error, /whitespace/i);
+  }
+  const valid = buildOfflineMcpConfig({...base, excludes: "\nprivate folder\nconfig/my secret.js\n./normal//dir/\n"});
+  assert.ok(valid.json, valid.error);
+  assert.deepEqual(JSON.parse(valid.json).args.slice(1,-1), ["--exclude=private folder", "--exclude=config/my secret.js", "--exclude=normal/dir"]);
+});
