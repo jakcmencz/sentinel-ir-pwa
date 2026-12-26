@@ -186,6 +186,53 @@ export function setupLocalAi() {
   let summary: Summary | undefined;
   let active: AbortController | undefined;
   let activeSession: BrowserSession | undefined;
+  const pause = $<HTMLButtonElement>("mcp-review-pause");
+  const pauseStatus = $("mcp-pause-status");
+  let releasePause: (() => void) | undefined;
+  let pauseRevision = 0;
+
+  function updateReviewButton() {
+    explain.disabled = !prompt || availability !== "available" || Boolean(active || releasePause);
+    $("local-ai-paused").hidden = !releasePause;
+  }
+
+  function resume() {
+    pauseRevision++;
+    releasePause?.();
+    releasePause = undefined;
+    pause.disabled = false;
+    pause.textContent = "Pause browser AI for MCP";
+    pauseStatus.textContent = "Pause ended. External agents run independently.";
+    updateReviewButton();
+  }
+
+  // The user explicitly holds the same lock as a browser review while
+  // working in a different app. Never infer agent activity from a copy.
+  pause.addEventListener("click", async () => {
+    if (releasePause) { resume(); return; }
+    const token = ++pauseRevision;
+    pause.disabled = true;
+    try {
+      await navigator.locks.request(REVIEW_LOCK, { ifAvailable: true }, lock => {
+        if (token !== pauseRevision) return;
+        if (!lock) {
+          pauseStatus.textContent = "Could not pause. Finish the active review or release the existing pause first.";
+          return;
+        }
+        return new Promise<void>(resolve => {
+          releasePause = resolve;
+          updateReviewButton();
+          pause.textContent = "Resume browser AI";
+          pauseStatus.textContent = "Browser reviews paused. Finish your external review before resuming.";
+          pause.disabled = false;
+        });
+      });
+    } catch {
+      if (token === pauseRevision) pauseStatus.textContent = "Cannot coordinate tabs in this browser. Check other tabs manually.";
+    } finally {
+      if (token === pauseRevision) pause.disabled = false;
+    }
+  });
 
   function setAvailability(state: string) {
     availability = state;
@@ -201,7 +248,7 @@ export function setupLocalAi() {
       unavailable: "No available browser model on this device. Local code analysis still works; use Copy offline AI prompt.",
       checking: "Checking browser model availability…"
     } as Record<string, string>)[state] || "No available browser model.";
-    explain.disabled = !prompt || state !== "available" || Boolean(active);
+    updateReviewButton();
   }
 
   async function check() {
@@ -226,7 +273,7 @@ export function setupLocalAi() {
     activeSession = undefined;
     cancel.hidden = true;
     copy.disabled = !prompt;
-    explain.disabled = !prompt || availability !== "available";
+    updateReviewButton();
     if (message) status.textContent = message;
   }
 
@@ -251,12 +298,12 @@ export function setupLocalAi() {
     preview.textContent = prompt;
     section.hidden = false;
     copy.disabled = false;
-    explain.disabled = availability !== "available";
+    updateReviewButton();
     status.textContent = "The model gets a short summary with rule descriptions and positions. Code, paths and evidence stay out of the prompt.";
   }
 
   async function generate() {
-    if (!summary || !prompt || active || availability !== "available") return;
+    if (!summary || !prompt || active || releasePause || availability !== "available") return;
     const currentSummary=summary;
     const input = browserSelectionPrompt(currentSummary);
     const id = revision;
@@ -340,7 +387,7 @@ export function setupLocalAi() {
       await navigator.locks.request(REVIEW_LOCK, { ifAvailable: true }, async lock => {
         if (!isCurrent() || controller.signal.aborted) return;
         if (!lock) {
-          status.textContent = "Another Sentinel tab is reviewing code. Finish or cancel there, then try again.";
+          status.textContent = "Another Sentinel tab is reviewing code or has paused browser AI for MCP. Finish or resume there, then try again.";
           return;
         }
         try {
@@ -376,6 +423,7 @@ export function setupLocalAi() {
   }
 
   window.addEventListener("pagehide", () => {
+    if (releasePause || pause.disabled) resume();
     if (active) stop("Explanation canceled when leaving the page. Your analysis is unchanged.");
   });
   explain.addEventListener("click", () => { void generate(); });
