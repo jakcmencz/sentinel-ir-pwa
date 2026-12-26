@@ -128,3 +128,16 @@ test("offline agent replay uses the three tool names from the built PWA", async 
     ["analyze_code", "analyze_directory", "analyze_file"]);
   assert.doesNotMatch(guide, /demo\.js|bad\.py|DEMO_PATH_08/);
 });
+
+
+test("known critical rule types precede five noncritical model selections", () => {
+  const rules = { disk_write: "Disk write", destructive_fs: "Destructive file operation", outbound_http: "Outbound request", process_exit: "Process exit", dynamic_import: "Dynamic import", env_exfiltration: "Environment exfiltration", browser_exfiltration: "Browser exfiltration" };
+  const summary = explanationSummary({analysisStatus:"complete",world:{risk:"critical"}},
+    Object.keys(rules).map((signal, i) => ({signal,line:i+1})), "javascript", rules);
+  const focus = parseSelection('{"focus":[1,2,3,4,5]}', summary);
+  const output = renderSelection(summary, focus);
+  assert.match(output, /CRITICAL/);
+  const displayed = output.split("\n").filter(line => line.startsWith("•"));
+  assert.deepEqual(displayed.slice(0,2), ["• Environment exfiltration (line 6).", "• Browser exfiltration (line 7)."]);
+  assert.match(output, /2 not shown/);
+});
