@@ -99,11 +99,11 @@ test("comparison worker is in exact offline build cache and runs after cold rest
     assert.match(await page.locator("#compare-status").textContent(),/stopped for another ZIP operation/);
     assert.equal(await page.locator("#compare-summary").isHidden(),true);
     await page.locator("#compare-start").tap(); await finished(page);
-    // Replacing an input clears the visible result immediately; a bad input
-    // must not silently retain the previous file as the selected one.
+    // A rejected replacement must explicitly identify the pair still on screen.
     await page.locator("#compare-after").setInputFiles({name:"not-zip.txt",mimeType:"text/plain",buffer:Buffer.from("not a ZIP")});
-    assert.equal(await page.locator("#compare-summary").isHidden(),true);
-    assert.equal(await page.locator("#compare-start").isDisabled(),true);
+    assert.match(await page.locator("#compare-status").innerText(), /Newer file rejected.*older\.zip.*newer\.zip/);
+    assert.equal(await page.locator("#compare-summary").isVisible(),true);
+    assert.equal(await page.locator("#compare-start").isEnabled(),true);
     await page.locator("#compare-after").setInputFiles(newer);
     await page.locator("#compare-start").tap(); await finished(page);
     await page.locator("#compare-clear").tap();
