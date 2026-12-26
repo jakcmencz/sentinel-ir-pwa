@@ -65,7 +65,29 @@ load.onclick=async()=>{const p=modelProfile(select.value),file=fileInput.files?.
     }}finally{if(timer!==undefined)clearTimeout(timer);await destroyModel();release();if(releaseLock===release)releaseLock=undefined;}});}catch{if(!ctrl.signal.aborted)status("error","This browser could not coordinate a local model session.");}finally{if(loadController===ctrl)loadController=undefined;refreshControls();}};
 unload.onclick=()=>{if(reviewController)reviewStatus.textContent="Review canceled. Load a model to review this report again.";void closeModel("Model unloaded. The review lock is released.");};
 function newReport(){reportRevision++;cancelReviewOperation?.("Report changed");report=parseLocalReport(input.value);output.hidden=true;output.textContent="";reviewStatus.textContent=report?"Report normalized locally. Only fixed findings and counters can reach the model.":input.value.trim()?"This is not a supported current Sentinel report. Paste the offline prompt or path-free agent JSON; raw code is not accepted.":"Paste a Sentinel report.";refreshControls();}
-input.addEventListener("input",newReport);clear.onclick=()=>{input.value="";newReport();};paste.onclick=async()=>{const revision=reportRevision;try{const value=await navigator.clipboard.readText();if(revision===reportRevision){input.value=value;newReport();}}catch{if(revision===reportRevision)reviewStatus.textContent="Clipboard unavailable. Paste manually.";}};
+input.addEventListener("input",newReport);clear.onclick=()=>{input.value="";newReport();};
+function acceptReportPaste(value: string): boolean {
+  if (parseLocalReport(value)) return true;
+  reviewStatus.textContent = "Paste a valid offline prompt or path-free agent JSON. The current report is unchanged.";
+  return false;
+}
+input.addEventListener("paste", event => {
+  if (!report || !event.clipboardData) return;
+  const next = input.value.slice(0, input.selectionStart) + event.clipboardData.getData("text/plain") +
+    input.value.slice(input.selectionEnd);
+  if (!acceptReportPaste(next)) event.preventDefault();
+});
+paste.onclick = async () => {
+  const revision = reportRevision;
+  try {
+    const value = await navigator.clipboard.readText();
+    if (revision !== reportRevision || !acceptReportPaste(value)) return;
+    input.value = value;
+    newReport();
+  } catch {
+    if (revision === reportRevision) reviewStatus.textContent = "Clipboard unavailable. Paste manually.";
+  }
+};
 review.onclick=async()=>{
   if(!model||!profile||!report||reviewController||!ready||loadController)return;
   const currentModel=model,p=profile,r=report,revision=++reportRevision;

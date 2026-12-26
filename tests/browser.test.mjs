@@ -531,10 +531,12 @@ test("quick examples, line jumps and edits stay in sync on a touch screen", asyn
   assert.match(await page.innerText("#incomplete-warning"), /Line 1, column 20/);
   assert.doesNotMatch(await page.innerText("#no-signals"), /✓|No risk signals reported/);
   await page.tap(".parse-location");
-  assert.equal(await selectedLine(), "function greet(name {");
+  assert.equal(await selectedLine(), "");
+  assert.equal(await page.locator("#source").evaluate(el => el.selectionStart), 19);
   const top = () => page.locator("#source").evaluate(el => el.getBoundingClientRect().top + scrollY);
   const before = await top();
-  await page.keyboard.insertText("function greet(name) {");
+  await page.keyboard.insertText(")");
+  assert.equal((await page.inputValue("#source")).split("\n")[0], "function greet(name) {");
   assert.equal(await top(), before, "the first edit must not move the editor");
   assert.equal(await page.isVisible("#review-guide"), false);
   assert.equal(await page.locator(".parse-location").count(), 0);
@@ -4250,4 +4252,90 @@ test("agent delayed clipboard acknowledgement cannot overwrite a newer review", 
       .some(lock => lock.name === "sentinel-ir-pwa:clipboard-write"));
     assert.equal(await page.textContent("#local-ai-message"), message);
   });
+});
+
+test("ZIP paging focuses the first visible entry even on a short final page", async () => {
+  const page = await browser.newPage({viewport:{width:360,height:800}, isMobile:true, hasTouch:true});
+  try {
+    await page.goto(appUrl);
+    await page.waitForSelector('#offline-status[data-cache="ready"]');
+    await page.context().setOffline(true);
+    const archive = n => {
+      const files = Array.from({length:26}, (_,i) => ({name:"file"+i+".js",content:"const n="+n+";"}));
+      const sums = files.map(f => "0".repeat(64)+"  "+f.name+"\n").join("");
+      return {name:n+".zip", mimeType:"application/zip", buffer:makeZip([...files,{name:"SHA256SUMS",content:sums}])};
+    };
+    const check = async id => {
+      for (const direction of ["next","prev"]) {
+        await page.tap("#"+id+"-"+direction);
+        const first = page.locator("#"+id+"-list li").first();
+        assert.ok(await first.evaluate(el => document.activeElement===el && el.getBoundingClientRect().top>=-1 &&
+          el.getBoundingClientRect().top<innerHeight), id+" "+direction);
+      }
+    };
+    await page.setInputFiles("#archive-input",archive(1));
+    await page.waitForSelector('#archive-panel[data-scan="finished"]');
+    await page.tap("#archive-integrity-run");
+    await page.tap("#archive-integrity-details > summary");
+    await check("archive-integrity");
+    await page.tap("#archive-detail > summary");
+    await page.selectOption("#archive-filter","all");
+    await check("archive");
+    await page.tap("#compare-panel > summary");
+    await page.setInputFiles("#compare-before",archive(1));
+    await page.setInputFiles("#compare-after",archive(2));
+    await page.tap("#compare-start");
+    await page.waitForSelector('#compare-panel[data-comparison="complete"]');
+    await page.tap("#compare-results > summary");
+    await check("compare");
+  } finally { await page.close(); }
+});
+
+test("MCP configuration stays in the original tab when opening notices", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(appUrl);
+    const warns = () => page.evaluate(() => !window.dispatchEvent(new Event("beforeunload",{cancelable:true})));
+    await page.click("#mcp-offline > summary");
+    assert.equal(await warns(),false);
+    await page.fill("#mcp-offline-tools","/home/local");
+    await page.fill("#mcp-offline-project","/home/project");
+    assert.equal(await warns(),true);
+    const config = await page.textContent("#mcp-offline-config");
+    const [notices] = await Promise.all([page.context().waitForEvent("page"), page.click('.footer a[href="licenses/"]')]);
+    await notices.close();
+    assert.equal(await page.inputValue("#mcp-offline-project"),"/home/project");
+    assert.equal(await page.textContent("#mcp-offline-config"),config);
+    await page.fill("#mcp-offline-tools","");
+    await page.fill("#mcp-offline-project","");
+    assert.equal(await warns(),false);
+  } finally { await page.close(); }
+});
+
+test("local model paste keeps a valid report on wrong or empty clipboard", async () => {
+  const context = await browser.newContext({permissions:["clipboard-read","clipboard-write"]});
+  try {
+    const page = await context.newPage();
+    await page.goto(appUrl);
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    const original = await page.textContent("#local-ai-preview");
+    assert.ok(original.length > 100);
+    await page.goto(appUrl+"local-models/");
+    const write = value => page.evaluate(s => navigator.clipboard.writeText(s),value);
+    await write(original);
+    await page.click("#paste-report");
+    await page.waitForFunction(() => document.querySelector("#report").value.length>100);
+    for (const bad of ["not a report",""]) {
+      await write(bad);
+      await page.click("#paste-report");
+      await page.waitForFunction(() => document.querySelector("#review-status").textContent.includes("unchanged"));
+      assert.equal(await page.inputValue("#report"),original);
+      await page.fill("#report",original);
+    }
+    await write("wrong");
+    await page.focus("#report");
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Control+v");
+    assert.equal(await page.inputValue("#report"),original);
+  } finally { await context.close(); }
 });

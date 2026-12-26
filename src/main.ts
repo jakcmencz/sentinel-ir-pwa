@@ -75,6 +75,8 @@ let hasUserSource = false;
 let hasUnsavedChanges = false;
 let archiveUnsaved = false;
 let comparisonUnsaved = false;
+let configUnsaved = false;
+let configRevision = 0;
 let archiveRevision = 0;
 let deferredInstallPrompt: BeforeInstallPromptEvent | null = null;
 let openArchive: ((file: File, navigate?: boolean) => void) | undefined;
@@ -427,7 +429,7 @@ function renderGuidance(compact: CompactIr, signals: RiskSignal[], language: str
       const jump = element("button", "parse-location",
         "Line " + problem.line + (problem.column > 0 ? ", column " + problem.column : ""));
       jump.type = "button";
-      jump.addEventListener("click", () => jumpToLine(problem.line));
+      jump.addEventListener("click", () => jumpToLine(problem.line, problem.column));
       warning.append(jump, problem.expected ? " Expected “" + problem.expected + "”." : " Check the syntax here.");
     } else {
       warning.append(typeof reason === "string" ? reason : "The parser could not read the entire file.");
@@ -502,17 +504,23 @@ function renderSize(source: string, compactJson: string): void {
   note.append(" Size uses minified JSON. Copy JSON includes formatting.");
 }
 
-function jumpToLine(line: number): void {
+function jumpToLine(line: number, column?: number): void {
   const rows = sourceArea.value.split("\n");
   if (line < 1 || line > rows.length) return;
   let start = 0;
   for (let index = 0; index < line - 1; index++) start += rows[index].length + 1;
   sourceArea.focus({ preventScroll: true });
   sourceArea.scrollIntoView({ block: "center" });
-  sourceArea.setSelectionRange(start, start + rows[line - 1].length);
+  const length = rows[line - 1].length;
+  if (column === undefined) {
+    sourceArea.setSelectionRange(start, start + length);
+  } else {
+    const caret = start + Math.min(length, Math.max(0, column - 1));
+    sourceArea.setSelectionRange(caret, caret);
+  }
   const lineHeight = Number.parseFloat(getComputedStyle(sourceArea).lineHeight) || 22;
   sourceArea.scrollTop = Math.max(0, (line - 3) * lineHeight);
-  sourceArea.scrollLeft = 0;
+  if (column === undefined) sourceArea.scrollLeft = 0;
 }
 
 function showResults(): void {
@@ -1174,6 +1182,7 @@ function setupNetworkAndUpdates(): void {
   let hadController = Boolean(navigator.serviceWorker?.controller);
   let activated = false;
   let requestedRevision: number | null = null;
+  let requestedConfigRevision: number | null = null;
   let requestedArchiveRevision: number | null = null;
   let updateTimer: number | undefined;
   let registering = false;
@@ -1203,13 +1212,14 @@ function setupNetworkAndUpdates(): void {
     hasUnsavedChanges = false;
     archiveUnsaved = false;
     comparisonUnsaved = false;
+    configUnsaved = false;
     window.location.reload();
   };
   const handleActivation = (): void => {
     if (activated) return;
     activated = true;
     window.clearTimeout(updateTimer);
-    if (requestedRevision === sourceRevision && requestedArchiveRevision === archiveRevision && !localAi?.blocksReload()) {
+    if (requestedRevision === sourceRevision && requestedArchiveRevision === archiveRevision && requestedConfigRevision === configRevision && !localAi?.blocksReload()) {
       reloadApprovedSource();
       return;
     }
@@ -1334,13 +1344,14 @@ function setupNetworkAndUpdates(): void {
       return;
     }
     button.removeAttribute("title");
-    if ((hasUserSource && sourceArea.value.length || archiveUnsaved || comparisonUnsaved) &&
-        !window.confirm("Update and reload Sentinel-IR now? Your current source code, ZIP selections and results are not saved and will be lost.")) return;
+    if ((hasUserSource && sourceArea.value.length || archiveUnsaved || comparisonUnsaved || configUnsaved) &&
+        !window.confirm("Update and reload Sentinel-IR now? Your current source code, ZIP selections, results and MCP settings are not saved and will be lost.")) return;
     if (activated) {
       reloadApprovedSource();
       return;
     }
     requestedRevision = sourceRevision;
+    requestedConfigRevision = configRevision;
     requestedArchiveRevision = archiveRevision;
     button.disabled = true;
     button.textContent = "Updating…";
@@ -1687,7 +1698,7 @@ function setupFullscreenSourceViewer(syncTouchMode: () => void): void {
 
 function setupUnsavedChangesWarning(): void {
   window.addEventListener("beforeunload", (event: BeforeUnloadEvent) => {
-    if ((!hasUnsavedChanges || sourceArea.value.length === 0) && !archiveUnsaved && !comparisonUnsaved) return;
+    if ((!hasUnsavedChanges || sourceArea.value.length === 0) && !archiveUnsaved && !comparisonUnsaved && !configUnsaved) return;
     event.preventDefault();
     event.returnValue = "";
   });
@@ -1750,6 +1761,9 @@ function setupMcpIntegration(): void {
   let configAction = 0;
   const updateConfig = (): void => {
     configAction++;
+    configRevision++;
+    configUnsaved = Boolean(tools.value || project.value || excludes.value || node.value !== node.defaultValue ||
+      client.value !== client.options[0].value);
     const built = buildOfflineMcpConfig({ client: client.value, node: node.value, tools: tools.value, project: project.value, excludes: excludes.value });
     json = built.json;
     result.textContent = json || "No configuration yet.";
