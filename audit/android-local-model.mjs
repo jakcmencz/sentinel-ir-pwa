@@ -93,6 +93,27 @@ const info=()=>evalJS("({model:document.querySelector('#model-status')?.textCont
 const state=(id,value)=>evalJS("document.getElementById("+JSON.stringify(id)+")?.dataset.state==="+JSON.stringify(value));
 async function go(url){await cdp("Page.navigate",{url});await sleep(1000);}
 async function loadReport(value){await evalJS("(()=>{let e=document.querySelector('#report');e.value="+JSON.stringify(JSON.stringify(value))+";e.dispatchEvent(new Event('input',{bubbles:true}));return !document.querySelector('#review').disabled})()");}
+async function chooseNativeFile(){
+  await tap("#model-file","Choose the saved .gguf file");
+  let rootOpened=false,downloadsTries=0;
+  for(let i=0;i<24;i++){
+    await sleep(900);
+    let ui=nodes(dump());
+    console.log("Picker UI",ui.filter(n=>n.label||n.id).map(n=>[n.label,n.id,n.cls].filter(Boolean).join(" / ")).join(" | ").slice(0,3500));
+    let f=ui.find(n=>n.label==="qwen-coder.gguf"&&n.bounds);
+    if(f){nativeTap(f);await sleep(1300);if(await evalJS("document.getElementById('model-file').files?.[0]?.size===491400064").catch(()=>false))return;continue;}
+    let d=ui.find(n=>/^(Downloads|Download)$/i.test(n.label||"")&&n.bounds);
+    if(d&&downloadsTries<2){nativeTap(d);downloadsTries++;await sleep(1000);continue;}
+    let roots=ui.find(n=>/^(Show roots|Open navigation drawer|Show navigation drawer|Browse files)$/i.test(n.label||"")&&n.bounds);
+    if(roots&&!rootOpened){nativeTap(roots);rootOpened=true;await sleep(900);continue;}
+    let files=ui.find(n=>/^(Files|File manager|Documents|Browse)$/i.test(n.label||"")&&n.bounds);
+    if(files){nativeTap(files);await sleep(1000);continue;}
+    let android=ui.find(n=>/^(Pixel 6|Android SDK built for x86_64|Internal storage|Internal shared storage)$/i.test(n.label||"")&&n.bounds);
+    if(android){nativeTap(android);await sleep(1000);continue;}
+    if(await evalJS("document.getElementById('model-file').files?.[0]?.size===491400064").catch(()=>false))return;
+  }
+  throw Error("Native Android picker could not select the model");
+}
 async function outcome(){await waitFor(()=>evalJS("!document.querySelector('#output').hidden"),140000);return evalJS("({status:document.querySelector('#review-status').textContent,output:document.querySelector('#output').textContent})");}
 try {
   await step("Warm core and verify actual Brave build",async()=>{await openReady();await waitFor(()=>evalJS("document.querySelector('#offline-status')?.dataset.cache==='ready'"),120000);must(await evalJS("!!navigator.brave&&navigator.onLine&&document.querySelector('#app-build').textContent==="+JSON.stringify(BUILD)),"Wrong build or browser");});
@@ -101,7 +122,7 @@ try {
   if(failures.length)throw Error(failures.join("; "));
   await step("Airplane mode plus origin stopped, offline runner and core reload",async()=>{adb("reverse","--remove","tcp:4180");process.kill(Number(process.env.AUDIT_SERVER_PID),"SIGTERM");adb("shell","cmd","connectivity","airplane-mode","enable");adb("shell","svc","wifi","disable");adb("shell","svc","data","disable");await sleep(2500);offline=true;console.log("Radio",radio());must(radio().airplane==="1"&&radio().wifi==="0"&&radio().mobileData==="0","Unexpected radio "+JSON.stringify(radio()));await cdp("Page.reload");await waitFor(()=>state("runtime-status","ready"),90000);must(!await evalJS("navigator.onLine"),"Unexpected network online");await go(URL);await waitFor(()=>evalJS("document.querySelector('#offline-status')?.dataset.cache==='ready'"),90000);await go(runner);await waitFor(()=>state("runtime-status","ready"),90000);});
   if(failures.length)throw Error(failures.join("; "));
-  await step("Load real pinned Qwen Coder model from Android file",async()=>{let start=Date.now();await cdp("DOM.enable");const d=await cdp("DOM.getDocument");const {nodeId}=await cdp("DOM.querySelector",{nodeId:d.root.nodeId,selector:"#model-file"});await cdp("DOM.setFileInputFiles",{nodeId,files:["/sdcard/Download/qwen-coder.gguf"]});must(await evalJS("document.getElementById('model-file').files?.[0]?.size===491400064"),"Android file was not selected");await tap("#model-load","Verify and load model");await waitFor(async()=>{const s=await info();if(s.model)console.log("Loading",s.model);return await state("model-status","loaded")||await state("model-status","error");},180000);must(await state("model-status","loaded"),"Model load failed "+JSON.stringify(await info()));console.log("Model load milliseconds",Date.now()-start);});
+  await step("Load real pinned Qwen Coder model from Android file",async()=>{let start=Date.now();await chooseNativeFile();must(await evalJS("document.getElementById('model-file').files?.[0]?.size===491400064"),"Android native file was not selected");await tap("#model-load","Verify and load model");await waitFor(async()=>{const s=await info();if(s.model)console.log("Loading",s.model);return await state("model-status","loaded")||await state("model-status","error");},180000);must(await state("model-status","loaded"),"Model load failed "+JSON.stringify(await info()));console.log("Model load milliseconds",Date.now()-start);});
   if(failures.length)throw Error(failures.join("; "));
   await step("Actual offline editor review",async()=>{await loadReport(report.editor[0].summary);let start=Date.now();await tap("#review","Review locally");const o=await outcome();console.log("Editor",Date.now()-start,o.status,o.output);must(/Local model prioritized/.test(o.status)&&/Reported risk: CRITICAL/.test(o.output)&&!/CANARY|example\.invalid/.test(o.output),"No real constrained inference or incorrect result");});
   await step("Actual offline ZIP review",async()=>{await loadReport(report.archive);let start=Date.now();await tap("#review","Review locally");const o=await outcome();console.log("ZIP",Date.now()-start,o.status,o.output);must(/Local model prioritized/.test(o.status)&&/reported risk CRITICAL/.test(o.output)&&!/CANARY/.test(o.output),"ZIP inference not confirmed");});

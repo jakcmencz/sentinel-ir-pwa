@@ -80,6 +80,7 @@ jobs:
           curl --fail --location --retry 2 --max-time 240 -o "$RUNNER_TEMP/qwen-coder.gguf" 'https://huggingface.co/Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF/resolve/ebb2015119c907b064c512bf053e945850b5875f/qwen2.5-coder-0.5b-instruct-q4_k_m.gguf'
           echo "1d9614638d18024d0fbb36575a15f1302a3adf044df10345688ec4f6e1c4ff32  $RUNNER_TEMP/qwen-coder.gguf" | sha256sum --check
           adb push "$RUNNER_TEMP/qwen-coder.gguf" /sdcard/Download/qwen-coder.gguf
+          adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/qwen-coder.gguf || true
           ANDROID_AUDIT_URL='http://127.0.0.1:4180/sentinel-ir-pwa/' ANDROID_AUDIT_BUILD="${GITHUB_SHA:0:8}" AUDIT_SERVER_PID="$server_pid" node audit/android-local-model.mjs
       - name: Save regression evidence
         if: always()
