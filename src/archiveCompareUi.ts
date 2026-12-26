@@ -109,20 +109,25 @@ export function setupArchiveComparison(verifyReadyAfterFailure: () => void, repo
     // a new file selection and must not silently erase the current pair.
     input.value = "";
     if (!candidate) return;
+    if (isReloadRequired()) return;
+    const zip = isZipFile(candidate);
+    if (!zip || candidate.size > MAX_ZIP_BYTES) {
+      const reason = !zip ? "Choose a ZIP archive." : "Each ZIP must be at most 16 MiB.";
+      const side = index === 0 ? "Older" : "Newer";
+      const retained = !summary.hidden && files[0] && files[1]
+        ? ` Results still compare “${displayFileName(files[0].name)}” with “${displayFileName(files[1].name)}”.`
+        : " Current selection unchanged.";
+      message.textContent = `${side} file rejected. ${reason}${retained}`;
+      if (!files[0] && !files[1]) panel.dataset.comparison = "error";
+      return;
+    }
     stop();
     discard();
-    files[index] = null;
+    files[index] = candidate;
     const name = $(index === 0 ? "compare-before-name" : "compare-after-name");
-    if (!isZipFile(candidate) || candidate.size > MAX_ZIP_BYTES) {
-      name.textContent = "No file selected";
-      message.textContent = !isZipFile(candidate) ? "Choose a ZIP archive." : "Each ZIP must be at most 16 MiB.";
-      panel.dataset.comparison = "error";
-    } else {
-      files[index] = candidate;
-      name.textContent = displayFileName(candidate.name) || "Selected ZIP";
-      message.textContent = files[0] && files[1] ? "Ready to compare locally." : "Choose both ZIPs to compare.";
-      panel.dataset.comparison = "idle";
-    }
+    name.textContent = displayFileName(candidate.name) || "Selected ZIP";
+    message.textContent = files[0] && files[1] ? "Ready to compare locally." : "Choose both ZIPs to compare.";
+    panel.dataset.comparison = "idle";
     updateButton();
     clear.disabled = !files[0] && !files[1];
     reportChanged(!!(files[0] || files[1]));
