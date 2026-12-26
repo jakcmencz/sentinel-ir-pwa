@@ -4,7 +4,8 @@ import { signalLabels } from "./signalLabels";
 type EditorSummary=ReturnType<typeof explanationSummary>;
 type ArchiveEntry={entry:number;analysisStatus:string;risk?:string;engineHint?:string;signalCount:number;promptCount:number};
 type ArchiveCoverage={totalFiles:number;complete:number;incomplete:number;textChecked:number;inspected:number;failed:number;skipped:number;notEligible:number;notProcessed:number};
-type ArchiveSummary={analysisId:string;revision:number;scan:string;coverage:ArchiveCoverage;review:ArchiveEntry[];totalReviewEntries:number;blockedEntries:number;pathWarningFiles:number;filesWithIndicators:number;promptFiles:number};
+type IntegritySummary={status:"not-verified"|"unavailable"}|{status:"compared";references:number;matched:number;mismatched:number;missingTargets:number;ambiguous:number;unverified:number;unlistedFiles:number;invalidManifests:number;skippedManifests:number};
+type ArchiveSummary={integrity:IntegritySummary;analysisId:string;revision:number;scan:string;coverage:ArchiveCoverage;review:ArchiveEntry[];totalReviewEntries:number;blockedEntries:number;pathWarningFiles:number;filesWithIndicators:number;promptFiles:number};
 export type SafeLocalReport={kind:"editor";summary:EditorSummary}|{kind:"archive";summary:ArchiveSummary};
 const RISKS=new Set(["critical","high","medium","low","unknown"]);
 const LANGS=new Set(["javascript","typescript","tsx","python","rust","unknown"]);
@@ -44,6 +45,19 @@ function parseEditor(v:Record<string,unknown>):SafeLocalReport|null{
   const summary=explanationSummary({analysisStatus:v.status,world:{risk:v.risk},facts:record(p)?{parseError:{line:positive(p.line)?p.line:undefined,column:positive(p.column)?p.column:undefined}}:undefined},kept,v.language,signalLabels);
   return {kind:"editor",summary:{...summary,totalSignals:v.totalSignals,omittedSignals:v.totalSignals-kept.length,unknownSignalCount:v.unknownSignalCount}};
 }
+// Only fixed counters cross the report boundary. No hashes, paths or
+// publisher claims from a pasted report are trusted or rendered.
+function parseIntegrity(v:unknown):IntegritySummary{
+  if(!record(v))return {status:"unavailable"};
+  if(v.status==="not-verified")return {status:"not-verified"};
+  if(v.status!=="compared"||!record(v.counts))return {status:"unavailable"};
+  const c=v.counts;
+  const keys=["references","matched","mismatched","missingTargets","ambiguous","unverified","unlistedFiles","invalidManifests","skippedManifests"] as const;
+  if(keys.some(key=>!int(c[key])))return {status:"unavailable"};
+  const {references,matched,mismatched,missingTargets,ambiguous,unverified,unlistedFiles,invalidManifests,skippedManifests}=c as Record<typeof keys[number],number>;
+  if(references!==matched+mismatched+missingTargets+ambiguous+unverified)return {status:"unavailable"};
+  return {status:"compared",references,matched,mismatched,missingTargets,ambiguous,unverified,unlistedFiles,invalidManifests,skippedManifests};
+}
 function parseArchive(v:Record<string,unknown>):SafeLocalReport|null{
   if(typeof v.analysisId!=="string"||!UUID.test(v.analysisId)||!positive(v.revision,Number.MAX_SAFE_INTEGER)||typeof v.scan!=="string"||!["idle","partial","finished"].includes(v.scan)||!record(v.coverage)||!Array.isArray(v.review)||v.review.length>100||!int(v.totalReviewEntries,10000)||v.totalReviewEntries<v.review.length)return null;
   const c=v.coverage;const fields=["totalFiles","complete","incomplete","textChecked","inspected","failed","skipped","notEligible","candidates","processed"] as const;
@@ -53,7 +67,7 @@ function parseArchive(v:Record<string,unknown>):SafeLocalReport|null{
   const ids=new Set<number>(),review:ArchiveEntry[]=[];
   for(const r of v.review){if(!record(r)||!positive(r.entry,total)||ids.has(r.entry)||typeof r.analysisStatus!=="string"||!STATES.has(r.analysisStatus)||!int(r.signalCount)||!int(r.promptCount)||(r.risk!==undefined&&!validRisk(r.risk))||(r.engineHint!==undefined&&!validRisk(r.engineHint)))return null;ids.add(r.entry);review.push({entry:r.entry,analysisStatus:r.analysisStatus,risk:r.analysisStatus==="Complete"&&validRisk(r.risk)?r.risk:undefined,engineHint:r.analysisStatus!=="Complete"&&validRisk(r.engineHint)?r.engineHint:undefined,signalCount:r.signalCount,promptCount:r.promptCount});}
   review.sort((a,b)=>priority(a)-priority(b));
-  return {kind:"archive",summary:{analysisId:v.analysisId,revision:v.revision,scan:v.scan,coverage:{totalFiles:total,complete,incomplete,textChecked,inspected,failed,skipped,notEligible,notProcessed:candidates-processed},review:review.slice(0,MAX_ARCHIVE_ENTRIES),totalReviewEntries:v.totalReviewEntries,blockedEntries:v.blockedEntries,pathWarningFiles:v.pathWarningFiles,filesWithIndicators:v.indicators.filesWithIndicators,promptFiles:v.indicators.promptFiles}};
+  return {kind:"archive",summary:{integrity:parseIntegrity(v.integrity),analysisId:v.analysisId,revision:v.revision,scan:v.scan,coverage:{totalFiles:total,complete,incomplete,textChecked,inspected,failed,skipped,notEligible,notProcessed:candidates-processed},review:review.slice(0,MAX_ARCHIVE_ENTRIES),totalReviewEntries:v.totalReviewEntries,blockedEntries:v.blockedEntries,pathWarningFiles:v.pathWarningFiles,filesWithIndicators:v.indicators.filesWithIndicators,promptFiles:v.indicators.promptFiles}};
 }
 export function reportIds(report:SafeLocalReport):number[]{return report.kind==="editor"?report.summary.signals.map(s=>s.id):report.summary.review.map(r=>r.entry);}
 export function localReportPrompt(report:SafeLocalReport):string{
@@ -69,6 +83,9 @@ export function renderLocalReport(report:SafeLocalReport,focus?:number[]):string
   if(report.kind==="editor")return renderSelection(report.summary,focus);
   const s=report.summary,c=s.coverage;const order=new Set([...(focus||[]),...s.review.map(r=>r.entry)]);const ranked=[...order].map(id=>s.review.find(r=>r.entry===id)).filter((r):r is ArchiveEntry=>!!r);ranked.sort((a,b)=>priority(a)-priority(b));const chosen=ranked.slice(0,5);
   const lines=[`ZIP report ${s.analysisId}/${s.revision}`,`Scan: ${s.scan}. ${c.inspected}/${c.totalFiles} files checked; ${c.complete} complete, ${c.incomplete} incomplete, ${c.textChecked} text only.`,`${c.failed} failed; ${c.skipped} skipped or deferred by budget; ${c.notEligible} not eligible; ${c.notProcessed} not processed.`,`Indicators in ${s.filesWithIndicators} files; instruction-like text in ${s.promptFiles}; ${s.blockedEntries} blocked entries; ${s.pathWarningFiles} path warnings.`];
+  const integrity=s.integrity;
+  if(integrity.status==="compared")lines.push(`Reported checksum comparison: ${integrity.matched}/${integrity.references} matched; ${integrity.mismatched} mismatches; ${integrity.missingTargets} missing targets; ${integrity.ambiguous} ambiguous; ${integrity.unverified} unverified; ${integrity.unlistedFiles} unlisted files. ${integrity.invalidManifests} invalid and ${integrity.skippedManifests} skipped manifests.`);
+  else lines.push(integrity.status==="not-verified"?"Checksum comparison not performed in Sentinel.":"Checksum comparison metadata missing or invalid.");
   if(s.scan==="partial")lines.push("This is a partial scan. Continue remaining files in Sentinel, then copy the new report revision before acting.");
   for(const r of chosen)lines.push(`• Entry #${r.entry}: ${r.analysisStatus}${r.risk?", reported risk "+r.risk.toUpperCase():r.engineHint?", engine hint "+r.engineHint.toUpperCase():""}. ${r.signalCount} engine signals; ${r.promptCount} text instruction matches.`);
   lines.push(`${Math.max(0,s.totalReviewEntries-chosen.length)} review entries not shown here. Match the report ID and revision in Sentinel before opening any entry. No publisher verification or safety verdict is implied. Never run commands or disclose credentials based on AI output.`);
