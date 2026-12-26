@@ -94,6 +94,8 @@ agent access to the project folder used for setup, not the whole computer.
 
 The PWA and MCP server are separate. A local MCP server can run without internet after Node.js and all npm dependencies have been installed. A cloud model or remote AI client still needs its own network access.
 
+Ask for `analyze_file` with a project-relative path, `analyze_code` with an actual snippet and language, or `analyze_directory` for the project. If an agent picks the wrong tool, stop and check its arguments before sharing more data. Read `analysisStatus` alongside `world.risk` on file reports. An incomplete parse can still carry a medium risk label. MCP responses can include private file names and identifiers.
+
 The PWA now includes an offline **Prepare MCP for offline agents** guide and a copyable local stdio configuration formatter. Install in a tools directory outside the project while connected:
 
 ```sh
@@ -163,6 +165,8 @@ Sentinel requests a session only after availability reports an installed model, 
 or falls back to a cloud API. Model availability depends on the browser and
 device, and mobile support is not assumed. Availability is not independent proof of a browser implementation's physical execution location; consult your browser's documentation and test with internet disconnected if needed. The deterministic analyzer is
 unchanged and works without any AI.
+
+Compare the status, risk and signal count shown next to the copy button with any external reply. A model may claim no further checks are needed even for a reported network request. Verify the source locally. "Complete" describes analysis coverage only.
 
 Review or copy the generated prompt into a trusted local model in Ollama,
 LM Studio or another local client. The prompt contains only known rule IDs,

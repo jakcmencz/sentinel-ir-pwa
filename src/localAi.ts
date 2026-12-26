@@ -81,11 +81,15 @@ type Summary = ReturnType<typeof explanationSummary>;
 // be constrained by Sentinel.
 export function explanationPrompt(report: Report, signals: Finding[], language: string, rules: Readonly<Record<string, string>>): string {
   const summary=explanationSummary(report,signals,language,rules);
-  return "Explain this static-analysis summary in plain English, in at most 5 short bullets. " +
-    "Describe reported findings, their line numbers and cautious next checks. " +
-    "Do not invent code, causes, fixes, or missing findings. This is not a security verdict; " +
-    "low risk or no signals never proves safety, and incomplete analysis may miss risks. " +
-    "If insufficient evidence, say so. Do not request secrets, credentials, commands, links, downloads or permissions. No tool use or code execution.\n\n" + JSON.stringify(summary, null, 2);
+  const review = summary.status === "incomplete"
+    ? "Analysis incomplete. Resolve the issue and analyze again."
+    : summary.totalSignals ? "Verify the findings in the source before deciding."
+    : "Safety is unknown. Review the source manually.";
+  return "No tool use or code execution. Do not request secrets, credentials, commands, links, downloads or permissions. " +
+    "Use exactly three bullets. Copy risk and analysis status verbatim. " +
+    "Give only reported findings and line numbers. Mention any omitted signals. " +
+    'End with the exact sentence "' + review + '" Do not give clearance or speculate.\n\n' +
+    JSON.stringify(summary, null, 2);
 }
 
 // The native model is not a trusted author. It may choose a few existing
@@ -174,6 +178,7 @@ export function setupLocalAi() {
   const refresh = $<HTMLButtonElement>("local-ai-check");
   const status = $("local-ai-message");
   const availabilityNote = $("local-ai-availability");
+  const checkpoint = $("local-ai-checkpoint");
   const preview = $("local-ai-preview");
   const output = $("local-ai-output");
   let availability = "checking";
@@ -234,6 +239,7 @@ export function setupLocalAi() {
     section.hidden = true;
     section.open = false;
     copy.disabled = true;
+    checkpoint.textContent = "";
     preview.textContent = "";
     output.textContent = "";
     output.hidden = true;
@@ -244,6 +250,11 @@ export function setupLocalAi() {
     reset();
     summary=explanationSummary(report,signals,language,rules);
     prompt = explanationPrompt(report, signals, language, rules);
+    checkpoint.textContent = `Sentinel · Analysis ${summary.status} · ${summary.status === "complete" ? "Risk" : "Engine hint"} ${summary.risk.toUpperCase()} · Signals: ${summary.totalSignals}` +
+      (summary.omittedSignals ? ` (${summary.omittedSignals} omitted from the prompt)` : "") +
+      (summary.parseLocation?.line ? `. Parser location: line ${summary.parseLocation.line}` +
+        (summary.parseLocation.column ? `, column ${summary.parseLocation.column}` : "") : "") +
+      (summary.status === "incomplete" ? ". Results may be missing. Analyze again after resolving the issue." : summary.totalSignals ? "." : ". Zero signals cannot establish safety.");
     preview.textContent = prompt;
     section.hidden = false;
     copy.disabled = false;
@@ -353,7 +364,7 @@ export function setupLocalAi() {
     if (!prompt) return;
     try {
       await writeClipboardText(prompt);
-      if (id === revision) status.textContent = "Prompt copied. Paste into your trusted offline model.";
+      if (id === revision) status.textContent = "Prompt copied. Verify any reply against Sentinel. An external model cannot clear a finding.";
     } catch (error) {
       if (id === revision) {
         (preview.closest("details") as HTMLDetailsElement).open = true;
