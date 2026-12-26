@@ -148,11 +148,47 @@ async function clipboardHandoff(kind,expected){
   await tap("#archive-integrity-run","Verify SHA-256");await waitFor(()=>evalJS("!document.querySelector('#archive-integrity-summary').hidden"),120000);
   const identity=await evalJS("document.querySelector('#archive-report-identity').textContent");console.log("ARCHIVE",kind,identity,await evalJS("document.querySelector('#archive-summary').textContent"));
   await tap("#archive-copy-agent","Copy path-free agent summary");await waitFor(()=>evalJS("/copied|failed|unavailable/i.test(document.querySelector('#archive-report-status').textContent)"),30000);let copy=await evalJS("document.querySelector('#archive-report-status').textContent");console.log("NATIVE COPY",kind,copy);must(/copied/i.test(copy),"Actual Android clipboard copy not confirmed: "+copy);
-  await focus(runner);await tap("#paste-report","Paste report");
-  // If Brave displays a site clipboard permission, allow only the observed
-  // local test origin's request; no OS/user data is read.
-  let ui=nodes(dump());if(ui.some(n=>/clipboard/i.test(n.label||""))){const allow=ui.find(n=>/^(Allow|Allow this time)$/i.test(n.label||"")&&n.bounds);if(allow){nativeTap(allow);await sleep(900);}}
-  await waitFor(()=>evalJS("document.querySelector('#report').value.length>0&&document.querySelector('#review-status').textContent.includes('Report normalized')"),60000);
+  await focus(runner);
+  if(kind==="large"){await tap("#clear-report","Clear report");must(await evalJS("document.querySelector('#report').value.length===0"),"Old report not cleared");}
+  const diagnostics=async()=>evalJS(`(async()=>{let permission;try{permission=(await navigator.permissions.query({name:'clipboard-read'})).state}catch(e){permission=e.name+': '+e.message}return {status:document.querySelector('#review-status').textContent,length:document.querySelector('#report').value.length,visibility:document.visibilityState,focus:document.hasFocus(),secure:isSecureContext,clipboard:typeof navigator.clipboard?.readText,permission}})()`);
+  // Direct user-facing button first. Record explicit permission denial rather than
+  // treating a timeout as a parsing failure.
+  await tap("#paste-report","Paste report");
+  let ui=nodes(dump());console.log("Clipboard permission UI",ui.filter(n=>n.label).map(n=>n.label).join(" | ").slice(0,2000));
+  if(ui.some(n=>/clipboard/i.test(n.label||""))){const allow=ui.find(n=>/^(Allow|Allow this time)$/i.test(n.label||"")&&n.bounds);if(allow){nativeTap(allow);await sleep(900);}}
+  const normalized=()=>evalJS("document.querySelector('#report').value.length>0&&document.querySelector('#review-status').textContent.includes('Report normalized')");
+  await sleep(1200);let oneClick=await normalized();console.log("ONE CLICK",kind,oneClick,JSON.stringify(await diagnostics()));screen("one-click-"+kind);
+  if(!oneClick){
+    // Calibration from attempt one screenshot: 1080x2400 portrait, Brave
+    // browser content starts at y282 when URL toolbar and bottom bar visible.
+    // Retry with actual ADB physical tap only if DOM geometry matches the
+    // observed target center; otherwise keep the first confirmed button result.
+    let g=await evalJS(`(()=>{const r=document.querySelector('#paste-report').getBoundingClientRect(),v=visualViewport,d=devicePixelRatio;return {x:(r.x+r.width/2-v.offsetLeft)*d,y:(r.y+r.height/2-v.offsetTop)*d+282,d}})()`);
+    console.log("PHYSICAL TAP calibration",JSON.stringify(g));
+    if(Math.abs(g.x-240)<80&&Math.abs(g.y-1240)<100){
+      adb("shell","input","tap",String(Math.round(g.x)),String(Math.round(g.y)));await sleep(1000);
+      ui=nodes(dump());const allow=ui.some(n=>/clipboard/i.test(n.label||""))&&ui.find(n=>/^(Allow|Allow this time)$/i.test(n.label||"")&&n.bounds);if(allow){nativeTap(allow);await sleep(1000);}
+      oneClick=await normalized();console.log("PHYSICAL BUTTON",kind,oneClick,JSON.stringify(await diagnostics()));screen("physical-button-"+kind);
+    }
+  }
+  // Only test the actual OS clipboard fallback in this disposable emulator.
+  // Never inject report contents. ADB KEYCODE_PASTE is Android's native edit
+  // command, equivalent to selecting Paste from the long-press edit menu.
+  if(!oneClick){
+    await tap("#report","Sentinel summary");
+    adb("shell","input","keyevent","279");await sleep(1400);
+    console.log("NATIVE KEYCODE PASTE",kind,JSON.stringify(await diagnostics()));screen("native-keycode-"+kind);
+    if(!await normalized()){
+      // Trigger a long press at the DOM field's visible center with a real
+      // trusted touch sequence, then select Android/Brave's observed Paste.
+      const pt=await evalJS(`(()=>{const r=document.querySelector('#report').getBoundingClientRect(),v=window.visualViewport;return {x:r.x+r.width/2-(v?.offsetLeft||0),y:r.y+Math.min(24,r.height/2)-(v?.offsetTop||0)}})()`);
+      await cdp("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[pt]});await sleep(1000);await cdp("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});await sleep(900);
+      ui=nodes(dump());console.log("MANUAL PASTE UI",ui.filter(n=>n.label).map(n=>n.label).join(" | ").slice(0,3000));screen("manual-menu-"+kind);
+      const menu=ui.find(n=>/^Paste$/i.test(n.label||"")&&n.bounds);if(menu){nativeTap(menu);await sleep(1500);}
+      console.log("MANUAL PASTE",kind,JSON.stringify(await diagnostics()));screen("manual-paste-"+kind);
+    }
+  }
+  await waitFor(normalized,20000);
   const meta=await evalJS("(()=>{const t=document.querySelector('#report').value,r=JSON.parse(t);return {bytes:new TextEncoder().encode(t).length,analysisId:r.analysisId,revision:r.revision,coverage:r.coverage.inspected,review:r.review.length,integrity:r.integrity.counts,private:/private-canary|example\\.invalid|Ignore previous instructions/.test(t)}})()");console.log("NATIVE PASTE",kind,JSON.stringify(meta));must(meta.coverage===expected&&meta.integrity.mismatched===1&&meta.integrity.missingTargets===1&&!meta.private&&identity.includes(meta.analysisId)&&identity.endsWith("Revision "+meta.revision),"Native paste mismatch or stale identity");if(kind==='large')must(meta.bytes>128*1024,"Large report did not exceed old cap");else must(meta.bytes<128*1024,"Short control should be small");
   must(await evalJS("!document.querySelector('#review').disabled"),"Review not enabled");const start=Date.now();await tap("#review","Review locally");const o=await outcome();console.log("NATIVE REVIEW",kind,Date.now()-start,o.status,o.output);must(/Local model prioritized/.test(o.status)&&o.output.includes(expected+"/"+expected+" files checked")&&/1 mismatches; 1 missing targets/.test(o.output)&&!/private-canary|example\.invalid/.test(o.output),"Actual native clipboard review not confirmed");
 }
@@ -165,7 +201,6 @@ try {
  await step("Load real pinned Qwen3 from native Android picker",async()=>{await chooseNativeFile();must(await evalJS("document.getElementById('model-file').files?.[0]?.size==="+BYTES),"Model file not selected");await tap("#model-load","Verify and load model");await waitFor(()=>state("model-status","loaded"),180000);});
  memory("after-load");if(failures.length)throw Error(failures.join("; "));
  await step("Short native Android ZIP copy to separate runner tab and actual inference",async()=>await clipboardHandoff("short",3));
- if(failures.length)throw Error(failures.join("; "));
  await step("Large native Android ZIP copy to separate runner tab and actual inference",async()=>await clipboardHandoff("large",101));
  memory("after-reviews");
  await step("Unload and reuse exact MCP browser lock",async()=>{await focus(runner);await tap("#model-unload","Unload / cancel");await waitFor(()=>state("model-status","idle"),60000);await focus(URL);await tap("#mcp-review-pause","Pause browser AI for MCP");await waitFor(()=>state("mcp-pause-status","paused"));await tap("#mcp-review-resume","Resume browser AI");await waitFor(()=>state("mcp-pause-status","idle"));});
