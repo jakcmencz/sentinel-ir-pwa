@@ -1,3 +1,4 @@
+import { readToolGuide } from "../scripts/offline-qwen.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
@@ -119,4 +120,11 @@ test("copied reviews preserve risk independently of coverage and always require 
 test("zero findings cannot clear a project in the copy instructions", () => {
   const prompt = explanationPrompt({ analysisStatus: "complete", world: { risk: "low" } }, [], "typescript", {});
   assert.match(prompt, /Safety is unknown\. Review the source manually\./);
+});
+
+test("offline agent replay uses the three tool names from the built PWA", async () => {
+  const guide = await readToolGuide();
+  assert.deepEqual(guide.match(/\banalyze_\w+\b/g)?.sort(),
+    ["analyze_code", "analyze_directory", "analyze_file"]);
+  assert.doesNotMatch(guide, /demo\.js|bad\.py|DEMO_PATH_08/);
 });
