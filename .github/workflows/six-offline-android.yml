@@ -1,0 +1,107 @@
+name: Six-view offline security audit (Android Brave, no deployment)
+on:
+  push:
+    branches: [audit/dot-six-offline-20261226]
+    paths: ['.github/workflows/six-offline-android.yml', 'audit/six-android/**']
+permissions:
+  contents: read
+jobs:
+  android-brave:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: qwen3
+            ram: 3072
+            filename: qwen3-q4.gguf
+            bytes: 396704416
+            sha: b0638f08417a2d3c8652760462eb5407c6e30173cf9608ad0820757a281eea0e
+            url: https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/8e42d41f70cb6c571f58c3f31bd9287b372d97cc/Qwen3-0.6B-Q4_K_M.gguf
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Boot Android and exercise offline security lifecycle
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          test -c /dev/kvm
+          sudo chmod 666 /dev/kvm
+          echo "KVM available"
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "SDK root: $ANDROID_HOME"
+          ls -la "$ANDROID_HOME" "$ANDROID_HOME/cmdline-tools"
+          tool="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          test -n "$tool"
+          export PATH="$(dirname "$tool"):$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          sdkmanager --install 'platform-tools' 'emulator' 'system-images;android-33;google_apis;x86_64'
+          unset ANDROID_SDK_HOME
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd --force --name sentinel-audit --package 'system-images;android-33;google_apis;x86_64' --device 'pixel_6' --path "$ANDROID_AVD_HOME/sentinel-audit.avd"
+          ls -la "$ANDROID_AVD_HOME"
+          avdmanager list avd
+          emulator -list-avds
+          test -f "$ANDROID_AVD_HOME/sentinel-audit.avd/config.ini"
+          if ! test -f "$ANDROID_AVD_HOME/sentinel-audit.ini"; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-33\n' "$ANDROID_AVD_HOME/sentinel-audit.avd" > "$ANDROID_AVD_HOME/sentinel-audit.ini"
+          fi
+          emulator -avd sentinel-audit -accel on -gpu swiftshader_indirect -no-window -no-audio -no-snapshot -no-boot-anim -cores 2 -memory ${{ matrix.ram }} > evidence/emulator.log 2>&1 &
+          emu_pid=$!
+          sleep 5
+          if ! kill -0 "$emu_pid"; then cat evidence/emulator.log; exit 1; fi
+          timeout 300 adb wait-for-device || { cat evidence/emulator.log; exit 1; }
+          for i in $(seq 1 120); do
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
+            sleep 3
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          # Boot completion does not mean the home process is responsive.
+          sleep 12
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell input keyevent 82
+          adb shell wm size 1080x2400
+          adb shell wm density 440
+          curl --fail --location --retry 3 'https://github.com/brave/brave-browser/releases/download/v1.101.68/BraveMonox64.apk' --output /tmp/brave.apk
+          echo 'ec376578de4af94e9339bd557d91d3e766a6437d8000a1f16308448e695051ce  /tmp/brave.apk' | sha256sum --check
+          adb install --abi x86_64 /tmp/brave.apk
+          adb shell cmd role add-role-holder --user 0 android.app.role.BROWSER com.brave.browser || echo "Role API unavailable; continue through native UI"
+          adb shell cmd role get-role-holders --user 0 android.app.role.BROWSER || true
+          node --version
+          npm ci --no-audit --no-fund
+          VITE_APP_BUILD_SHA="${GITHUB_SHA}" npm run build
+          mkdir -p "$RUNNER_TEMP/local-origin/sentinel-ir-pwa"
+          cp -a dist/. "$RUNNER_TEMP/local-origin/sentinel-ir-pwa/"
+          python3 -m http.server 4180 --bind 127.0.0.1 --directory "$RUNNER_TEMP/local-origin" > evidence/origin.log 2>&1 &
+          server_pid=$!
+          for i in $(seq 1 20); do curl -fsS 'http://127.0.0.1:4180/sentinel-ir-pwa/' >/dev/null && break; sleep 1; done
+          curl -fsS 'http://127.0.0.1:4180/sentinel-ir-pwa/' >/dev/null
+          adb reverse tcp:4180 tcp:4180
+          curl --fail --location --retry 2 --max-time 240 -o "$RUNNER_TEMP/${{ matrix.filename }}" '${{ matrix.url }}'
+          echo "${{ matrix.sha }}  $RUNNER_TEMP/${{ matrix.filename }}" | sha256sum --check
+          cp "$RUNNER_TEMP/${{ matrix.filename }}" "$RUNNER_TEMP/corrupt-qwen3.gguf"
+          printf "\x00" | dd of="$RUNNER_TEMP/corrupt-qwen3.gguf" bs=1 seek=12345 conv=notrunc status=none
+          test "$(sha256sum "$RUNNER_TEMP/corrupt-qwen3.gguf" | cut -d' ' -f1)" != "${{ matrix.sha }}" || { printf "\xff" | dd of="$RUNNER_TEMP/corrupt-qwen3.gguf" bs=1 seek=12345 conv=notrunc status=none; }
+          test "$(sha256sum "$RUNNER_TEMP/corrupt-qwen3.gguf" | cut -d' ' -f1)" != "${{ matrix.sha }}"
+          adb push "$RUNNER_TEMP/corrupt-qwen3.gguf" /sdcard/Download/corrupt-qwen3.gguf
+          adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Download/corrupt-qwen3.gguf" || true
+          node audit/six-android/fixtures.mjs "$RUNNER_TEMP/fixture-zips"
+          for f in "$RUNNER_TEMP/fixture-zips/"*.zip; do adb push "$f" "/sdcard/Download/$(basename "$f")"; adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Download/$(basename "$f")" || true; done
+          MODEL_PROFILE='${{ matrix.id }}' MODEL_FILENAME='${{ matrix.filename }}' MODEL_BYTES='${{ matrix.bytes }}' ANDROID_AUDIT_URL='http://127.0.0.1:4180/sentinel-ir-pwa/' ANDROID_AUDIT_BUILD="${GITHUB_SHA:0:8}" AUDIT_SERVER_PID="$server_pid" node audit/six-android/android-six.mjs
+      - name: Save regression evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: six-offline-android-${{ matrix.id }}-evidence
+          path: evidence/
+          retention-days: 7
