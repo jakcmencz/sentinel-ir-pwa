@@ -13,7 +13,7 @@ const TIMEOUT_MS = 120_000;
 const statuses: readonly Status[] = ["Changed", "Added", "Removed", "Unknown", "Same bytes"];
 const displayFileName = (name: string) => name.replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/gu, "\uFFFD").slice(0, 512);
 
-export function setupArchiveComparison(verifyReadyAfterFailure: () => void): void {
+export function setupArchiveComparison(verifyReadyAfterFailure: () => void, reportChanged: (unsaved: boolean) => void): void {
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const panel = $("compare-panel");
   const older = $<HTMLInputElement>("compare-before");
@@ -125,6 +125,7 @@ export function setupArchiveComparison(verifyReadyAfterFailure: () => void): voi
     }
     updateButton();
     clear.disabled = !files[0] && !files[1];
+    reportChanged(!!(files[0] || files[1]));
   }
   function failed(reason: string): void {
     stop();
@@ -154,6 +155,7 @@ export function setupArchiveComparison(verifyReadyAfterFailure: () => void): voi
   clear.addEventListener("click", () => {
     files = [null, null];
     stop(); discard();
+    reportChanged(false);
     clear.disabled = true;
     older.value = newer.value = "";
     $("compare-before-name").textContent = $("compare-after-name").textContent = "No file selected";
@@ -168,6 +170,7 @@ export function setupArchiveComparison(verifyReadyAfterFailure: () => void): voi
   });
   compare.addEventListener("click", () => {
     if (isReloadRequired() || worker || !files[0] || !files[1] || archiveBusy()) return;
+    reportChanged(true);
     discard();
     compare.disabled = true;
     cancel.hidden = false;
@@ -193,6 +196,7 @@ export function setupArchiveComparison(verifyReadyAfterFailure: () => void): voi
         stop();
         rows = data.rows.sort((a,b) => statuses.indexOf(a.status) - statuses.indexOf(b.status));
         panel.dataset.comparison = "complete";
+        reportChanged(true);
         const counts = Object.fromEntries(statuses.map(status => [status, rows.filter(row => row.status === status).length]));
         const heading = document.createElement("strong");
         heading.textContent = `${counts.Changed} changed · ${counts.Added} added · ${counts.Removed} removed`;
