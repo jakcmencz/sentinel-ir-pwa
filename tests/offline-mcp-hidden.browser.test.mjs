@@ -1,21 +1,33 @@
 import {chromium} from 'playwright';
-import {spawn} from 'node:child_process';
-import {setTimeout as delay} from 'node:timers/promises';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {extname,resolve,relative} from 'node:path';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
 test('offline mobile MCP config refuses visually ambiguous paths and recovers with visible Unicode',async()=>{
-  const url='http://127.0.0.1:4193/sentinel-ir-pwa/';
-  const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port','4193','--strictPort'],{stdio:'ignore'});
+  const root=resolve('dist'),prefix='/sentinel-ir-pwa/';
+  const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.wasm':'application/wasm','.png':'image/png','.svg':'image/svg+xml','.txt':'text/plain','.webmanifest':'application/manifest+json'};
+  // Use an OS-assigned port and no child process: the full CI runs many
+  // browser suites concurrently, so a separate preview can race port usage.
+  const server=createServer(async(req,res)=>{
+    try{const pathname=new URL(req.url,'http://127.0.0.1').pathname;
+      if(!pathname.startsWith(prefix)){res.writeHead(404).end();return;}
+      const file=resolve(root,decodeURIComponent(pathname.slice(prefix.length)||'index.html'));
+      if(relative(root,file).startsWith('..')){res.writeHead(404).end();return;}
+      res.setHeader('Content-Type',mime[extname(file)]||'application/octet-stream');res.setHeader('Cache-Control','no-store');res.end(await readFile(file));
+    }catch{res.writeHead(404).end();}
+  });
+  await new Promise((ok,fail)=>server.once('error',fail).listen(0,'127.0.0.1',ok));
+  const url='http://127.0.0.1:'+server.address().port+prefix;
+  const stop=async()=>{if(server.listening){server.closeAllConnections();await new Promise(ok=>server.close(ok));}};
   let browser;
   try {
-    let ready=false;
-    for(let i=0;i<100;i++){try{if((await fetch(url)).ok){ready=true;break;}}catch{}await delay(200);}
-    assert.ok(ready,'preview did not start');
+    assert.ok((await fetch(url)).ok,'static test origin did not start');
     browser=await chromium.launch({headless:true});
     const context=await browser.newContext({viewport:{width:360,height:800},isMobile:true,hasTouch:true});
     const page=await context.newPage();await page.goto(url);await page.waitForSelector('#offline-status[data-cache="ready"]',{timeout:60000});
-    await context.setOffline(true);server.kill();
+    await context.setOffline(true);await stop();await assert.rejects(()=>fetch(url));
     await page.evaluate(()=>{for(const panel of document.querySelectorAll('details'))if(panel.querySelector('#mcp-offline-config'))panel.open=true;});
     const fields={node:'#mcp-offline-node',tools:'#mcp-offline-tools',project:'#mcp-offline-project',excludes:'#mcp-offline-excludes'};
     const defaultValues={node:'node',tools:'/tools/sentinel-ir-local',project:'/work/žlutý مشروع',excludes:'private'};
@@ -33,5 +45,5 @@ test('offline mobile MCP config refuses visually ambiguous paths and recovers wi
     }
     assert.equal(await page.evaluate(()=>navigator.onLine),false);
     await context.close();
-  }finally{await browser?.close();server.kill();}
+  }finally{await browser?.close();await stop();}
 });
