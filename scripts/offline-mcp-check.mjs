@@ -72,6 +72,10 @@ try {
   const repeat = await call("analyze_file", { path: "demo.js" });
   assert.equal(repeat.sha256, file.sha256);
   assert.deepEqual(repeat.facts, file.facts);
+  if (process.argv[3]) {
+    const { checkQwen } = await import("./offline-qwen.mjs");
+    await checkQwen(process.argv[3], process.argv[4], file, () => call("analyze_file", { path: "demo.js" }));
+  }
   console.log("Published MCP 0.5.26 over stdio: 3 tools, coverage, exclusions and repeat passed.");
 } finally {
   await client.close();
