@@ -77,6 +77,22 @@ Use the browser's Share menu and choose **Add to Home Screen**. If your current 
 
 PWA installation differs by browser and platform. The button gives a native prompt when the browser provides one, and an honest manual guide everywhere else. It does not pretend one click is available on every device.
 
+## Optional offline model files (experimental)
+
+The header also offers an **offline model file** choice. Use **Open model** to open the separate local runner. On its first visit while connected, explicitly choose **Prepare offline model engine** (about 11 MB). This optional engine is not in the ordinary PWA's Offline ready cache; code and ZIP analysis remain unchanged if you never use it.
+
+Select a pinned GGUF release, save that model file on your device while connected, and then choose the file in the runner. The app verifies the exact size and streaming SHA-256 before loading. No model is downloaded automatically and no weights are uploaded or retained by this app. Models run with CPU WebAssembly, one at a time; a phone may be too slow or run out of memory. Save unsaved work before loading a model: a low-memory device may close browser tabs. Unload the model when finished or before switching routes. The optional engine cache may be evicted by the browser; it is checked separately and can be prepared again without cloud inference. The runner shares the browser review Web Lock with the main PWA, not with separately launched external clients.
+
+| Local file | Approx. size | Role in the runner |
+|---|---:|---|
+| Qwen2.5-Coder 0.5B Q4_K_M | 491 MB | Compact code-focused review |
+| Qwen3 0.6B Q4_K_M | 397 MB | Lightest verified model, general-purpose and multilingual, non-thinking review mode |
+| DeepSeek-R1-Distill-Qwen 1.5B Q4_K_M | 1.12 GB | Reasoning-trained model, community Q4 quantization; bounded non-thinking review, slower, desktop first |
+
+Use the existing **Copy offline AI prompt** or **Copy path-free agent summary** button and paste the summary into the runner. It reconstructs a bounded fixed-rule report; source, paths, arbitrary labels and instructions are not forwarded. A local model selects only existing finding IDs, while Sentinel renders the risk, findings and coverage. No tool execution, automatic localhost connection, remote model or cloud fallback is provided. The browser's native model remains a separate option; it may be unavailable even when the ordinary PWA is Offline ready.
+
+The optional runner uses wllama/llama.cpp and @noble/hashes (MIT licenses in the runner). Its isolated document requires a blob worker for local inference; the ordinary app keeps its existing CSP and offline cache. Model files are obtained separately from the pinned release publishers; they are not redistributed in the PWA.
+
 ## Use with AI agents (MCP)
 
 The browser playground and the MCP server are separate ways to use Sentinel-IR.
@@ -269,3 +285,5 @@ and 16 MiB batch limits; ordinary source then other repository text follow.
 Skipped files remain listed and can be continued in another bounded batch.
 Binary documents, nested ZIP/RAR and recursive containers remain unsupported. The first-level npm-style gzip/USTAR expansion inside ZIP is bounded to 16 attempted containers, 16 MiB cumulative actual compressed and decompressed nested bytes (including failed attempts), and 1,000 combined archive entries including folders and containers. Regular files are inspected using the same engine and text review; all entries are listed by container/path. USTAR header checksums, sizes, padding and end markers are validated; links and unsafe paths are blocked, and PAX/GNU/sparse extensions or malformed containers stay explicitly unexpanded. An expanded container is replaced by its leaf files in coverage, with an explicit expanded-container count. Inventory-only mode reads nested TAR headers but does not analyze source. Gzip requires native DecompressionStream; unavailable support is reported as an unexpanded container. Archives beyond
 the size or entry limits should be split into bounded source archives.
+
+**Optional real-model update regression:** after building and installing the Chromium Playwright browser, run `node scripts/audit-local-runtime-update.mjs /path/to/qwen2.5-coder-0.5b-instruct-q4_k_m.gguf` with the exact pinned local file. The audit uses synthetic Sentinel reports, forces a version transition during a real review, verifies cancellation and lock release, and reloads with its local origin shut down. It never downloads model weights.

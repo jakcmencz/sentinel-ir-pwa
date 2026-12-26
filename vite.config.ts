@@ -38,6 +38,7 @@ export default defineConfig(({ mode }) => ({
       },
       injectManifest: {
         globPatterns: ["**/*.{js,css,html,svg,png,webmanifest,wasm,txt}"],
+        globIgnores: ["local-models/**"],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         manifestTransforms: [async entries => ({
           manifest: await Promise.all(entries.map(async entry => {

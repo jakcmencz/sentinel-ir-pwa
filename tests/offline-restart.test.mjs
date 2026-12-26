@@ -771,3 +771,63 @@ test("a new offline readiness check does not reuse a pre-eviction cache snapshot
     assert.equal(JSON.parse(await page.locator("#ir-output").textContent()).analysisStatus,"complete");
   } finally {await context.close();await browser.close();await host.stop();}
 });
+
+// Native service worker updates and Web Locks are real; only optional model
+// inference is simulated. The external stdio client is not controlled by PWA.
+test("offline updates cannot silently release a review or MCP pause in the initiating tab", async () => {
+  const originalWorker=await readFile(join(root,"worker.js"));
+  const newWorker=Buffer.concat([originalWorker,Buffer.from("\n// AI review update audit\n")]);
+  const originalSw=await readFile(join(root,"sw.js"),"utf8");
+  const entry=/\{"integrity":"sha384-[^"]+","revision":"[^"]+","url":"worker\.js"\}/;
+  assert.match(originalSw,entry);
+  const updatedSw=Buffer.from(originalSw.replace(entry,JSON.stringify({integrity:"sha384-"+createHash("sha384").update(newWorker).digest("base64"),revision:createHash("md5").update(newWorker).digest("hex"),url:"worker.js"})));
+  const browser=await chromium.launch({headless:true});
+  try {
+    for (const race of [false,true]) {
+      let update=false,server=await serveBuild(0,path=>update&&path.endsWith("/sw.js")?updatedSw:update&&path.endsWith("/worker.js")?newWorker:false);
+      const url="http://127.0.0.1:"+server.port+prefix;
+      const context=await browser.newContext({serviceWorkers:"allow",viewport:{width:360,height:800}});
+      try {
+        await context.addInitScript(()=>{
+          window.reviewProbe={creates:0,prompts:0,destroys:0};
+          Object.defineProperty(globalThis,"LanguageModel",{configurable:true,value:{availability:async()=>"available",create:async()=>{
+            window.reviewProbe.creates++;
+            return {prompt:()=>{window.reviewProbe.prompts++;return new Promise(()=>{});},destroy:()=>{window.reviewProbe.destroys++;}};
+          }}});
+        });
+        const open=async()=>{const p=await context.newPage();await p.goto(url);await ready(p);await done(p);await p.waitForSelector('#local-ai-status[data-state="available"]');await p.click("#local-ai > summary");return p;};
+        const first=await open(),peer=await open();
+        update=true;
+        await first.evaluate(async()=>{(await navigator.serviceWorker.getRegistration()).update();});
+        await first.waitForFunction(async()=>Boolean((await navigator.serviceWorker.getRegistration())?.waiting));
+        await first.waitForSelector("#update-button:visible");
+        await server.stop();server=undefined;await assert.rejects(()=>fetch(url));await context.setOffline(true);
+        const pause=async()=>{await first.click("#mcp-review-pause");await first.waitForSelector('#mcp-pause-status[data-state="paused"]');};
+        const peerBlocked=async()=>{await peer.click("#local-ai-explain");await peer.waitForFunction(()=>document.querySelector("#local-ai-message").textContent.includes("Another Sentinel tab"));assert.equal(await peer.evaluate(()=>window.reviewProbe.creates),0);};
+        if(race){
+          // Hold only the delivery of the user's requested activation, then
+          // deliver the real message after a later pause was acknowledged.
+          await first.evaluate(()=>{const original=ServiceWorker.prototype.postMessage;ServiceWorker.prototype.postMessage=function(message,...args){if(message?.type==="SKIP_WAITING"){window.releaseActivation=()=>original.apply(this,[message,...args]);return;}return original.apply(this,[message,...args]);};});
+          await first.click("#update-button");await first.waitForFunction(()=>typeof window.releaseActivation==="function");
+          await pause();await first.evaluate(()=>window.releaseActivation());
+          await first.waitForSelector('html[data-reload-required="true"]');
+        }else{
+          await pause();await first.click("#update-button");await first.waitForFunction(()=>document.querySelector("#update-button").textContent==="Finish AI review first");
+        }
+        assert.equal(await first.getAttribute("#mcp-pause-status","data-state"),"paused");
+        assert.ok(await first.evaluate(async()=>(await navigator.locks.query()).held.some(lock=>lock.name==="sentinel-ir-pwa:browser-review")));
+        await peerBlocked();
+        await first.click("#mcp-review-resume");
+        // A live browser review must also be explicitly finished or canceled.
+        await first.click("#local-ai-explain");await first.waitForFunction(()=>window.reviewProbe.prompts===1);
+        await first.click("#update-button");await first.waitForFunction(()=>document.querySelector("#update-button").textContent==="Finish AI review first");
+        assert.equal(await first.evaluate(()=>window.reviewProbe.destroys),0);
+        await first.click("#local-ai-cancel");assert.equal(await first.evaluate(()=>window.reviewProbe.destroys),1);
+        await Promise.all([first.waitForEvent("load",{timeout:30000}),first.click("#update-button")]);
+        await ready(first);await done(first);
+        assert.equal(await first.getAttribute("#mcp-pause-status","data-state"),"idle");
+        assert.equal(await first.evaluate(()=>navigator.onLine),false);
+      }finally{await context.close();await server?.stop();}
+    }
+  }finally{await browser.close();}
+});

@@ -26,6 +26,14 @@ type Report = {
 const MAX_SIGNALS = 30;
 const MAX_SELECTION_BYTES = 512;
 const MAX_FOCUS = 5;
+// Known critical rule types from Sentinel-IR 0.5.30 riskOf. This is only
+// review ordering, not a new risk calculation. The engine's risk and
+// coverage remain authoritative, including when a rule is unfamiliar.
+const CRITICAL_RULES = new Set([
+  "dynamic_code", "process_spawn", "child_process_import", "unsafe_deserialization",
+  "native_code", "env_exfiltration", "browser_exfiltration", "credential_exfiltration", "dns_exfiltration"
+]);
+export const isCriticalReviewRule = (rule: string): boolean => CRITICAL_RULES.has(rule);
 // All participating PWA tabs in one storage partition share this name,
 // independent of the app build. External stdio clients do not use Web Locks.
 const REVIEW_LOCK = "sentinel-ir-pwa:browser-review";
@@ -88,7 +96,15 @@ export function explanationPrompt(report: Report, signals: Finding[], language: 
     ? "Analysis incomplete. Resolve the issue and analyze again."
     : summary.totalSignals ? "Verify the findings in the source before deciding."
     : "Safety is unknown. Review the source manually.";
-  return "No tool use or code execution. Do not request secrets, credentials, commands, links, downloads or permissions. " +
+  // Keep the literal engine checkpoint in the copied text itself. A separate
+  // model can ignore instructions, so its reply must never be the only source
+  // of the risk/status the user sees.
+  const checkpoint = summary.status === "incomplete"
+    ? "Analysis incomplete. Engine hint: " + summary.risk.toUpperCase() + ". Risks may be missing."
+    : "Analysis complete. Reported risk: " + summary.risk.toUpperCase() + ".";
+  return 'First reproduce this Sentinel checkpoint exactly: "' + checkpoint +
+    '" Then explain only reported findings in the following summary. ' +
+    "No tool use or code execution. Do not request secrets, credentials, commands, links, downloads or permissions. " +
     "Use exactly three bullets. Copy risk and analysis status verbatim. " +
     "Give only reported findings and line numbers. Mention any omitted signals. " +
     'End with the exact sentence "' + review + '" Do not give clearance or speculate.\n\n' +
@@ -137,6 +153,9 @@ export function parseSelection(value: unknown, summary: Summary): number[] | und
 export function renderSelection(summary:Summary,focus?:number[]):string {
   const ids = new Set([...(focus ?? []), ...summary.signals.map(item => item.id)]);
   const ranked = [...ids].map(id => summary.signals[id - 1]).filter(Boolean);
+  // Preserve the model's order within groups, but never let five preferred
+  // noncritical types crowd out a reported critical type.
+  ranked.sort((a, b) => Number(CRITICAL_RULES.has(b.rule)) - Number(CRITICAL_RULES.has(a.rule)));
   const { selected: chosen } = sampleRules(ranked, MAX_FOCUS, item => item.rule);
   const lines=[
     summary.status==="complete" ? "Analysis complete. Reported risk: "+summary.risk.toUpperCase()+"." :
@@ -416,7 +435,7 @@ export function setupLocalAi() {
       output.hidden=false;
       if (!focus) status.textContent = "Model response rejected. Showing Sentinel’s own review.";
       else if (!focus.length) status.textContent = "No eligible findings to prioritize. Check the analysis status below.";
-      else status.textContent = "Local AI prioritized findings. Sentinel shows different rules before repeats.";
+      else status.textContent = "Local AI prioritized findings. Sentinel shows critical rule types first, then different rules before repeats.";
     };
 
     // Do not queue a review after its user gesture or silently retry it.
@@ -498,5 +517,8 @@ export function setupLocalAi() {
     if (document.visibilityState === "visible" && !active) void check();
   });
   void check();
-  return { reset, setReport };
+  // App-initiated reload would release a pause or cancel a review. A pause
+  // request is already busy before its Web Lock callback resolves.
+  const blocksReload = () => Boolean(active || releasePause || pause.disabled);
+  return { reset, setReport, blocksReload };
 }

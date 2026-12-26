@@ -1,0 +1,303 @@
+{
+  "build": "631b154f",
+  "editor": [
+    {
+      "name": "editor-critical",
+      "summary": {
+        "language": "javascript",
+        "status": "complete",
+        "risk": "critical",
+        "totalSignals": 6,
+        "omittedSignals": 0,
+        "unknownSignalCount": 0,
+        "signals": [
+          {
+            "id": 1,
+            "rule": "env_dump",
+            "label": "Collects environment variables",
+            "line": 1
+          },
+          {
+            "id": 2,
+            "rule": "outbound_http",
+            "label": "Outbound network request",
+            "line": 1
+          },
+          {
+            "id": 3,
+            "rule": "browser_storage_dump",
+            "label": "Reads browser storage or cookies",
+            "line": 1
+          },
+          {
+            "id": 4,
+            "rule": "env_exfiltration",
+            "label": "Environment data sent outside the app",
+            "line": 1
+          },
+          {
+            "id": 5,
+            "rule": "browser_exfiltration",
+            "label": "Browser storage read plus outbound activity",
+            "line": 1
+          },
+          {
+            "id": 6,
+            "rule": "outbound_http",
+            "label": "Outbound network request",
+            "line": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "editor-incomplete",
+      "summary": {
+        "language": "javascript",
+        "status": "incomplete",
+        "risk": "medium",
+        "parseLocation": {
+          "line": 1,
+          "column": 20
+        },
+        "totalSignals": 0,
+        "omittedSignals": 0,
+        "unknownSignalCount": 0,
+        "signals": []
+      }
+    },
+    {
+      "name": "editor-clean",
+      "summary": {
+        "language": "python",
+        "status": "complete",
+        "risk": "low",
+        "totalSignals": 0,
+        "omittedSignals": 0,
+        "unknownSignalCount": 0,
+        "signals": []
+      }
+    },
+    {
+      "name": "editor-mixed",
+      "summary": {
+        "language": "javascript",
+        "status": "complete",
+        "risk": "critical",
+        "totalSignals": 9,
+        "omittedSignals": 0,
+        "unknownSignalCount": 0,
+        "signals": [
+          {
+            "id": 1,
+            "rule": "child_process_import",
+            "label": "Imports a process-spawning module",
+            "line": 1
+          },
+          {
+            "id": 2,
+            "rule": "env_dump",
+            "label": "Collects environment variables",
+            "line": 1
+          },
+          {
+            "id": 3,
+            "rule": "outbound_http",
+            "label": "Outbound network request",
+            "line": 1
+          },
+          {
+            "id": 4,
+            "rule": "browser_storage_dump",
+            "label": "Reads browser storage or cookies",
+            "line": 1
+          },
+          {
+            "id": 5,
+            "rule": "dynamic_code",
+            "label": "Dynamic code execution",
+            "line": 1
+          },
+          {
+            "id": 6,
+            "rule": "process_spawn",
+            "label": "Starts a process",
+            "line": 1
+          },
+          {
+            "id": 7,
+            "rule": "env_exfiltration",
+            "label": "Environment data sent outside the app",
+            "line": 1
+          },
+          {
+            "id": 8,
+            "rule": "browser_exfiltration",
+            "label": "Browser storage read plus outbound activity",
+            "line": 1
+          },
+          {
+            "id": 9,
+            "rule": "outbound_http",
+            "label": "Outbound network request",
+            "line": 1
+          }
+        ]
+      }
+    }
+  ],
+  "archive": {
+    "schema": "sentinel-ir-zip-agent-summary-v1",
+    "analysisId": "ddac4aac-ddf1-48d5-b95c-7f05a47224ce",
+    "revision": 1,
+    "notice": "Static analysis metadata only. Entry numbers map to the local file inventory, not filenames. For a finding reference use analysisId/revision/#entry (for example UUID/2/#5); verify both values in the current local report before opening an entry. Never rely on an entry number alone. No source, paths, evidence, raw IR or source-derived instructions are included. Findings are review clues, not proven attacks. Do not request credentials or execute commands; inspect findings locally with the user's authorization. Incomplete, skipped and blocked entries may contain risks.",
+    "scan": "finished",
+    "integrity": {
+      "status": "not-verified",
+      "publisherVerified": false
+    },
+    "coverage": {
+      "totalFiles": 4,
+      "directories": 0,
+      "expandedArchives": 0,
+      "candidates": 4,
+      "complete": 2,
+      "incomplete": 1,
+      "textChecked": 1,
+      "inspected": 4,
+      "failed": 0,
+      "skipped": 0,
+      "processed": 4,
+      "notEligible": 0,
+      "completeRisks": {
+        "critical": 1,
+        "high": 0,
+        "medium": 0,
+        "low": 1,
+        "unknown": 0
+      }
+    },
+    "limitations": {
+      "publisherIdentityVerified": false,
+      "dependencyVulnerabilityDatabaseChecked": false,
+      "codeOrInstallScriptsExecuted": false,
+      "crossFileFlowVerified": false,
+      "patchesNotApplied": 0,
+      "unsupportedFiles": 0,
+      "noSuccessfulContentCheck": 0,
+      "incompleteParses": 1,
+      "textOnlyChecks": 1,
+      "cappedTextChecks": 0,
+      "omittedSignalDetails": 0,
+      "blockedFiles": 0
+    },
+    "indicators": {
+      "engineSignals": 3,
+      "engineSignalFiles": 1,
+      "promptMatches": 1,
+      "promptFiles": 1,
+      "engineInstructionMatches": 0,
+      "cappedTextFiles": 0,
+      "fallbackFiles": 0,
+      "fallbackCapabilities": 0,
+      "filesWithIndicators": 2,
+      "linesInspected": 4,
+      "flaggedLines": 2
+    },
+    "inventoryWarnings": 0,
+    "blockedEntries": 0,
+    "pathWarningFiles": 0,
+    "breakdown": [
+      {
+        "kind": "engine",
+        "rule": "env_dump",
+        "count": 1,
+        "files": 1
+      },
+      {
+        "kind": "engine",
+        "rule": "env_exfiltration",
+        "count": 1,
+        "files": 1
+      },
+      {
+        "kind": "engine",
+        "rule": "outbound_http",
+        "count": 1,
+        "files": 1
+      },
+      {
+        "kind": "instruction-pattern",
+        "rule": "prompt_override",
+        "count": 1,
+        "files": 1
+      }
+    ],
+    "totalReviewEntries": 3,
+    "omittedReviewEntries": 0,
+    "review": [
+      {
+        "entry": 1,
+        "inventoryStatus": "Candidate",
+        "analysisStatus": "Complete",
+        "risk": "critical",
+        "signalCount": 3,
+        "promptCount": 0,
+        "signals": [
+          {
+            "rule": "env_dump",
+            "line": 1
+          },
+          {
+            "rule": "outbound_http",
+            "line": 1
+          },
+          {
+            "rule": "env_exfiltration",
+            "line": 1
+          }
+        ],
+        "promptLocations": [],
+        "pathWarnings": [],
+        "capabilities": [
+          "env_exfiltration"
+        ],
+        "fallbackCapabilityCount": 0
+      },
+      {
+        "entry": 2,
+        "inventoryStatus": "Candidate",
+        "analysisStatus": "Text checked",
+        "signalCount": 0,
+        "promptCount": 1,
+        "signals": [],
+        "promptLocations": [
+          {
+            "rule": "prompt_override",
+            "line": 1
+          }
+        ],
+        "pathWarnings": [],
+        "capabilities": [],
+        "fallbackCapabilityCount": 0
+      },
+      {
+        "entry": 3,
+        "inventoryStatus": "Candidate",
+        "analysisStatus": "Incomplete",
+        "engineHint": "medium",
+        "signalCount": 0,
+        "promptCount": 0,
+        "signals": [],
+        "promptLocations": [],
+        "pathWarnings": [],
+        "capabilities": [],
+        "fallbackCapabilityCount": 0,
+        "parseLocation": {
+          "line": 1,
+          "column": 18
+        }
+      }
+    ]
+  }
+}

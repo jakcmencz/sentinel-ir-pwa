@@ -1,3 +1,5 @@
+import { LOCAL_MODEL_PROFILES, modelProfile } from "./localModelProfiles";
+import { signalLabels } from "./signalLabels";
 import { isReloadRequired, requireReload, RELOAD_REQUIRED_EVENT, RELOAD_REQUIRED_MESSAGE } from "./buildBoundary";
 import "./style.css";
 import { writeClipboardText, clipboardFailure, ClipboardBusyError } from "./clipboard";
@@ -77,36 +79,7 @@ let deferredInstallPrompt: BeforeInstallPromptEvent | null = null;
 let openArchive: ((file: File, navigate?: boolean) => void) | undefined;
 let updateServiceWorker: ((reloadPage?: boolean) => Promise<void>) | null = null;
 
-const signalLabels: Readonly<Record<string, string>> = Object.freeze({
-  unsafe_deserialization: "Unsafe deserialization",
-  process_spawn: "Starts a process",
-  child_process_import: "Imports a process-spawning module",
-  dynamic_code: "Dynamic code execution",
-  destructive_fs: "Destructive file operation",
-  disk_write: "Writes to disk",
-  // The legacy outbound_http rule also covers DNS, sockets and email.
-  outbound_http: "Outbound network request",
-  dynamic_import: "Dynamic import",
-  dynamic_reference: "Dynamic reference",
-  build_script: "Runs during the build",
-  outbound_network: "Outbound network activity",
-  inbound_http: "Exposes an HTTP route",
-  crypto_use: "Cryptography",
-  secret_comparison: "Compares a secret",
-  secret_access: "Reads a secret",
-  process_exit: "Exits the process",
-  credential_read: "Reads a credential file",
-  credential_exfiltration: "Credential read plus outbound activity",
-  env_exfiltration: "Environment data sent outside the app",
-  secrets_dump: "Collects multiple secrets",
-  secret_to_log: "Writes a secret to a log",
-  secret_to_network: "Sends a secret over the network",
-  suspicious_text: "Instruction-like text in source metadata",
-  native_code: "Native code or foreign-function interface",
-  pipe_to_shell: "Pipes content into a shell",
-  reverse_shell: "Possible reverse shell",
-  dns_exfiltration: "Possible DNS exfiltration"
-});
+
 
 function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -1098,6 +1071,51 @@ function verifyReadyAfterFailure(): void {
   if ($("offline-status").dataset.cache === "ready") void refreshOfflineStatus();
 }
 
+// The optional model engine is a separate cache and document. Merely choosing
+// a profile never fetches a model or opens a browser assistant. Open a new tab
+// so leaving the editor cannot accidentally release its MCP pause.
+function setupLocalModelPicker(): void {
+  const select = $<HTMLSelectElement>("offline-model-choice");
+  const open = $<HTMLAnchorElement>("open-local-models");
+  const note = $("local-models-note");
+  const modelDescription = $("local-model-description");
+  const runner = new URL("./local-models/", new URL(BASE_URL, location.origin));
+  let prepared = false;
+  for (const profile of LOCAL_MODEL_PROFILES) {
+    const option = document.createElement("option");
+    option.value = profile.id;
+    option.textContent = profile.title;
+    select.append(option);
+  }
+  const updateLink = () => {
+    const profile = modelProfile(select.value);
+    const target = new URL(runner.href);
+    if (profile) target.searchParams.set("profile", profile.id);
+    open.href = target.href;
+    open.title = profile?.description || "Choose a local model file.";
+    modelDescription.textContent = profile?.shortDescription || "Choose a local model file.";
+    note.hidden = true;
+  };
+  const checkOptional = async () => {
+    try {
+      const registration = await navigator.serviceWorker?.getRegistration(runner.href);
+      prepared = registration?.scope === runner.href && !!registration.active;
+    } catch { prepared = false; }
+  };
+  select.addEventListener("change", updateLink);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void checkOptional(); });
+  window.addEventListener("online", () => void checkOptional());
+  open.addEventListener("click", event => {
+    if (!navigator.onLine && !prepared) {
+      event.preventDefault();
+      note.hidden = false;
+      void checkOptional();
+    }
+  });
+  updateLink();
+  void checkOptional();
+}
+
 function setupNetworkAndUpdates(): void {
   const network = $("network-status");
   let lastOnline = navigator.onLine;
@@ -1183,7 +1201,7 @@ function setupNetworkAndUpdates(): void {
     if (activated) return;
     activated = true;
     window.clearTimeout(updateTimer);
-    if (requestedRevision === sourceRevision && requestedArchiveRevision === archiveRevision) {
+    if (requestedRevision === sourceRevision && requestedArchiveRevision === archiveRevision && !localAi?.blocksReload()) {
       reloadApprovedSource();
       return;
     }
@@ -1301,6 +1319,13 @@ function setupNetworkAndUpdates(): void {
 
   button.addEventListener("click", async () => {
     if (!updateServiceWorker) return;
+    if (localAi?.blocksReload()) {
+      button.textContent = "Finish AI review first";
+      button.title = "Finish or cancel browser AI, or resume after your external MCP review, before updating.";
+      showError(button.title);
+      return;
+    }
+    button.removeAttribute("title");
     if ((hasUserSource && sourceArea.value.length || archiveUnsaved) &&
         !window.confirm("Update and reload Sentinel-IR now? Your current source code and any ZIP results are not saved and will be lost.")) return;
     if (activated) {
@@ -1792,6 +1817,7 @@ function initialize(): void {
   setupFileLoading();
   setupInstallExperience();
   setupNetworkAndUpdates();
+  setupLocalModelPicker();
   setupUnsavedChangesWarning();
   setupMcpIntegration();
   localAi = setupLocalAi();
