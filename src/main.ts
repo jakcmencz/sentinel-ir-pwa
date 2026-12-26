@@ -211,7 +211,12 @@ function detectLanguage(source: string): string {
   if (/^\s*(?:from\s+[\w.]+\s+import|def\s+\w+\s*\(|class\s+\w+\s*:|if\s+__name__\s*==)/m.test(source)
     || pythonImport.test(trimmed)) return "python";
   if (/^\s*(?:pub(?:\([^)]*\))?\s+)?(?:use\s+[\w:]+|(?:(?:async|unsafe|const)\s+)*fn\s+\w+\s*(?:<|\())/m.test(source)) return "rust";
-  if (/<\/?[A-Za-z][\w.]*(?:\s|>|\/)/.test(source) || /return\s*\(?\s*<[A-Za-z]/.test(source)) return "tsx";
+  // An opening angle bracket alone is ambiguous: comparisons, TypeScript
+  // assertions and generic parameters can all look like an opening JSX tag.
+  // Prefer positive JSX evidence (closing/self-closing tags or fragments).
+  if (/<\/(?:[A-Za-z][\w.:-]*)?\s*>/.test(source) || /<[A-Za-z][\w.:-]*(?:\s[^<>]*)?\s*\/>/.test(source)) return "tsx";
+  if (/(?:^|[=(:,;]|\breturn\b)\s*<[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)?\s*>/m.test(source)
+    || /\bfunction\s+[\w$]+\s*<[^<>]+>\s*\(/.test(source)) return "typescript";
   if (/\b(?:interface|type)\s+\w+\s*(?:=|{)|:\s*(?:string|number|boolean|unknown|any|void|Promise|Record)\b/.test(source)) return "typescript";
   return "javascript";
 }
