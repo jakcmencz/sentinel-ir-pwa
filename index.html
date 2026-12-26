@@ -126,11 +126,13 @@
             <summary>Explain with local AI (optional)</summary>
             <p><strong>Offline ready</strong> covers code and ZIP analysis. Browser AI needs its own model and only ranks findings from the editor. Sentinel supplies the descriptions and risk level. Check the full Signals list.</p>
             <p>Your browser manages the model. Sentinel does not request downloads, contact a cloud model or search for local servers.</p>
+            <p><strong id="local-ai-checkpoint"></strong></p>
+            <p id="local-ai-caution">Copied prompts leave Sentinel’s control. An external model can miss risks or tell you to stop checking. Verify its answer against Signals.</p>
             <div class="local-ai-actions">
               <button class="button button-quiet" id="local-ai-explain" type="button" disabled>Review with browser AI</button>
               <button class="button button-quiet" id="local-ai-cancel" type="button" hidden>Cancel</button>
               <button class="button button-quiet" id="local-ai-check" type="button">Check model</button>
-              <button class="button button-quiet" id="local-ai-copy" type="button" disabled>Copy offline AI prompt</button>
+              <button class="button button-quiet" id="local-ai-copy" aria-describedby="local-ai-checkpoint local-ai-caution" type="button" disabled>Copy offline AI prompt</button>
             </div>
             <p id="local-ai-availability" role="status" aria-live="polite"></p>
             <p id="local-ai-message" role="status" aria-live="polite"></p>
@@ -307,6 +309,7 @@
           <span class="panel-kicker">04 / AI AGENT INTEGRATION</span>
           <h2 id="mcp-title">Use Sentinel-IR with AI agents</h2>
           <p>Connect the local MCP server to Claude Code, Cursor, Windsurf, VS Code or Claude Desktop. Run the command from the project folder you want the agent to inspect.</p>
+          <p>For a file path, ask the agent to use <code>analyze_file</code>. Use <code>analyze_code</code> for a snippet and <code>analyze_directory</code> for a project. Check analysis status alongside risk. MCP results can include private names.</p>
           <nav class="mcp-links" aria-label="Sentinel-IR MCP resources">
             <a href="https://www.npmjs.com/package/sentinel-ir-mcp" target="_blank" rel="noopener noreferrer">npm package</a>
             <a href="https://registry.modelcontextprotocol.io/?q=sentinel-ir-mcp" target="_blank" rel="noopener noreferrer">MCP Registry</a>

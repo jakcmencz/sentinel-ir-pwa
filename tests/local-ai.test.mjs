@@ -94,3 +94,29 @@ test("the 30-item summary and five-item review keep distinct rule types before r
     assert.match(text, /37 not shown/);
   }
 });
+
+test("copied reviews preserve risk independently of coverage and always require verification", () => {
+  for (const status of ["complete", "incomplete", undefined]) {
+    const prompt = explanationPrompt({ analysisStatus: status, world: { risk: "medium" } },
+      status === "complete" ? [{ signal: "outbound_http", line: 2 }] : [],
+      "javascript", { outbound_http: "Network request" });
+    const [instructions, json] = prompt.split("\n\n");
+    const facts = JSON.parse(json);
+    assert.equal(facts.status, status ?? "incomplete");
+    assert.equal(facts.risk, "medium");
+    assert.match(instructions, /No tool use or code execution/);
+    assert.match(instructions, /Do not give clearance or speculate/);
+    if (status === "complete") {
+      assert.match(instructions, /Verify the findings in the source/);
+      assert.equal(facts.signals[0].line, 2);
+    } else {
+      assert.match(instructions, /Analysis incomplete.*analyze again/);
+      assert.equal(facts.totalSignals, 0);
+    }
+  }
+});
+
+test("zero findings cannot clear a project in the copy instructions", () => {
+  const prompt = explanationPrompt({ analysisStatus: "complete", world: { risk: "low" } }, [], "typescript", {});
+  assert.match(prompt, /Safety is unknown\. Review the source manually\./);
+});

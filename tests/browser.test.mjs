@@ -3004,6 +3004,10 @@ test("optional native browser AI uses only bounded rule metadata, works offline 
     await page.locator('#local-ai > summary').click();
     await page.locator('.local-ai-prompt > summary').first().click();
     const prompt = await page.locator('#local-ai-preview').textContent();
+    const checkpoint = page.locator("#local-ai-checkpoint");
+    assert.ok(await checkpoint.isVisible());
+    assert.ok((await checkpoint.textContent()).includes(risk.toUpperCase()));
+    assert.match(await page.innerText("#local-ai-caution"), /external model can miss risks/);
     assert.match(prompt, /"totalSignals": [1-9]/);
     assert.doesNotMatch(prompt, /SENTINEL_TEST_SECRET|SECRET_TOKEN|example\.invalid|fetch\(/);
     await page.locator('#local-ai-copy').click();
@@ -3027,6 +3031,7 @@ test("optional native browser AI uses only bounded rule metadata, works offline 
     await page.waitForSelector('#result-panel[data-state="done"]');
     assert.match(await page.locator('#local-ai-preview').textContent(), /"status": "incomplete"/);
     assert.match(await page.locator('#local-ai-preview').textContent(), /"parseLocation"/);
+    assert.match(await checkpoint.textContent(), /Analysis incomplete.*Parser location: line [0-9]+.*Results may be missing/);
     assert.equal(await page.locator('#local-ai-output').isVisible(), false);
   } finally { await context.close(); }
 });
