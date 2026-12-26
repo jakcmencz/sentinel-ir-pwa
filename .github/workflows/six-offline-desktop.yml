@@ -1,0 +1,30 @@
+name: Six-view offline security audit (desktop browsers, no deployment)
+on:
+  push:
+    branches: [audit/dot-six-offline-20261226]
+    paths: ['.github/workflows/six-offline-desktop.yml', 'audit/repro-browser.mjs', 'audit/six-desktop/**']
+permissions:
+  contents: read
+jobs:
+  deterministic-browser-parity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: |
+          mkdir -p evidence
+          VITE_APP_BUILD_SHA="$GITHUB_SHA" npm run build
+          REPRO_BROWSERS=chromium,firefox,webkit REPRO_OUTPUT=evidence/repro-browser.json node audit/repro-browser.mjs | tee evidence/repro-browser.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: six-view-browser-parity
+          path: evidence/
+          retention-days: 7
