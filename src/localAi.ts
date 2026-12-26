@@ -26,6 +26,13 @@ type Report = {
 const MAX_SIGNALS = 30;
 const MAX_SELECTION_BYTES = 512;
 const MAX_FOCUS = 5;
+// Known critical rule types from Sentinel-IR 0.5.30 riskOf. This is only
+// review ordering, not a new risk calculation. The engine's risk and
+// coverage remain authoritative, including when a rule is unfamiliar.
+const CRITICAL_RULES = new Set([
+  "dynamic_code", "process_spawn", "child_process_import", "unsafe_deserialization",
+  "native_code", "env_exfiltration", "browser_exfiltration", "credential_exfiltration", "dns_exfiltration"
+]);
 // All participating PWA tabs in one storage partition share this name,
 // independent of the app build. External stdio clients do not use Web Locks.
 const REVIEW_LOCK = "sentinel-ir-pwa:browser-review";
@@ -137,6 +144,9 @@ export function parseSelection(value: unknown, summary: Summary): number[] | und
 export function renderSelection(summary:Summary,focus?:number[]):string {
   const ids = new Set([...(focus ?? []), ...summary.signals.map(item => item.id)]);
   const ranked = [...ids].map(id => summary.signals[id - 1]).filter(Boolean);
+  // Preserve the model's order within groups, but never let five preferred
+  // noncritical types crowd out a reported critical type.
+  ranked.sort((a, b) => Number(CRITICAL_RULES.has(b.rule)) - Number(CRITICAL_RULES.has(a.rule)));
   const { selected: chosen } = sampleRules(ranked, MAX_FOCUS, item => item.rule);
   const lines=[
     summary.status==="complete" ? "Analysis complete. Reported risk: "+summary.risk.toUpperCase()+"." :
@@ -415,7 +425,7 @@ export function setupLocalAi() {
       output.hidden=false;
       if (!focus) status.textContent = "Model response rejected. Showing Sentinel’s own review.";
       else if (!focus.length) status.textContent = "No eligible findings to prioritize. Check the analysis status below.";
-      else status.textContent = "Local AI prioritized findings. Sentinel shows different rules before repeats.";
+      else status.textContent = "Local AI prioritized findings. Sentinel shows critical rule types first, then different rules before repeats.";
     };
 
     // Do not queue a review after its user gesture or silently retry it.
