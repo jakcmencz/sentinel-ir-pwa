@@ -1,3 +1,5 @@
+import { windowsReservedName } from "./windowsPath.js";
+
 export const OFFLINE_MCP_INSTALL_COMMAND =
   "npm install --prefix sentinel-ir-local --save-exact sentinel-ir-mcp@stable-0.5";
 
@@ -19,7 +21,7 @@ function localAbsolutePath(raw: string): LocalPath | null {
   if (parts.includes(".") || parts.includes("..")) return null;
   // Win32 can normalize trailing dots/spaces in path segments. Reject those
   // aliases and invalid filename characters instead of guessing the target.
-  if (windows && parts.slice(1).some(part => /[ .]$|[<>:"|?*]/.test(part))) return null;
+  if (windows && parts.slice(1).some(part => /[ .]$|[<>:"|?*]/.test(part) || windowsReservedName(part))) return null;
   if (!normalized || /^[a-zA-Z]:$/.test(normalized)) return null;
   return { value: normalized, windows };
 }

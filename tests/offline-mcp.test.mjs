@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import ts from "typescript";
-const code=await readFile(new URL("../src/offlineMcp.ts",import.meta.url),"utf8");
-const {outputText}=ts.transpileModule(code,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}});
-const {buildOfflineMcpConfig}=await import("data:text/javascript;base64,"+Buffer.from(outputText).toString("base64"));
+import { build } from "esbuild";
+import { fileURLToPath } from "node:url";
+const { outputFiles } = await build({
+  entryPoints: [fileURLToPath(new URL("../src/offlineMcp.ts", import.meta.url))],
+  bundle: true, write: false, format: "esm", platform: "browser"
+});
+const { buildOfflineMcpConfig } = await import("data:text/javascript;base64," + Buffer.from(outputFiles[0].text).toString("base64"));
 const base={node:"node",tools:"/tools/sentinel-ir-local",project:"/work/project",excludes:"secrets",client:"stdio"};
 test("offline MCP refuses paths that trimming would silently change",()=>{
   for(const [field,values] of Object.entries({
@@ -28,4 +30,22 @@ test("Windows ambiguous path segments are refused but ordinary project paths wor
   for(const project of ["C:\\Work Space\\project.\\child","C:\\Work Space\\project \\child","C:\\Work Space\\project:stream","C:\\Work Space\\project. ","C:\\Work Space\\.. \\child"]) {
     assert.equal(buildOfflineMcpConfig({...windows,project}).json,"",project);
   }
+});
+
+test("Windows DOS device names, including superscripts and extensions, are rejected in all local paths", () => {
+  const valid = {...base, tools:"C:\\Tools\\sentinel-ir-local", node:"node", project:"C:\\Work\\project"};
+  for (const reserved of ["CON", "aux.txt", "NUL", "PRN", "COM1", "COM¹", "Com².js", "LPT³.txt"]) {
+    for (const [field, value] of Object.entries({
+      project:"C:\\Work\\"+reserved+"\\project",
+      tools:"C:\\Tools\\"+reserved,
+      node:"C:\\Tools\\"+reserved
+    })) {
+      assert.equal(buildOfflineMcpConfig({...valid,[field]:value}).json, "", field+" "+value);
+    }
+  }
+  for (const project of ["C:\\Work\\ordinary²", "C:\\Work\\COM10", "C:\\Work\\LPT4x", "C:\\Work\\console"]) {
+    assert.equal(JSON.parse(buildOfflineMcpConfig({...valid,project}).json).args.at(-1),project);
+  }
+  // The formatter does not impose Windows semantics on a POSIX local path.
+  assert.equal(JSON.parse(buildOfflineMcpConfig({...base,project:"/work/COM¹"}).json).args.at(-1),"/work/COM¹");
 });
