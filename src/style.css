@@ -1106,7 +1106,7 @@ body.source-editor-mode .editor-panel {
 #mcp-pause-status[data-state="paused"] { color: var(--mint); }
 #mcp-pause-status:is([data-state="unavailable"], [data-state="busy"]) { color: var(--amber); }
 .mcp-offline-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-#mcp-offline-config {
+#mcp-offline-config, #mcp-explicit-tool-example {
   min-width: 0;
   padding: 10px;
   margin: 8px 0;
