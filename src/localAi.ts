@@ -199,6 +199,7 @@ export function setupLocalAi() {
   const copy = $<HTMLButtonElement>("local-ai-copy");
   const refresh = $<HTMLButtonElement>("local-ai-check");
   const status = $("local-ai-message");
+  const staleCopy = $("local-ai-stale-copy");
   const availabilityNote = $("local-ai-availability");
   const checkpoint = $("local-ai-checkpoint");
   const preview = $("local-ai-preview");
@@ -498,8 +499,12 @@ export function setupLocalAi() {
   copy.addEventListener("click", async () => {
     const id = revision;
     if (!prompt) return;
+    const text = prompt;
     try {
-      await writeClipboardText(prompt);
+      await writeClipboardText(text);
+      // A late platform write cannot be undone. Show a separate caution even
+      // if the new analysis reset the status or a model review has since run.
+      staleCopy.hidden = text === prompt;
       if (id === revision) status.textContent = "Prompt copied. Verify any reply against Sentinel. An external model cannot clear a finding.";
     } catch (error) {
       if (id === revision) {
