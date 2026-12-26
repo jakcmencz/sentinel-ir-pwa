@@ -74,6 +74,7 @@ let localAi: ReturnType<typeof setupLocalAi> | undefined;
 let hasUserSource = false;
 let hasUnsavedChanges = false;
 let archiveUnsaved = false;
+let comparisonUnsaved = false;
 let archiveRevision = 0;
 let deferredInstallPrompt: BeforeInstallPromptEvent | null = null;
 let openArchive: ((file: File, navigate?: boolean) => void) | undefined;
@@ -1195,6 +1196,7 @@ function setupNetworkAndUpdates(): void {
     // The prompt below already covered this version of the editor.
     hasUnsavedChanges = false;
     archiveUnsaved = false;
+    comparisonUnsaved = false;
     window.location.reload();
   };
   const handleActivation = (): void => {
@@ -1326,8 +1328,8 @@ function setupNetworkAndUpdates(): void {
       return;
     }
     button.removeAttribute("title");
-    if ((hasUserSource && sourceArea.value.length || archiveUnsaved) &&
-        !window.confirm("Update and reload Sentinel-IR now? Your current source code and any ZIP results are not saved and will be lost.")) return;
+    if ((hasUserSource && sourceArea.value.length || archiveUnsaved || comparisonUnsaved) &&
+        !window.confirm("Update and reload Sentinel-IR now? Your current source code, ZIP selections and results are not saved and will be lost.")) return;
     if (activated) {
       reloadApprovedSource();
       return;
@@ -1632,7 +1634,7 @@ function setupFullscreenSourceViewer(syncTouchMode: () => void): void {
 
 function setupUnsavedChangesWarning(): void {
   window.addEventListener("beforeunload", (event: BeforeUnloadEvent) => {
-    if ((!hasUnsavedChanges || sourceArea.value.length === 0) && !archiveUnsaved) return;
+    if ((!hasUnsavedChanges || sourceArea.value.length === 0) && !archiveUnsaved && !comparisonUnsaved) return;
     event.preventDefault();
     event.returnValue = "";
   });
@@ -1826,7 +1828,10 @@ function initialize(): void {
     archiveRevision++;
   }, signalLabels, () => sourceRevision, openArchiveSource, verifyReadyAfterFailure);
 
-  setupArchiveComparison(verifyReadyAfterFailure);
+  setupArchiveComparison(verifyReadyAfterFailure, unsaved => {
+    comparisonUnsaved = unsaved;
+    archiveRevision++;
+  });
   loadExample(examples[0].id);
 }
 
