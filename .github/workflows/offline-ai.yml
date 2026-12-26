@@ -32,6 +32,10 @@ jobs:
   offline-stdio:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        mcp: ["0.5.26", "0.5.27"]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -42,7 +46,7 @@ jobs:
       - name: Prepare the PWA and published MCP tools in separate directories
         run: |
           npm install --no-audit --no-fund
-          npm install --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-audit --no-fund --save-exact sentinel-ir-mcp@0.5.26 sentinel-ir@0.5.30 @modelcontextprotocol/sdk@1.32.3
+          npm install --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-audit --no-fund --save-exact sentinel-ir-mcp@${{ matrix.mcp }} sentinel-ir@0.5.30 @modelcontextprotocol/sdk@1.32.3
           npm run build
       - name: Check bounded AI metadata and configuration with IP sockets disabled
         run: python3 scripts/no-network.py node --test tests/local-ai.test.mjs tests/offline-mcp.test.mjs
@@ -50,7 +54,7 @@ jobs:
         timeout-minutes: 2
         run: python3 scripts/no-network.py node scripts/offline-mcp-check.mjs "$RUNNER_TEMP/tools"
       - name: Prepare optional CPU model and verify pinned weights
-        if: github.event_name == 'workflow_dispatch' && inputs.qwen
+        if: github.event_name == 'workflow_dispatch' && inputs.qwen && matrix.mcp == '0.5.27'
         run: |
           npm install --prefix "$RUNNER_TEMP/model" --ignore-scripts --no-audit --no-fund --save-exact node-llama-cpp@3.22.5 @node-llama-cpp/linux-x64@3.22.5
           cd "$RUNNER_TEMP/model"
@@ -58,6 +62,6 @@ jobs:
             https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf
           echo "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e  review.gguf" | sha256sum --check
       - name: Replay copied prompt and MCP tool selection with real Qwen sessions offline
-        if: github.event_name == 'workflow_dispatch' && inputs.qwen
+        if: github.event_name == 'workflow_dispatch' && inputs.qwen && matrix.mcp == '0.5.27'
         timeout-minutes: 3
         run: python3 scripts/no-network.py node scripts/offline-mcp-check.mjs "$RUNNER_TEMP/tools" "$RUNNER_TEMP/model" "$RUNNER_TEMP/model/review.gguf"
