@@ -49,7 +49,7 @@ export async function checkQwen(runtime, weights, file, readDemo) {
     const [answer] = await Promise.all([
       reviewer.prompt(prompt, { ...opts, maxTokens: 145 }),
       (async () => {
-        const tool = await agent.prompt("Inspect demo.js. Choose one MCP tool to inspect that file. Reply only with the tool name: analyze_file, analyze_directory, analyze_code.", { ...opts, maxTokens: 10 });
+        const tool = await agent.prompt(guide + " Inspect the file at path demo.js. Reply only with the tool name.", { ...opts, maxTokens: 10 });
         // Only one allowed operation, with fixed arguments supplied by the test.
         assert.ok(tool.trim() === "analyze_file", "Agent did not select the path-only tool");
         const result = await readDemo();

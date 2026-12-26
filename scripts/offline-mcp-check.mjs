@@ -1,6 +1,6 @@
 // Integration check for the npm distribution. Run through no-network.py after setup.
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, rm, symlink, link } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -9,6 +9,8 @@ import { build } from "esbuild";
 
 const tools = resolve(process.argv[2]);
 const requireTools = createRequire(join(tools, "package.json"));
+const installedVersion = requireTools("sentinel-ir-mcp/package.json").version;
+assert.ok(["0.5.26", "0.5.27"].includes(installedVersion), `Unexpected MCP version: ${installedVersion}`);
 const { Client } = requireTools("@modelcontextprotocol/sdk/client/index.js");
 const { StdioClientTransport } = requireTools("@modelcontextprotocol/sdk/client/stdio.js");
 const { outputFiles } = await build({
@@ -40,7 +42,7 @@ try {
   await client.connect(new StdioClientTransport({
     ...config, cwd: project, env: { HOME: root, PATH: process.env.PATH, npm_config_offline: "true" }
   }));
-  assert.equal(client.getServerVersion().version, "0.5.26");
+  assert.equal(client.getServerVersion().version, installedVersion);
   assert.deepEqual((await client.listTools()).tools.map(t => t.name).sort(),
     ["analyze_code", "analyze_directory", "analyze_file"]);
   async function call(name, args, expectedError) {
@@ -89,11 +91,39 @@ try {
   const repeat = await call("analyze_file", { path: "demo.js" });
   assert.equal(repeat.sha256, file.sha256);
   assert.deepEqual(repeat.facts, file.facts);
+  // Check real filesystem aliases, not just string traversal. All targets
+  // are our synthetic fixture files; no outside workspace data is read.
+  await symlink(join(root, "outside.js"), join(project, "outside-link.js"));
+  await symlink(join(project, "omitted", "skip.js"), join(project, "excluded-link.js"));
+  await link(join(root, "outside.js"), join(project, "hard-link.js"));
+  await call("analyze_file", { path: "outside-link.js" }, /access denied/i);
+  await call("analyze_file", { path: "excluded-link.js" }, /excluded/i);
+  await call("analyze_file", { path: "hard-link.js" }, /hard.?link/i);
+  const aliases = await call("analyze_directory", {});
+  assert.equal(aliases.analyzed, 2);
+  assert.ok(aliases.skipped.symlinks >= 1);
+  assert.ok(aliases.skipped.hardlinks.includes("hard-link.js"));
+  console.log("Symlink and hardlink boundaries passed on synthetic fixtures.");
+  if (installedVersion === "0.5.27") {
+    await mkdir(join(project, ".github", "workflows"), { recursive: true });
+    const pipeline = 'jobs:\n  review:\n    steps:\n      - run: echo ${{ toJSON(secrets) }}\n';
+    await writeFile(join(project, ".github", "workflows", "review.yml"), pipeline);
+    const ci = await call("analyze_file", { path: ".github/workflows/review.yml" });
+    assert.equal(ci.analysisStatus, "incomplete");
+    assert.equal(ci.world.risk, "critical");
+    assert.ok(ci.forbidden.includes("secrets_dump"));
+    assert.match(ci.facts.reason, /text patterns only/i);
+    const scan = await call("analyze_directory", {});
+    assert.equal(scan.analyzed, 3);
+    assert.ok(scan.incomplete.includes(".github/workflows/review.yml"));
+    assert.equal(scan.riskCounts.critical, 1);
+    console.log("MCP 0.5.27: CI pipeline discovery and incomplete critical risk preserved.");
+  }
   if (process.argv[3]) {
     const { checkQwen } = await import("./offline-qwen.mjs");
     await checkQwen(process.argv[3], process.argv[4], file, () => call("analyze_file", { path: "demo.js" }));
   }
-  console.log("Published MCP 0.5.26 over stdio: 3 tools, coverage, exclusions and repeat passed.");
+  console.log(`Published MCP ${installedVersion} over stdio: 3 tools, coverage, exclusions and repeat passed.`);
 } finally {
   await client.close();
   await rm(root, { recursive: true, force: true });
