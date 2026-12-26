@@ -6,7 +6,19 @@ const scope=self.registration.scope;
 const files=new Map(ASSETS.map(a=>[new URL(a.path,scope).href,a]));
 const metaTypes={html:['text/html'],js:['text/javascript','application/javascript'],css:['text/css'],wasm:['application/wasm'],txt:['text/plain']};
 function assetFor(url){const u=new URL(url);if(u.origin!==self.location.origin)return undefined;u.search='';u.hash='';if(u.href===scope)u.pathname+='index.html';return files.get(u.href);}
-async function valid(response,a){if(!response||response.status!==200)return false;const ext=a.path.split('.').pop();if(!metaTypes[ext]?.includes((response.headers.get('content-type')||'').split(';')[0].trim().toLowerCase()))return false;try{const digest=await crypto.subtle.digest('SHA-384',await response.arrayBuffer());return 'sha384-'+btoa(String.fromCharCode(...new Uint8Array(digest)))===a.integrity;}catch{return false;}}
+// Exact bytes do not guarantee that the document is rendered or decoded.
+function validMetadata(response,a){
+  if(!response||response.status!==200)return false;
+  const ext=a.path.split('.').pop(),type=response.headers.get('content-type')||'';
+  if(!metaTypes[ext]?.includes(type.split(';')[0].trim().toLowerCase()))return false;
+  if(/^\s*attachment(?:\s*;|\s*$)/i.test(response.headers.get('content-disposition')||''))return false;
+  if(ext==='html'||ext==='css'){
+    const charset=type.match(/(?:^|;)\s*charset\s*=\s*"?([^";\s]+)"?/i);
+    if(charset&&!/^utf-?8$/i.test(charset[1]))return false;
+  }
+  return true;
+}
+async function valid(response,a){if(!validMetadata(response,a))return false;try{const digest=await crypto.subtle.digest('SHA-384',await response.arrayBuffer());return 'sha384-'+btoa(String.fromCharCode(...new Uint8Array(digest)))===a.integrity;}catch{return false;}}
 async function getMissing(){const c=await caches.open(CACHE);const missing=[];for(const a of ASSETS){const url=new URL(a.path,scope).href;if(!await valid(await c.match(url),a))missing.push(a);}return missing;}
 let repair;
 function restore(){return repair??=(async()=>{const c=await caches.open(CACHE);for(const a of await getMissing()){const url=new URL(a.path,scope).href;const abort=new AbortController();const timeout=setTimeout(()=>abort.abort(),20000);try{const response=await fetch(url,{cache:'reload',mode:'same-origin',credentials:'same-origin',redirect:'error',integrity:a.integrity,signal:abort.signal});if(!await valid(response.clone(),a))throw Error('Runtime asset mismatch');await c.put(url,response);}finally{clearTimeout(timeout);}}})().finally(()=>{repair=undefined;});}
