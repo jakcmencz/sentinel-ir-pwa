@@ -26,6 +26,9 @@ type Report = {
 const MAX_SIGNALS = 30;
 const MAX_SELECTION_BYTES = 512;
 const MAX_FOCUS = 5;
+// All participating PWA tabs in one storage partition share this name,
+// independent of the app build. External stdio clients do not use Web Locks.
+const REVIEW_LOCK = "sentinel-ir-pwa:browser-review";
 const TIMEOUT = 45_000;
 const CHECK_TIMEOUT = 3000;
 
@@ -222,6 +225,7 @@ export function setupLocalAi() {
     cleanup(activeSession);
     activeSession = undefined;
     cancel.hidden = true;
+    copy.disabled = !prompt;
     explain.disabled = !prompt || availability !== "available";
     if (message) status.textContent = message;
   }
@@ -259,6 +263,7 @@ export function setupLocalAi() {
     const controller = new AbortController();
     active = controller;
     cancel.hidden = false;
+    copy.disabled = true;
     explain.disabled = true;
     output.hidden = true;
     output.textContent = "";
@@ -274,7 +279,8 @@ export function setupLocalAi() {
       setAvailability(state === "downloading" || state === "downloadable" ? state : "unavailable");
       controller.abort();
     }
-    try {
+    const review = async () => {
+      if (!isCurrent() || controller.signal.aborted) return;
       const api = model();
       // Recheck just before creation: the browser can evict its model.
       if (!api || await bounded(api.availability(MODEL_OPTIONS), controller.signal) !== "available") {
@@ -322,13 +328,37 @@ export function setupLocalAi() {
       if (!focus) status.textContent = "Model response rejected. Showing Sentinel’s own review.";
       else if (!focus.length) status.textContent = "No eligible findings to prioritize. Check the analysis status below.";
       else status.textContent = "Local AI prioritized findings. Sentinel shows different rules before repeats.";
+    };
+
+    // Do not queue a review after its user gesture or silently retry it.
+    // Destroy the registered session before releasing the browser lock.
+    try {
+      if (!navigator.locks?.request) {
+        status.textContent = "This browser cannot coordinate reviews across tabs. Use the Signals tab or copy the prompt.";
+        return;
+      }
+      await navigator.locks.request(REVIEW_LOCK, { ifAvailable: true }, async lock => {
+        if (!isCurrent() || controller.signal.aborted) return;
+        if (!lock) {
+          status.textContent = "Another Sentinel tab is reviewing code. Finish or cancel there, then try again.";
+          return;
+        }
+        try {
+          await review();
+        } finally {
+          if (isCurrent()) {
+            cleanup(activeSession);
+            activeSession = undefined;
+          }
+        }
+      });
     } catch (error) {
       if (!isCurrent()) return;
       if (lostModel) {
         status.textContent = "Review stopped because the model is no longer ready. Check the model again or copy the prompt.";
       } else if (controller.signal.aborted) {
         status.textContent = "Explanation canceled or timed out. Your analysis is unchanged.";
-      } else if (error instanceof DOMException && error.name === "QuotaExceededError" && activeSession) {
+      } else if (error instanceof DOMException && error.name === "QuotaExceededError" && session) {
         output.textContent = renderSelection(currentSummary);
         output.hidden = false;
         status.textContent = "The summary exceeded the browser model’s input limit. Showing Sentinel’s own review.";
@@ -345,6 +375,9 @@ export function setupLocalAi() {
     }
   }
 
+  window.addEventListener("pagehide", () => {
+    if (active) stop("Explanation canceled when leaving the page. Your analysis is unchanged.");
+  });
   explain.addEventListener("click", () => { void generate(); });
   cancel.addEventListener("click", () => stop("Explanation canceled. Your analysis is unchanged."));
   refresh.addEventListener("click", () => { void check(); });

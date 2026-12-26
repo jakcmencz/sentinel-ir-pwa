@@ -153,6 +153,12 @@ Sentinel-IR is static analysis. It does not prove that code is safe, execute sou
 
 The app is Apache-2.0. The build copies the Sentinel-IR, web-tree-sitter, all five grammar and Workbox notices into the generated site's licenses directory. Build-time tools are not shipped to the browser. See the repository LICENSE and generated third-party notices for exact attributions.
 
+## One browser review at a time
+
+A browser review starts only on request. Sentinel takes a Web Lock before opening a model session. Other participating tabs sharing this origin and storage partition decline a second review immediately, without queuing a retry. Finish or cancel the first review before trying again. Without Web Locks, use Signals or the copyable prompt. Analysis still works.
+
+This lock covers Sentinel browser reviews only. It cannot stop another profile, another browser, a model running in a separate app or an independently launched MCP process. Finish one review before switching tools. A client that needs mutual exclusion across both routes must control both entry points.
+
 ## Optional on-device AI explanation
 
 The browser status bar reports whether the native `LanguageModel` Prompt API

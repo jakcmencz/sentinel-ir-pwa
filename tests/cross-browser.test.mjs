@@ -1,3 +1,4 @@
+import { checkReviewLock } from "./review-lock.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
@@ -41,6 +42,10 @@ if (browserSelected) {
     server?.kill("SIGTERM");
   });
 }
+
+test("browser reviews use an exclusive lock across tabs", { skip: !browserSelected }, async () => {
+  await checkReviewLock(browser, appUrl);
+});
 
 test("cross-browser smoke test", { skip: !browserSelected }, async () => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });

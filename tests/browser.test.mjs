@@ -1,3 +1,4 @@
+import { checkReviewLock } from "./review-lock.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
@@ -34,6 +35,10 @@ before(async () => {
 after(async () => {
   await browser?.close();
   server?.kill("SIGTERM");
+});
+
+test("browser reviews use an exclusive lock across tabs", async () => {
+  await checkReviewLock(browser, appUrl);
 });
 
 test("short zoomed fullscreen keeps a whole source line and all actions visible after rotation", async () => {
