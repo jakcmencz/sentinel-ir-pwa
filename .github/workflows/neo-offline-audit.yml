@@ -1,0 +1,37 @@
+name: Neo browser offline compatibility audit (isolated branch)
+on:
+  push:
+    branches: [audit/neo-offline-browser-20261226]
+    paths: ['.github/workflows/neo-offline-audit.yml', 'audit/neo-offline.mjs']
+permissions:
+  contents: read
+jobs:
+  neo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Install test dependencies and extract pinned vendor browser
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund
+          curl --fail --location --retry 2 --max-time 180 https://www.neobrowser.ai/api/download/linux -o /tmp/NeoInstaller.deb
+          echo 'a810956a9b19c7280397ee97d8e190924fa180d9fa6e82f67b4dcd90b05b3d49  /tmp/NeoInstaller.deb' | sha256sum --check
+          dpkg-deb -f /tmp/NeoInstaller.deb Package Version Architecture
+          mkdir -p "$RUNNER_TEMP/neo"
+          dpkg-deb -x /tmp/NeoInstaller.deb "$RUNNER_TEMP/neo"
+          test -x "$RUNNER_TEMP/neo/opt/neo/neo/chrome"
+      - name: Test native browser engine on real live PWA with no cloud AI usage
+        run: |
+          NEO_BIN="$RUNNER_TEMP/neo/opt/neo/neo/chrome" xvfb-run -a node audit/neo-offline.mjs
+      - name: Save diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: neo-offline-evidence
+          path: evidence/
+          retention-days: 7
