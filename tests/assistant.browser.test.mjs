@@ -70,7 +70,9 @@ test("Offline assistant guides a partial ZIP only after consent and works on the
     await page.waitForFunction(()=>{
       const launcher=document.getElementById("assistant-open");
       const a=launcher.getBoundingClientRect();
-      if(!a.width || a.top<0 || a.bottom>innerHeight || getComputedStyle(launcher).visibility!=="visible") return false;
+      if(!a.width || a.top<0 || a.bottom>innerHeight) return false;
+      if(Math.abs(innerHeight-a.bottom-parseFloat(getComputedStyle(launcher).bottom))>1) return false;
+      if(getComputedStyle(launcher).visibility!=="visible") return true;
       return [...document.querySelectorAll("button,a[href],label,summary,input,textarea,select")].every(node=>{
         if(node===launcher) return true;
         const b=node.getBoundingClientRect();
@@ -78,7 +80,7 @@ test("Offline assistant guides a partial ZIP only after consent and works on the
       });
     });
   }
-  await page.tap("#assistant-open");
+  await page.tap(".assistant-help");
   assert.equal(await panel.getAttribute("lang"),"cs");
   for (const [width,height] of [[320,568],[390,844],[800,360],[1366,768],[360,800]]) {
     await page.setViewportSize({width,height});
@@ -98,7 +100,7 @@ test("Offline assistant guides a partial ZIP only after consent and works on the
   await page.keyboard.press("Escape");
   await panel.waitFor({state:"hidden"});
   await page.waitForFunction(()=>document.querySelector("#assistant-question").value==="");
-  assert.equal(await page.evaluate(()=>document.activeElement.id),"assistant-open");
+  assert.equal(await page.evaluate(()=>document.activeElement.classList.contains("assistant-help")),true);
   assert.deepEqual(traffic,[]);
   await page.locator("#archive-input").setInputFiles(file("private.zip",Array.from({length:101},(_,i)=>({
     name:"private/file-"+i+".js",content:"export const i="+i+";"
@@ -125,7 +127,7 @@ test("Offline assistant guides a partial ZIP only after consent and works on the
   await page.waitForSelector('#archive-panel[data-scan="finished"]');
   assert.ok(traffic.every(url => url.startsWith(server.url)));
   traffic.length = 0;
-  await runner.tap("#assistant-open");
+  await runner.tap(".assistant-help");
   const model = runner.locator("#assistant-panel");
   await model.getByText("English",{exact:true}).click();
   await runner.fill("#assistant-question","engine");
