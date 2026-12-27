@@ -13,8 +13,8 @@
 </head>
 <body>
   <div class="app-shell">
-    <div class="masthead">
-      <header class="topbar">
+    <header class="masthead">
+      <div class="topbar">
         <a class="brand" href="./" aria-label="Sentinel-IR home">
           <img src="%BASE_URL%icon.svg" alt="" width="34" height="34">
           <span>SENTINEL<span class="brand-separator">/</span>IR</span>
@@ -25,7 +25,7 @@
           <button class="button button-install" id="install-button" type="button">Install options</button>
           <span class="sr-only" id="install-status" role="status" aria-live="polite" tabindex="-1"></span>
         </div>
-      </header>
+      </div>
       <div class="cache-status-row">
         <span class="status-chip cache-chip" id="offline-status" data-cache="checking" role="status" aria-live="polite" aria-atomic="true"><span class="status-dot"></span><span>Preparing offline cache</span></span>
         <span class="status-chip cache-chip" id="local-ai-status" data-state="checking" role="status" aria-live="polite" aria-atomic="true"><span class="status-dot"></span><span>Checking browser AI</span></span>
@@ -47,7 +47,7 @@
         <span id="local-model-description" class="local-model-description" aria-live="polite"></span>
         <span class="status-chip cache-chip" id="local-models-note" role="status" aria-live="polite" hidden>Prepare the optional model engine while online first.</span>
       </div>
-    </div>
+    </header>
 
     <main>
       <section class="intro">
