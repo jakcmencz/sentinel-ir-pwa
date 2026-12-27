@@ -3,6 +3,8 @@ import { LOCAL_MODEL_PROFILES, modelProfile } from "./localModelProfiles";
 import { signalLabels } from "./signalLabels";
 import { isReloadRequired, requireReload, RELOAD_REQUIRED_EVENT, RELOAD_REQUIRED_MESSAGE } from "./buildBoundary";
 import "./style.css";
+import "./assistant.css";
+import { setupAssistant } from "./assistant";
 import { writeClipboardText, clipboardFailure, ClipboardBusyError } from "./clipboard";
 import { decodeSource } from "./sourceText.js";
 import type { ParseError } from "sentinel-ir";
@@ -1963,11 +1965,13 @@ function initialize(): void {
   setupUnsavedChangesWarning();
   setupMcpIntegration();
   localAi = setupLocalAi();
-  openArchive = setupArchiveInventory(BASE_URL, unsaved => {
+  const inventory = setupArchiveInventory(BASE_URL, unsaved => {
     archiveUnsaved = unsaved;
     archiveRevision++;
   }, signalLabels, () => sourceRevision, openArchiveSource, verifyReadyAfterFailure);
 
+  openArchive = inventory.openArchive;
+  setupAssistant(inventory.snapshot);
   setupArchiveComparison(verifyReadyAfterFailure, unsaved => {
     comparisonUnsaved = unsaved;
     archiveRevision++;

@@ -32,6 +32,16 @@ An installable, offline-first browser app for [sentinel-ir](https://www.npmjs.co
 
 The editor is session-only: Sentinel does not automatically persist source code. Copy or save your work elsewhere before leaving. This is not a secure-erasure guarantee: the browser's session handling, extensions, device keyboards, system clipboard and any explicitly downloaded files are outside Sentinel's control.
 
+## Sentinel Assistant
+
+Open **Help** or tap the round dragon in the bottom right. Choose English or Czech and pick a topic or type a short question such as **Why did my ZIP stop?** The guide matches keywords to hand-written answers. It works offline after the app is cached, with no AI, model download, chat history or remote service. Keep code and personal information out of questions.
+
+- **Show me where** takes you to a control and highlights it. You decide whether to use it.
+- **Check status** asks for permission each time. It can read ZIP progress counts, the last core readiness indicator, this tab’s MCP pause state or the optional engine indicator on the model page. It never reads source text, paths, clipboard contents or report text. A snapshot can become outdated while a task runs.
+- **Close** clears the current question and answer. Nothing is sent to a support team. If a question has no match, try a topic from the menu.
+
+The guide lists model sizes from the same profiles as the model picker. Help on the separate model page is available offline once its optional engine has been prepared. After an update, check readiness before disconnecting.
+
 ## What it does
 
 - Start with a harmless JavaScript example, use the **Paste code** button, open a supported source file, or drag and drop one. Clipboard reads are user-initiated, work offline when the browser permits, and never replace existing code after a permission refusal, empty clipboard or oversized text.
