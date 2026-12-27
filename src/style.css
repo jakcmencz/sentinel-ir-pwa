@@ -44,7 +44,7 @@ button svg, .button-file svg {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-button:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible {
+button:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible, summary:focus-visible {
   outline: 2px solid var(--mint);
   outline-offset: 3px;
 }
@@ -954,7 +954,7 @@ body.source-editor-mode .editor-panel {
   font-size: .67rem;
 }
 .footer > span:last-child { display: flex; flex-wrap: wrap; gap: 17px; }
-.footer a { color: #9bb0ba; text-decoration: none; }
+.footer a { display: inline-flex; align-items: center; min-height: 24px; color: #9bb0ba; text-decoration: none; }
 .footer a:hover { color: var(--mint); }
 .sr-only {
   position: absolute;
@@ -1030,6 +1030,9 @@ body.source-editor-mode .editor-panel {
   gap: 7px 16px;
 }
 .mcp-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
   color: var(--mint);
   font-size: .72rem;
   text-decoration: none;
@@ -1277,7 +1280,11 @@ body.source-editor-mode .editor-panel {
   font: .75rem/1.5 ui-monospace, monospace;
   color: var(--text); padding: 9px; border: 1px solid var(--line); border-radius: 7px;
 }
-@media (any-pointer: coarse) { .local-ai-actions button { min-height: 44px; } }
+@media (any-pointer: coarse) {
+  .local-ai-actions button, .mcp-links a, .footer a { min-height: 44px; }
+  .local-ai summary { min-height: 44px; padding-block: 12px; }
+  #offline-check summary { min-height: 44px; align-content: center; }
+}
 
 /* On very narrow phones two long, asynchronous badges may cross the flex
    wrapping threshold, moving the editor by one row mid-edit. Reserve a
