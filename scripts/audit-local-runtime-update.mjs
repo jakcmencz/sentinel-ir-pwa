@@ -41,6 +41,7 @@ try{
  assert.equal(final.outputHidden,true,'Do not deliver output after engine change');
  assert(!final.held.includes('sentinel-ir-pwa:browser-review'),'Release old model session after forced update');
  console.log('PASS unexpected update canceled old review and released model');
+ a.once('dialog',async dialog=>{assert.equal(dialog.type(),'beforeunload');await dialog.accept();});
  await a.reload();await a.waitForSelector('#runtime-status[data-state="ready"]',{timeout:60000});
  await c.setOffline(true);server.closeAllConnections();await new Promise(r=>server.close(r));await assert.rejects(()=>fetch(url));await a.reload();await a.waitForSelector('#runtime-status[data-state="ready"]',{timeout:60000});await main.reload();await main.waitForSelector('#offline-status[data-cache="ready"]',{timeout:60000});assert.equal(await a.evaluate(()=>navigator.onLine),false);assert.deepEqual(external,[]);assert.deepEqual(errors,[]);console.log('PASS new runtime and core reload without origin; external=0 errors=0');
  await c.close();
