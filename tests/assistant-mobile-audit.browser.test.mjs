@@ -92,6 +92,24 @@ test("03 typing in compact keyboard-sized viewport keeps composer and choices re
   const x=await panel(page).evaluate(p=>({scroll:p.querySelector(".sa-body").scrollHeight>=p.querySelector(".sa-body").clientHeight,composer:p.querySelector(".sa-form").getBoundingClientRect().bottom,vh:innerHeight}));
   assert.ok(x.scroll&&x.composer<=x.vh+1,JSON.stringify(x));
   await page.setViewportSize({width:360,height:800});await choose(page,"Všechna témata");assert.match(await panel(page).innerText(),/S čím potřebuješ pomoct/);
+  // The actual Android Brave run reported only a 64 CSS px visual viewport
+  // reduction while its layout viewport was unchanged. Model that geometry
+  // deterministically, including the panned and unpanned cases.
+  for(const [shrink,offset] of [[64,0],[64,64],[20,0],[300,0]]){
+    const geometry=await page.evaluate(async({shrink,offset})=>{
+      const v=visualViewport, height=innerHeight-shrink;
+      Object.defineProperty(v,"height",{configurable:true,get:()=>height});
+      Object.defineProperty(v,"offsetTop",{configurable:true,get:()=>offset});
+      v.dispatchEvent(new Event("resize"));
+      await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+      const dialog=document.querySelector("#assistant-panel"),input=dialog.querySelector("#assistant-question"),send=dialog.querySelector(".sa-form button");
+      return {bottom:dialog.getBoundingClientRect().bottom,top:dialog.getBoundingClientRect().top,inputBottom:input.getBoundingClientRect().bottom,sendBottom:send.getBoundingClientRect().bottom,visibleBottom:height+offset,visibleTop:offset};
+    },{shrink,offset});
+    assert.ok(geometry.top>=geometry.visibleTop-1&&geometry.bottom<=geometry.visibleBottom+1&&geometry.inputBottom<=geometry.visibleBottom+1&&geometry.sendBottom<=geometry.visibleBottom+1,`visual viewport shrink ${shrink}, offset ${offset}: ${JSON.stringify(geometry)}`);
+  }
+  await page.evaluate(()=>{delete visualViewport.height;delete visualViewport.offsetTop;visualViewport.dispatchEvent(new Event("resize"));});
+  await ask(page,"letadlo");assert.match(await panel(page).innerText(),/Můžu zapnout režim letadla/);
+
 });
 
 test("04 Czech and English routing, unknown query and no question history",async t=>{
