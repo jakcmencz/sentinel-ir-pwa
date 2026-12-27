@@ -1,3 +1,4 @@
+import { focusArchivePage } from "./archivePage";
 import { isReloadRequired, RELOAD_REQUIRED_EVENT, RELOAD_REQUIRED_MESSAGE } from "./buildBoundary";
 import { writeClipboardText, clipboardFailure } from "./clipboard";
 import { setupArchiveIntegrity } from "./archiveIntegrityView";
@@ -911,7 +912,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     if (target) showFile(entries[resolved.entry-1],target);
     else detail.scrollIntoView({block:"start"});
   });
-  previous.addEventListener("click", () => { page--; renderPage(); });
-  next.addEventListener("click", () => { page++; renderPage(); });
+  previous.addEventListener("click", () => { page--; renderPage(); focusArchivePage(list); });
+  next.addEventListener("click", () => { page++; renderPage(); focusArchivePage(list); });
   return openArchive;
 }

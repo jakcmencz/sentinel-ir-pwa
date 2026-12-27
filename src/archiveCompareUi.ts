@@ -1,3 +1,4 @@
+import { focusArchivePage } from "./archivePage";
 import { isReloadRequired, RELOAD_REQUIRED_EVENT, RELOAD_REQUIRED_MESSAGE } from "./buildBoundary";
 import { isZipFile } from "./archiveInventory";
 
@@ -224,6 +225,6 @@ export function setupArchiveComparison(verifyReadyAfterFailure: () => void, repo
   });
   filter.addEventListener("change", () => { page = 0; render(); });
   search.addEventListener("input", () => { page = 0; render(); });
-  prev.addEventListener("click", () => { page = Math.max(0, page - 1); render(); });
-  next.addEventListener("click", () => { page++; render(); });
+  prev.addEventListener("click", () => { page = Math.max(0, page - 1); render(); focusArchivePage(list); });
+  next.addEventListener("click", () => { page++; render(); focusArchivePage(list); });
 }

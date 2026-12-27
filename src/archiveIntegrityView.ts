@@ -1,3 +1,4 @@
+import { focusArchivePage } from "./archivePage";
 import { isReloadRequired, RELOAD_REQUIRED_EVENT } from "./buildBoundary";
 export type IntegrityCounts = {
   manifests:number; validManifests:number; invalidManifests:number; skippedManifests:number;
@@ -122,8 +123,8 @@ export function setupArchiveIntegrity(baseUrl:string, selectedFile:()=>File|null
     if(worker)fail("Verification stopped for app update. No checksum claim retained.",false);
     else render();
   });
-  prev.addEventListener("click",()=>{page--;renderPage();});
-  next.addEventListener("click",()=>{page++;renderPage();});
+  prev.addEventListener("click",()=>{page--;renderPage(); focusArchivePage(list);});
+  next.addEventListener("click",()=>{page++;renderPage(); focusArchivePage(list);});
   return {
     result:()=>result,isRunning:()=>!!worker,
     setAvailable(ready:boolean,visible:boolean){if(available===ready&&panel.hidden===!visible)return;available=ready;panel.hidden=!visible;render();},
