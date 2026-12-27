@@ -59,7 +59,7 @@ export function setupAssistant(zip?: () => ZipSnapshot) {
     if(dialog.open || !launch.offsetWidth) return;
     const rect=launch.getBoundingClientRect();
     const viewport=window.visualViewport;
-    const offscreen=viewport && (viewport.scale!==1 || viewport.height<window.innerHeight-80);
+    const offscreen=viewport && (viewport.scale!==1 || viewport.height<window.innerHeight-1 || Math.abs(viewport.offsetTop)>1);
     const controls=document.querySelectorAll("button,a[href],label,summary,input,textarea,select,[role=button],[role=tab]");
     const blocked=offscreen || Array.from(controls).some(node=>{
       if(node===launch || dialog.contains(node)) return false;
@@ -262,13 +262,19 @@ export function setupAssistant(zip?: () => ZipSnapshot) {
   const viewport = window.visualViewport;
   function fitKeyboard(){
     if(!dialog.open || !viewport) return;
-    if(viewport.scale !== 1 || viewport.height >= window.innerHeight - 80){
+    // A real Android IME sometimes reduced the visual viewport by just
+    // 64 CSS px without resizing the layout viewport. A heuristic 80px
+    // threshold then put the composer below the visible screen. Use the
+    // exact visual rectangle (allow one pixel of rounding), including pan.
+    const layoutHeight=window.innerHeight;
+    const visualBottom=viewport.offsetTop+viewport.height;
+    if(viewport.scale!==1 || (viewport.height>=layoutHeight-1 && Math.abs(viewport.offsetTop)<=1)){
       dialog.style.removeProperty("bottom");
       dialog.style.removeProperty("max-height");
       return;
     }
-    dialog.style.bottom = Math.max(0,window.innerHeight-viewport.height-viewport.offsetTop)+"px";
-    dialog.style.maxHeight = Math.floor(viewport.height)+"px";
+    dialog.style.bottom=Math.ceil(Math.max(0,layoutHeight-visualBottom))+"px";
+    dialog.style.maxHeight=Math.floor(viewport.height)+"px";
   }
   function open(){
     unmark();
@@ -287,6 +293,8 @@ export function setupAssistant(zip?: () => ZipSnapshot) {
   function reset(){
     viewport?.removeEventListener("resize",fitKeyboard);
     viewport?.removeEventListener("scroll",fitKeyboard);
+    dialog.style.removeProperty("bottom");
+    dialog.style.removeProperty("max-height");
     input.value="";
     answer.replaceChildren();
     choices.replaceChildren();
