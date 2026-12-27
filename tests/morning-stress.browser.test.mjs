@@ -159,6 +159,8 @@ test("morning stress: desktop offline keyboard, copy, filter and repeated ZIP wo
     await page.locator('#source').press('Control+Enter');await done(page);
     const ir=JSON.parse(await page.locator('#ir-output').textContent());assert.equal(ir.analysisStatus,'complete');
     await page.locator('#tab-button-ir').click();await page.locator('#copy-ir').click();
+    // The clipboard write is asynchronous; wait for its user-visible success.
+    await page.waitForFunction(()=>document.querySelector('#copy-ir').textContent==='Copied');
     assert.deepEqual(JSON.parse(await page.evaluate(()=>navigator.clipboard.readText())),ir);
     await page.locator('#compare-panel > summary').click();
     for(let i=0;i<3;i++){
