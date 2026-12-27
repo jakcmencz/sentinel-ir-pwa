@@ -123,7 +123,7 @@ try{
    must(await evalJS("[...document.querySelectorAll('a[target=_blank]')].every(a=>a.relList.contains('noopener')&&a.relList.contains('noreferrer'))"),"External link privacy");
  });
  await record("synthetic editor and path-free prompt",async()=>{
-   await evalJS("(()=>{const e=document.querySelector('#source');e.value='function mobileAuditMarker(){return 42;}';e.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#language-select').value='javascript';document.querySelector('#language-select').dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+   await evalJS("(()=>{const e=document.querySelector('#source');e.value='const value=process.env.mobileAuditMarker;';e.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#language-select').value='javascript';document.querySelector('#language-select').dispatchEvent(new Event('change',{bubbles:true}));return true})()");
    await click("analyze-button");await waitFor(()=>evalJS("document.querySelector('#result-panel')?.dataset.state==='done'"),60000);
    const p=await evalJS("({raw:document.querySelector('#ir-output').textContent,prompt:document.querySelector('#local-ai-preview').textContent,source:document.querySelector('#source').value})");
    must(p.source.includes(marker)&&p.raw.includes(marker),"Synthetic marker missing from intentional raw IR");
