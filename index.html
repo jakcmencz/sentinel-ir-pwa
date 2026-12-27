@@ -31,6 +31,16 @@
         <span class="status-chip cache-chip" id="local-ai-status" data-state="checking" role="status" aria-live="polite" aria-atomic="true"><span class="status-dot"></span><span>Checking browser AI</span></span>
         <button class="button button-quiet offline-retry" id="retry-offline" type="button" hidden>Retry offline setup</button>
       </div>
+      <details id="offline-check">
+        <summary>Offline check</summary>
+        <p>Check cached files without downloading anything. Model files stay on your device.</p>
+        <div role="status" aria-live="polite">
+          <p id="core-check"></p>
+          <p id="engine-check"></p>
+        </div>
+        <button type="button" class="button offline-retry" id="check-again">Check again</button>
+        <button type="button" class="button offline-retry" id="repair-engine" hidden>Repair model engine</button>
+      </details>
       <div class="local-model-picker-row" role="group" aria-label="Optional offline model selection">
         <label class="offline-model-choice-label"><span class="sr-only">Local model file</span><select id="offline-model-choice" class="offline-model-choice" aria-label="Choose an offline model file" aria-describedby="local-model-description"></select></label>
         <a class="button button-quiet offline-retry" href="./local-models/" target="_blank" rel="noopener noreferrer" id="open-local-models" title="Optional model engine needs a one-time online setup; model files are imported locally.">Open model</a>

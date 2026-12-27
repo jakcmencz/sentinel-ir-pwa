@@ -1367,3 +1367,9 @@ body.source-editor-mode .editor-panel {
 .local-model-description { min-width:0;max-width:100%;color:var(--muted);font-size:.73rem;line-height:1.35;overflow-wrap:anywhere; }
 .offline-model-choice { min-height:36px;max-width:100%;width:12.5rem;padding:5px 8px;border:1px solid var(--line);border-radius:8px;color:var(--text);background:#10232d;font:inherit;font-size:.73rem; }
 @media (any-pointer:coarse) { .offline-model-choice { min-height:44px; } }
+
+#offline-check { margin-top: 6px; font-size: .8rem; color: var(--muted); line-height: 1.5; }
+#offline-check summary { color: var(--mint); cursor: pointer; padding: 6px 0; }
+#offline-check[open] { background: var(--panel-strong); padding: 8px 14px 14px; border-radius: 12px; }
+#offline-check p { margin: 6px 0 10px; }
+#offline-check button { margin: 3px 4px 0 0; }
