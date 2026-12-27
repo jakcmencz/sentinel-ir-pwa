@@ -31,8 +31,7 @@ function coverage(count: number, total: number): string {
 export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: boolean) => void,
   signalLabels: Readonly<Record<string, string>>, editorRevision: () => number,
   openEditor: (name: string, source: string, expectedRevision: number) => boolean,
-  verifyReadyAfterFailure: () => void):
-  (file: File, navigate?: boolean) => void {
+  verifyReadyAfterFailure: () => void) {
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const panel = $("archive-panel");
   const input = $<HTMLInputElement>("archive-input");
@@ -914,5 +913,10 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
   });
   previous.addEventListener("click", () => { page--; renderPage(); focusArchivePage(list); });
   next.addEventListener("click", () => { page++; renderPage(); focusArchivePage(list); });
-  return openArchive;
+  function snapshot() {
+    const { candidates, inspected, complete, failed, processed, skipped } = counts();
+    return { state: panel.dataset.state, scan: panel.dataset.scan, total: entries.length,
+      candidates, inspected, complete, failed, remaining: candidates - processed + skipped };
+  }
+  return { openArchive, snapshot };
 }

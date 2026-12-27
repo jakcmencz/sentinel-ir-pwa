@@ -1,3 +1,4 @@
+import { setupAssistant } from "./assistant";
 import { workerReply } from "./modelCache";
 import { Wllama, WllamaRuntimeError } from "@wllama/wllama";
 import { sha256 } from "@noble/hashes/sha2.js";
@@ -165,3 +166,5 @@ newReport();
 void checkRuntime();
 $("model-controls").hidden = false;
 $("runtime-help").hidden = true;
+
+setupAssistant();
