@@ -103,6 +103,34 @@ registerRoute(new NavigationRoute(options => navigation({
   ...options, params: { ...options.params, integrity: index.integrity }
 }), { denylist: [/\/local-models(?:\/|$)/] }));
 
+// A connected interface can still have no internet. Handle the first
+// optional navigation without adding the model runtime to the core cache.
+const modelHome = new URL("local-models/", self.registration.scope);
+registerRoute(({ request, url }) => request.mode === "navigate" &&
+  url.origin === modelHome.origin && url.pathname === modelHome.pathname, async ({ request }) => {
+  const abort = new AbortController();
+  const timeout = setTimeout(() => abort.abort(), 12000);
+  try {
+    const response = await fetch(request, { signal: abort.signal });
+    if (response.ok) return response;
+  } catch {
+    // Serve instructions even when the browser reports an online interface.
+  } finally {
+    clearTimeout(timeout);
+  }
+  return new Response(`<!doctype html><html lang="en"><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Offline model setup</title>
+    <h1>Model setup unavailable</h1>
+    <p>Check your internet connection and reload to prepare the optional engine.</p>
+    <p>Your original tab is unchanged. Switch back to keep working on code or ZIP files.</p>
+    <a href="../#offline-check">Open Sentinel offline check</a></html>`, {
+    status: 503,
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
+      "Content-Security-Policy": "default-src 'none'; base-uri 'none'" }
+  });
+});
+
 let checkInFlight, queuedCheck;
 function missingAssets() {
   // A later status request must not reuse responses captured by an earlier

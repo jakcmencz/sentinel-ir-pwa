@@ -1,3 +1,4 @@
+import { workerReply } from "./modelCache";
 import { LOCAL_MODEL_PROFILES, modelProfile } from "./localModelProfiles";
 import { signalLabels } from "./signalLabels";
 import { isReloadRequired, requireReload, RELOAD_REQUIRED_EVENT, RELOAD_REQUIRED_MESSAGE } from "./buildBoundary";
@@ -1111,24 +1112,102 @@ function setupLocalModelPicker(): void {
     modelDescription.textContent = profile?.shortDescription || "Choose a local model file.";
     note.hidden = true;
   };
-  const checkOptional = async () => {
+  const panel = $<HTMLDetailsElement>("offline-check");
+  const check = $<HTMLButtonElement>("check-again");
+  const repair = $<HTMLButtonElement>("repair-engine");
+  const core = $("core-check");
+  const engine = $("engine-check");
+  let generation = 0;
+  let repairing = false;
+
+  async function checkCore() {
+    const controller = navigator.serviceWorker?.controller;
+    if (!controller || isReloadRequired()) return "Core cache not verified. Check the setup status above.";
+    const status = await checkActiveWorkerCache(controller, false, true);
+    if (controller !== navigator.serviceWorker.controller || status.build !== (import.meta.env.VITE_APP_BUILD_SHA || "local") ||
+        !status.total || status.missing || isReloadRequired()) {
+      return "Core cache incomplete or outdated. Reconnect and retry offline setup.";
+    }
+    return `Editor, ZIP, checksums, comparison and MCP setup: ${status.total} core files verified. External MCP clients run separately.`;
+  }
+
+  async function inspect(fix = false) {
+    if (repairing) return;
+    const id = ++generation;
+    repairing = fix;
+    check.disabled = true;
+    repair.hidden = true;
+    const details = panel.open;
+    // Avoid rehashing the optional WASM on every ordinary online tab switch.
+    if (!details && navigator.onLine && !fix) {
+      check.disabled = false;
+      prepared = false;
+      return;
+    }
+    if (details) {
+      core.textContent = "Checking core cache…";
+      engine.textContent = fix ? "Repairing optional engine…" : "Checking optional engine…";
+    }
+    const coreTest = details ? checkCore().catch(() => "Core cache could not be verified.") : null;
     try {
       const registration = await navigator.serviceWorker?.getRegistration(runner.href);
-      prepared = registration?.scope === runner.href && !!registration.active;
-    } catch { prepared = false; }
-  };
+      if (id !== generation) return;
+      const active = registration?.scope === runner.href ? registration.active : null;
+      if (!active) {
+        prepared = false;
+        engine.textContent = "Optional AI not prepared. Use Open model while connected, then prepare its engine.";
+        return;
+      }
+      const result = fix ? await navigator.locks.request("sentinel-ir-pwa:browser-review",
+        {ifAvailable:true}, lock => lock ? workerReply(active, true) : null) : await workerReply(active);
+      if (id !== generation) return;
+      if (!result) {
+        engine.textContent = "Finish the active review or end the MCP pause before repair.";
+        repair.hidden = false;
+        return;
+      }
+      prepared = registration?.active === active && result.total > 0 && result.missing === 0;
+      repair.hidden = prepared || !navigator.onLine || !navigator.locks?.request;
+      engine.textContent = prepared
+        ? `Optional AI: ${result.total} engine files verified. Choose your saved GGUF file when opening a model.`
+        : "Optional AI cache incomplete. Reconnect and repair the model engine.";
+    } catch {
+      if (id === generation) {
+        prepared = false;
+        engine.textContent = "Optional AI could not be verified. Reconnect and open the model setup.";
+      }
+    } finally {
+      const text = await coreTest;
+      if (id === generation) {
+        if (text) core.textContent = text;
+        if (!note.hidden) note.textContent = prepared
+          ? "Engine verified. Tap Open model again." : "See Offline check for setup instructions.";
+        repairing = false;
+        check.disabled = false;
+      }
+    }
+  }
   select.addEventListener("change", updateLink);
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void checkOptional(); });
-  window.addEventListener("online", () => void checkOptional());
+  panel.addEventListener("toggle", () => { if (panel.open) void inspect(); });
+  check.addEventListener("click", () => void inspect());
+  repair.addEventListener("click", () => { if (navigator.onLine) void inspect(true); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") void inspect();
+  });
+  window.addEventListener("online", () => { note.hidden = true; void inspect(); });
+  window.addEventListener("offline", () => void inspect());
   open.addEventListener("click", event => {
     if (!navigator.onLine && !prepared) {
       event.preventDefault();
+      note.textContent = "Checking optional engine…";
       note.hidden = false;
-      void checkOptional();
+      if (panel.open) void inspect();
+      else panel.open = true;
     }
   });
   updateLink();
-  void checkOptional();
+  if (location.hash === "#offline-check") panel.open = true;
+  else void inspect();
 }
 
 function setupNetworkAndUpdates(): void {

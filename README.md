@@ -79,6 +79,10 @@ PWA installation differs by browser and platform. The button gives a native prom
 
 ## Optional offline model files (experimental)
 
+**Before disconnecting**, expand **Offline check**. It verifies the installed core cache and the optional model engine separately, without downloading a model or reading your GGUF file. A complete core cache covers the editor, ZIP tools and MCP configuration guide. It does not confirm that an external MCP client is installed or that your hardware can run a model.
+
+If the optional engine is incomplete, reconnect and choose **Repair model engine**. Finish any active review or end the MCP pause first. If no engine is installed, use **Open model** and prepare it once online. Keep your original tab open to retain your work. If the model tab cannot load its controls, return to **Offline check** in the main app.
+
 The header also offers an **offline model file** choice. Use **Open model** to open the separate local runner. On its first visit while connected, explicitly choose **Prepare offline model engine** (about 11 MB). This optional engine is not in the ordinary PWA's Offline ready cache; code and ZIP analysis remain unchanged if you never use it.
 
 Select a pinned GGUF release, save that model file on your device while connected, and then choose the file in the runner. The app verifies the exact size and streaming SHA-256 before loading. No model is downloaded automatically and no weights are uploaded or retained by this app. Models run with CPU WebAssembly, one at a time; a phone may be too slow or run out of memory. Save unsaved work before loading a model: a low-memory device may close browser tabs. Unload the model when finished or before switching routes. The optional engine cache may be evicted by the browser; it is checked separately and can be prepared again without cloud inference. The runner shares the browser review Web Lock with the main PWA, not with separately launched external clients.
