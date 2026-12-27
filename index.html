@@ -303,12 +303,14 @@
           <div class="archive-actions">
             <button type="button" class="button button-primary" id="compare-start" disabled>Compare locally</button>
             <button type="button" class="button button-quiet" id="compare-cancel" hidden>Cancel comparison</button>
+            <button type="button" class="button button-quiet" id="compare-swap" disabled>Swap ZIPs</button>
             <button type="button" class="button button-quiet" id="compare-clear" disabled>Clear comparison</button>
           </div>
           <p id="compare-status" class="archive-note" role="status" aria-live="polite">Choose both ZIPs to compare.</p>
           <p id="compare-busy-note" class="archive-note" hidden>Wait for the current ZIP operation to finish before comparing.</p>
           <progress id="compare-progress" aria-label="ZIP comparison progress" hidden></progress>
           <div id="compare-summary" class="archive-summary" hidden></div>
+          <button type="button" class="button button-quiet" id="compare-roots" hidden>Compare inside folders</button>
           <details id="compare-results" hidden>
             <summary>View file-by-file comparison</summary>
             <div class="archive-filters">
@@ -316,6 +318,7 @@
               <label>Find a path<input id="compare-search" type="search" placeholder="Name or path" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off"></label>
             </div>
             <p class="archive-note" id="compare-empty" hidden>No matching path groups.</p>
+            <button type="button" class="button button-quiet" id="compare-all" hidden>Show matches in all groups</button>
             <ul id="compare-list" class="archive-list"></ul>
             <div class="archive-actions archive-pagination"><button type="button" class="button button-quiet" id="compare-prev" disabled>Previous</button><span id="compare-page" class="archive-entry-meta" role="status"></span><button type="button" class="button button-quiet" id="compare-next" disabled>Next</button></div>
           </details>

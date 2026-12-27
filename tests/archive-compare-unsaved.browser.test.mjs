@@ -87,7 +87,7 @@ test("rejecting an invalid ZIP replacement preserves the previous pair and compa
     await complete();
     assert.equal(await summary.innerText(), original);
     await choose("after", "fixed.zip", archive(1));
-    assert.equal(await summary.isVisible(), false);
+    await summary.waitFor({state:"hidden"});
     await compare.click();
     await complete();
     assert.match(await summary.innerText(), /1 same bytes/);
