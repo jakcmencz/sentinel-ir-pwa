@@ -24,9 +24,13 @@ jobs:
           sudo apt-get install -y python3-psutil
           curl -fsSL --retry 2 --max-time 300 https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/8e42d41f70cb6c571f58c3f31bd9287b372d97cc/Qwen3-0.6B-Q4_K_M.gguf -o qwen3.gguf
           echo 'b0638f08417a2d3c8652760462eb5407c6e30173cf9608ad0820757a281eea0e  qwen3.gguf' | sha256sum -c -
+      - name: Verify accepted and rejected review cases
+        run: node --test audit/review-check.test.mjs
       - name: Repeat offline in a single Chromium session
         shell: bash
         run: /usr/bin/python3 audit/monitor.py | tee timings.log
+      - name: Validate timings and browser memory samples
+        run: python3 audit/summarize.py . 10800
       - if: always()
         uses: actions/upload-artifact@v4
         with:
