@@ -148,8 +148,31 @@ try{
    must(v.focused==="assistant-question","Composer did not receive focus");
    must(v.height<before.height-50||ime.some(x=>x==="mInputShown=true"),"Software keyboard visibility not established");
    must(v.questionBottom<=v.offsetTop+v.height+2,"Composer below visible keyboard viewport");
-   adb("shell","input","text","airplane");await waitFor(()=>evalJS("document.querySelector('#assistant-question').value==='airplane'"));
-   await tapSelector("#assistant-panel .sa-form button");await waitFor(()=>evalJS("/airplane mode|režim letadla/.test(document.querySelector('#assistant-panel h2').textContent)"));
+
+   await evalJS(`(()=>{window.auditTouchEvents=[];for(const type of ["pointerdown","click","submit"]){document.addEventListener(type,e=>{if(e.target instanceof Element&&e.target.closest("#assistant-panel"))window.auditTouchEvents.push({type,tag:e.target.tagName,id:e.target.id,cls:e.target.className,clientX:e.clientX,clientY:e.clientY})},true)}return true})()`);
+   const viewState=()=>evalJS(`(()=>{const e=document.querySelector("#assistant-panel .sa-form button"),r=e.getBoundingClientRect(),v=visualViewport;return {question:document.querySelector("#assistant-question").value,heading:document.querySelector("#assistant-panel h2")?.textContent,focused:document.activeElement?.id,button:{x:r.left+r.width/2,y:r.top+r.height/2},visual:{top:v.offsetTop,left:v.offsetLeft,height:v.height,width:v.width,scale:v.scale},events:window.auditTouchEvents.slice(-10)}})()`);
+   adb("shell","input","text","airplane");
+   await waitFor(()=>evalJS("document.querySelector('#assistant-question').value==='airplane'"));
+   console.log("NATIVE_ENTER_BEFORE",JSON.stringify(await viewState()));
+   adb("shell","input","keyevent","66");
+   try{await waitFor(()=>evalJS("/airplane mode|režim letadla/.test(document.querySelector('#assistant-panel h2').textContent)"),10000)}catch(e){console.log("NATIVE_ENTER_FAILED",JSON.stringify(await viewState()));throw e}
+   console.log("PASS native Android Enter",JSON.stringify(await viewState()));
+   // Test the visible form submit button separately while the Android keyboard is open.
+   await tapSelector("#assistant-question");await sleep(700);
+   adb("shell","input","text","zip");await waitFor(()=>evalJS("document.querySelector('#assistant-question').value==='zip'"));
+   const beforeTap=await viewState();console.log("SUBMIT_BEFORE",JSON.stringify(beforeTap));screen("assistant-submit-before");
+   const ui=nodes(dump()),button=ui.find(n=>/^(Find help|Najít radu|↑)$/.test(n.label||"")&&n.bounds);
+   if(button){console.log("NATIVE_BUTTON",JSON.stringify(button));nativeTap(button);}
+   else{
+     // CDP input points are visual-viewport coordinates, not layout coordinates.
+     const p={x:(beforeTap.button.x-beforeTap.visual.left)*beforeTap.visual.scale,y:(beforeTap.button.y-beforeTap.visual.top)*beforeTap.visual.scale};
+     console.log("BROWSER_TOUCH_BUTTON",JSON.stringify(p));
+     await cdp("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[p]});await cdp("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+   }
+   try{await waitFor(()=>evalJS("/Open a ZIP project|Jak otevřít ZIP/.test(document.querySelector('#assistant-panel h2').textContent)"),10000)}catch(e){console.log("NATIVE_BUTTON_FAILED",JSON.stringify(await viewState()));throw e}
+   console.log("PASS native Android submit button",JSON.stringify(await viewState()));
+   // Return to the core status topic for the next consent test.
+   await tapSelector("#assistant-question");await sleep(700);adb("shell","input","text","airplane");await waitFor(()=>evalJS("document.querySelector('#assistant-question').value==='airplane'"));adb("shell","input","keyevent","66");await waitFor(()=>evalJS("/airplane mode|režim letadla/.test(document.querySelector('#assistant-panel h2').textContent)"));
  });
  await check("read-only guidance and clear on close",async()=>{
    const en=await evalJS("document.querySelector('#assistant-panel').lang==='en'");
