@@ -1,0 +1,37 @@
+name: Offline Qwen3 and 1000-file ZIP endurance (3 hours)
+on:
+  push:
+    branches: [audit/offline-endurance-e2cf82de]
+    paths: ['.github/workflows/endurance.yml', 'audit/**']
+permissions:
+  contents: read
+jobs:
+  endurance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 205
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Build exact main source with offline runner
+        run: |
+          npm ci --no-audit --no-fund
+          VITE_APP_BUILD_SHA=e2cf82de55c9b49181095dd6dae11e4de9ff0377 npm run build
+          npx playwright install --with-deps chromium
+          sudo apt-get install -y python3-psutil
+          curl -fsSL --retry 2 --max-time 300 https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/8e42d41f70cb6c571f58c3f31bd9287b372d97cc/Qwen3-0.6B-Q4_K_M.gguf -o qwen3.gguf
+          echo 'b0638f08417a2d3c8652760462eb5407c6e30173cf9608ad0820757a281eea0e  qwen3.gguf' | sha256sum -c -
+      - name: Repeat offline in a single Chromium session
+        shell: bash
+        run: /usr/bin/python3 audit/monitor.py | tee timings.log
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: offline-endurance
+          retention-days: 7
+          path: |
+            memory.tsv
+            timings.log
