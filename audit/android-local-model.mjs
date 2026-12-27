@@ -28,7 +28,7 @@ async function connect(){
       ws?.close(); ws=new WebSocket(p.webSocketDebuggerUrl);
       await new Promise((resolve,reject)=>{let t=setTimeout(()=>reject(Error("WS timeout")),4000);ws.addEventListener("open",()=>{clearTimeout(t);resolve()},{once:true});ws.addEventListener("error",()=>{clearTimeout(t);reject(Error("WS error"))},{once:true});});
       ws.addEventListener("message",e=>{let m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){let p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(Error(JSON.stringify(m.error))):p.resolve(m.result);}
-      if(m.method==="Page.javascriptDialogOpening"){dialogs.push(m.params.message);cdp("Page.handleJavaScriptDialog",{accept:/^Discard the current ZIP analysis/.test(m.params.message)}).catch(e=>console.log("dialog",e.message));}
+      if(m.method==="Page.javascriptDialogOpening"){dialogs.push(m.params.type);console.log("DIALOG",m.params.type);cdp("Page.handleJavaScriptDialog",{accept:/^Discard the current ZIP analysis/.test(m.params.message)}).catch(e=>console.log("dialog",e.message));}
       if(offline&&m.method==="Network.requestWillBeSent"&&/^https?:/.test(m.params.request.url))requests.push(m.params.request.url);
       if(offline&&m.method==="Runtime.exceptionThrown")errors.push(m.params.exceptionDetails.text);
     });
@@ -169,7 +169,16 @@ try {
   await step("Actual offline ZIP review",async()=>{phase="zip-review";await loadReport(report.archive);let start=Date.now();await tap("#review","Review locally");const o=await outcome();console.log("ZIP",Date.now()-start,o.status,o.output);must(/Local model prioritized/.test(o.status)&&/reported risk CRITICAL/.test(o.output)&&!/CANARY/.test(o.output),"ZIP inference not confirmed");});
   memory("after-editor-zip");
   await step("Sustained additional offline reviews",async()=>{for(let i=0;i<3;i++){await loadReport(report.editor[0].summary);const start=Date.now();await tap("#review","Review locally");const o=await outcome();console.log("Repeat",i+1,Date.now()-start,o.status);must(/Local model prioritized/.test(o.status)&&/Reported risk: CRITICAL/.test(o.output),"Repeated actual inference failed");memory("repeat-"+(i+1));}});
-  await step("Unload model and reuse browser MCP pause",async()=>{phase="unload";await tap("#model-unload","Unload / cancel");await waitFor(()=>state("model-status","idle"),60000);await waitFor(()=>evalJS("navigator.locks.query().then(q=>!q.held.some(l=>l.name==='sentinel-ir-pwa:browser-review'))"),60000);await go(URL);await waitFor(()=>evalJS("document.querySelector('#offline-status')?.dataset.cache==='ready'"),90000);await tap("#mcp-review-pause","Pause browser AI for MCP");await waitFor(()=>state("mcp-pause-status","paused"),15000);await tap("#mcp-review-resume","Resume browser AI");await waitFor(()=>state("mcp-pause-status","idle"),15000);});
+  await step("Unload model and reuse browser MCP pause",async()=>{phase="unload";await tap("#model-unload","Unload / cancel");await waitFor(()=>state("model-status","idle"),60000);await waitFor(()=>evalJS("navigator.locks.query().then(q=>!q.held.some(l=>l.name==='sentinel-ir-pwa:browser-review'))"),60000);console.log("LOCK RELEASED");memory("released");
+    const previous=await evalJS("document.getElementById('report').value");
+    const startDialogs=dialogs.length;
+    await cdp("Page.reload");
+    await waitFor(()=>Promise.resolve(dialogs.slice(startDialogs).includes("beforeunload")),12000);
+    must(previous.length>0&&await evalJS("document.getElementById('report').value")===previous,"canceled reload lost report");
+    console.log("PASS canceled reload retained report");
+    must(await click("clear-report"),"Clear report");
+    must(await evalJS("document.getElementById('report').value===''"),"Report still present");
+    await go(URL);await waitFor(()=>evalJS("document.querySelector('#offline-status')?.dataset.cache==='ready'"),90000);await tap("#mcp-review-pause","Pause browser AI for MCP");await waitFor(()=>state("mcp-pause-status","paused"),15000);await tap("#mcp-review-resume","Resume browser AI");await waitFor(()=>state("mcp-pause-status","idle"),15000);});
   await sleep(5000);memory("after-unload");
   await step("No external HTTP requests or JS exceptions",async()=>{const external=requests.filter(u=>new globalThis.URL(u).origin!==ownOrigin);console.log("External",external,"Errors",errors,"Radio",radio());must(!external.length&&!errors.length,"Unexpected network or JS error");must(radio().airplane==="1"&&radio().wifi==="0","Radio state changed");});
 } catch(e){console.log("AUDIT STOPPED",e.message);failures.push(e.message);try{adb("shell","am","force-stop",PKG);await openReady();await waitFor(()=>evalJS("document.querySelector('#offline-status')?.dataset.cache==='ready'"),90000);must(!await evalJS("navigator.onLine"),"Unexpected network online during recovery");console.log("PASS core reopened offline after model failure");memory("core-recovered");}catch(recovery){console.log("FAIL recovery",recovery.message);failures.push("Recovery: "+recovery.message);}} finally { clearInterval(poll);screen("final");fs.writeFileSync("evidence/summary.json",JSON.stringify({platform:"actual Android 13 Brave emulator",build:BUILD,model:PROFILE,failures,requests,errors,radio:radio(),memorySamples},null,2));ws?.close(); }
