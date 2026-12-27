@@ -1,5 +1,6 @@
 // Optional user-path smoke for an already-downloaded pinned Qwen3 file.
 // This script never downloads weights or uploads data. It requires a built PWA.
+import {checkReview} from "./review-check.mjs";
 import {chromium} from 'playwright';
 import {createServer} from 'node:http';
 import {createHash} from 'node:crypto';
@@ -52,7 +53,20 @@ phase("load");
  // This is just inert source text; no application code is executed.
  await main.bringToFront();await main.locator('#source').fill('async function readExample(){ return fetch("/example.json"); }');await main.locator('#language-select').selectOption('javascript');await main.click('#analyze-button');await main.waitForSelector('#result-panel[data-state="done"]');await main.locator('#local-ai > summary').click();await main.click('#local-ai-copy');await main.waitForFunction(()=>document.querySelector('#local-ai-message').textContent.includes('Prompt copied.'));
  const editor=await main.evaluate(()=>navigator.clipboard.readText());assert.ok(editor.length>50);
- async function review(label,text){phase(label);await runner.bringToFront();await runner.fill('#report',text);assert.ok(await runner.isEnabled('#review'));const began=performance.now();await runner.click('#review');await runner.waitForSelector('#output:visible',{timeout:120000});const status=await runner.textContent('#review-status');assert.match(status,/Local model prioritized existing findings|Model output rejected/);console.log('PASS',label,'actual inference path',Math.round(performance.now()-began),'ms',status);assert.ok((await runner.textContent('#output')).length>10);}
+ async function review(label,text){
+   phase(label);
+   await runner.bringToFront();
+   await runner.fill('#report',text);
+   assert.ok(await runner.isEnabled('#review'));
+   assert.ok(await runner.isHidden('#output'), "Previous output is still visible");
+   const began=performance.now();
+   await runner.click('#review');
+   await runner.waitForSelector('#output:visible',{timeout:120000});
+   const elapsed=Math.round(performance.now()-began);
+   const status=await runner.textContent('#review-status');
+   checkReview(status,await runner.textContent('#output'));
+   console.log('PASS',label,'actual inference path',elapsed,'ms',status);
+ }
 
 await review("editor",editor);
 let archive=await scan('zipLoaded');console.log("REPORT",archive.length);
@@ -62,7 +76,7 @@ phase("steady");await pause(2000);
 let n=0;started=Date.now();
 while(Date.now()-started<soak*1000){
   await clear();archive=await scan("longZip");
-  await review("longAI",n%2?editor:archive);
+  await review(n%2 ? "longAI-editor" : "longAI-zip",n%2?editor:archive);
   phase("idle");console.log("CYCLE",++n,Date.now()-started);
   await pause(15000);
 }
@@ -72,3 +86,4 @@ phase("unload");
 await pause(5000);phase("released");await pause(2000);await clear();phase("cleared");await pause(3000);
  await c.close();
 }finally{await browser?.close();if(server.listening){server.closeAllConnections();await new Promise(r=>server.close(r));}}
+
