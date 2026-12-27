@@ -44,7 +44,12 @@ export function setupAssistant(zip?: () => ZipSnapshot) {
     control.setAttribute("aria-haspopup","dialog");
     control.setAttribute("aria-controls",dialog.id);
   }
-  document.querySelector(main ? ".cache-status-row" : "main > header")?.append(help);
+  if(main){
+    const check = byId("offline-check")!;
+    const row = el("div","","sa-tools");
+    check.before(row);
+    row.append(check,help);
+  } else document.querySelector("main > header")?.append(help);
   document.body.append(launch,dialog);
 
   // Keep the right-hand shortcut clear of the editor and tap targets. Read

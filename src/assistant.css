@@ -56,3 +56,9 @@ body:has(#assistant-panel[open]) { overflow: hidden; }
   #assistant-panel { bottom: 0; max-height: 100dvh; }
   #assistant-panel .sa-bar,#assistant-panel .sa-form { padding: 6px 10px; }
 }
+/* The cache status row changes asynchronously. Keep Help out of its layout. */
+.sa-tools { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: start; gap: 8px; }
+.sa-tools .assistant-help { margin-top: 6px; }
+.sa-tools #offline-check[open] { grid-column: 1 / -1; }
+.sa-tools:has(#offline-check[open]) { grid-template-columns: minmax(0,1fr); justify-items: start; }
+@media (min-width:981px) { .sa-tools { display: contents; } }

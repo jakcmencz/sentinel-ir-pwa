@@ -159,6 +159,7 @@ test("Desktop guide works without the model engine and never opens a control on 
   page.setDefaultTimeout(5000);
   const panel = page.locator("#assistant-panel");
   const source = await page.inputValue("#source");
+  assert.equal(await page.locator(".cache-status-row .assistant-help").count(),0);
   await page.click(".assistant-help");
   assert.equal(await panel.getAttribute("lang"),"en");
   for (const [query,heading] of [
