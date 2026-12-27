@@ -109,6 +109,39 @@ test("comparison worker is in exact offline build cache and runs after cold rest
     await page.locator("#compare-clear").tap();
     assert.equal(await page.locator("#compare-summary").isHidden(),true);
     assert.equal(await page.locator("#compare-start").isDisabled(),true);
+    const project = (folder, version) => data(folder+".zip", [
+      {name:folder+"/app.js",content:"const n="+version+";\n"},
+      {name:folder+"/README.md",content:"Hello"},
+      ...(version === 2 ? [{name:folder+"/help.md",content:"New"}] : [])
+    ]);
+    await page.locator("#compare-before").setInputFiles(project("project-main",1));
+    await page.locator("#compare-after").setInputFiles(project("project-v2",2));
+    await page.locator("#compare-start").tap();
+    await finished(page);
+    const summary = page.locator("#compare-summary");
+    assert.match(await summary.innerText(), /0 changed · 3 added · 2 removed/);
+    await page.locator("#compare-roots").tap();
+    await finished(page);
+    assert.match(await summary.innerText(), /1 changed · 1 added · 0 removed/);
+    await page.locator("#compare-results > summary").tap();
+    await page.locator(".compare-diff summary").tap();
+    assert.match(await page.locator(".compare-diff .removed").first().innerText(), /- 1 +const n=1/);
+    assert.match(await page.locator(".compare-diff .added").innerText(), /\+ 1 +const n=2/);
+    await page.locator("#compare-search").fill("README");
+    await page.locator("#compare-all").tap();
+    assert.match(await page.locator("#compare-list").innerText(), /Same bytes/);
+    await page.locator("#compare-before").setInputFiles({name:"broken.zip",mimeType:"application/zip",buffer:Buffer.from("broken")});
+    await page.waitForFunction(()=>document.querySelector("#compare-status").innerText.includes("Older file rejected"));
+    assert.match(await page.locator("#compare-status").innerText(), /broken.zip/);
+    assert.equal(await page.locator("#compare-search").inputValue(), "README");
+    assert.match(await summary.innerText(), /1 changed · 1 added · 0 removed/);
+    await page.locator("#compare-swap").tap();
+    await finished(page);
+    assert.match(await summary.innerText(), /1 changed · 0 added · 1 removed/);
+    await page.locator("#compare-roots").tap();
+    await finished(page);
+    assert.match(await summary.innerText(), /0 changed · 2 added · 3 removed/);
+    assert.equal(await page.locator("#source").inputValue(), source);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1),true);
     assert.deepEqual(external,[]); assert.deepEqual(errors,[]);
   } finally { await context?.close(); await server?.stop(); await rm(profile,{recursive:true,force:true}); }

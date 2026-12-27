@@ -100,3 +100,31 @@ test("progress and pagination input stay bounded for 1,000-entry ZIPs", async ()
   assert.equal(result.rows.filter(row=>row.status==="Removed").length,1000);
   assert.equal(messages.filter(message=>message.type==="comparison-progress").length,100);
 });
+
+test("comparing inside two single folders is opt-in and retains the original names", async () => {
+  const pair = async (before, after, relative) => {
+    const messages = [];
+    await compareArchives(wrap(zip(before)), wrap(zip(after)), m => messages.push(m), undefined, relative);
+    return completed(messages);
+  };
+  const old = [{name:"project-main/a.js", content:"a\nb\nc\n"}];
+  const next = [{name:"project-v2/a.js", content:"a\nnew\nb\nc\n"}];
+  const full = await pair(old, next, false);
+  assert.deepEqual(full.roots, ["project-main/", "project-v2/"]);
+  assert.deepEqual(full.rows.map(row => row.status).sort(), ["Added", "Removed"]);
+  const inside = await pair(old, next, true);
+  assert.equal(inside.rows[0].before[0].name, old[0].name);
+  assert.deepEqual(inside.rows[0].diff, [{sign:"+", number:2, text:"new"}]);
+  assert.equal((await pair(old, [...next,{name:"other.js",content:"x"}], true)).relative, false);
+  assert.equal((await pair(old, [{name:"project-v2/A.js",content:"x"}], true)).rows[0].status, "Unknown");
+});
+
+test("byte changes survive binary, invalid UTF-8 and preview limits", async () => {
+  for (const content of [Buffer.from([0,1]), Buffer.from([255]), "z".repeat(65537), "line\n".repeat(101)]) {
+    const result = completed(await run(zip([{name:"a",content:"a"}]),zip([{name:"a",content}])));
+    assert.equal(result.rows[0].status, "Changed");
+    assert.equal(result.rows[0].diff, undefined);
+  }
+  const result = completed(await run(zip([{name:"a",content:"a\r\n"}]),zip([{name:"a",content:"a"}])));
+  assert.deepEqual(result.rows[0].diff.map(x=>x.text), ["a [CRLF]", "a [no final newline]"]);
+});
