@@ -65,6 +65,19 @@ test("Offline assistant guides a partial ZIP only after consent and works on the
     await page.press("#assistant-question","Enter");
     assert.equal(await page.inputValue("#assistant-question"),"");
   }
+  for(const [width,height] of [[320,568],[393,873],[360,800]]) {
+    await page.setViewportSize({width,height});
+    await page.waitForFunction(()=>{
+      const launcher=document.getElementById("assistant-open");
+      const a=launcher.getBoundingClientRect();
+      if(!a.width || a.top<0 || a.bottom>innerHeight || getComputedStyle(launcher).visibility!=="visible") return false;
+      return [...document.querySelectorAll("button,a[href],label,summary,input,textarea,select")].every(node=>{
+        if(node===launcher) return true;
+        const b=node.getBoundingClientRect();
+        return !b.width || !b.height || b.right<=a.left || b.left>=a.right || b.top>=a.bottom || b.bottom<=a.top;
+      });
+    });
+  }
   await page.tap("#assistant-open");
   assert.equal(await panel.getAttribute("lang"),"cs");
   for (const [width,height] of [[320,568],[390,844],[800,360],[1366,768],[360,800]]) {

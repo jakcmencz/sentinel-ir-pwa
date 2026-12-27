@@ -47,6 +47,37 @@ export function setupAssistant(zip?: () => ZipSnapshot) {
   document.querySelector(main ? ".cache-status-row" : "main > header")?.append(help);
   document.body.append(launch,dialog);
 
+  // Keep the right-hand shortcut clear of the editor and tap targets. Read
+  // geometry in one batch after scrolling settles, never on every scroll tick.
+  function placeLauncher(){
+    if(dialog.open || !launch.offsetWidth) return;
+    const rect=launch.getBoundingClientRect();
+    const bottom=window.innerHeight-parseFloat(getComputedStyle(launch).bottom);
+    const controls=document.querySelectorAll("button,a[href],label,summary,input,textarea,select,[role=button],[role=tab]");
+    const boxes=Array.from(controls)
+      .filter(node=>node!==launch && !dialog.contains(node))
+      .map(node=>node.getBoundingClientRect())
+      .filter(b=>b.height && b.width && b.right>rect.left-5 && b.left<rect.right+5 && b.top<bottom+5)
+      .sort((a,b)=>b.bottom-a.bottom);
+    let edge=bottom;
+    for(const box of boxes){
+      if(box.bottom<=edge-rect.height-5) break;
+      if(box.top<edge+5) edge=box.top-5;
+    }
+    // A dense form may have no free space. Header Help remains accessible.
+    launch.style.visibility=edge-rect.height<12 ? "hidden" : "";
+    launch.style.transform="translateY("+Math.floor(edge-bottom)+"px)";
+  }
+  let pending:number|undefined;
+  function schedulePlacement(){
+    window.clearTimeout(pending);
+    pending=window.setTimeout(placeLauncher,100);
+  }
+  window.addEventListener("scroll",schedulePlacement,{passive:true});
+  window.addEventListener("resize",schedulePlacement);
+  document.addEventListener("focusout",schedulePlacement);
+  new ResizeObserver(schedulePlacement).observe(document.body);
+
   const bar = el("div","","sa-bar");
   const title = el("strong","Sentinel Assistant");
   title.id = "assistant-title";
@@ -260,4 +291,5 @@ export function setupAssistant(zip?: () => ZipSnapshot) {
   dialog.onclose=()=>{if(!dialog.open)reset()};
   window.addEventListener("pagehide",()=>{dialog.close();reset();unmark()});
   translate();
+  placeLauncher();
 }
