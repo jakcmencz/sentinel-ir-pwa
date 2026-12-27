@@ -126,6 +126,7 @@ try{
  const cdp=await context.newCDPSession(runner),notRestored=[];
  await cdp.send("Page.enable");cdp.on("Page.backForwardCacheNotUsed",e=>notRestored.push(e.notRestoredExplanations?.map(x=>x.reason)||[]));
  const marker=await runner.evaluate(()=>window.auditMarker=Math.random());
+ runner.once("dialog",async dialog=>{assert.equal(dialog.type(),"beforeunload");await dialog.accept();});
  await runner.goto(url,{waitUntil:"domcontentloaded"});await runner.goBack({waitUntil:"domcontentloaded"});
  await runner.waitForSelector("#runtime-status[data-state='ready']",{timeout:60000});
  const history=await state(runner),persisted=await runner.evaluate(m=>({sameDocument:window.auditMarker===m,events:window.auditPageShow}),marker);

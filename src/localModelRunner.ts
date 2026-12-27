@@ -19,9 +19,23 @@ let cancelReviewOperation:((reason:string)=>void)|undefined;
 let clearReviewTimers:(()=>void)|undefined;
 const REVIEW_ABORT_GRACE_MS=5000;
 let report:SafeLocalReport|null=null,reportRevision=0;
+let leaveGuardActive=false;
+function warnBeforeLeave(event:BeforeUnloadEvent){
+  event.preventDefault();
+  event.returnValue="";
+}
+// Keep reports and model sessions in memory only. Warn when leaving would
+// discard a report or active model, and remove the listener when idle.
+function syncLeaveGuard(){
+  const needed=Boolean(input.value.length||model||loadController||reviewController||releaseLock||closing);
+  if(needed===leaveGuardActive)return;
+  leaveGuardActive=needed;
+  if(needed)window.addEventListener("beforeunload",warnBeforeLeave);
+  else window.removeEventListener("beforeunload",warnBeforeLeave);
+}
 const sleep=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms));
 function status(state:string,text:string){modelStatus.dataset.state=state;modelStatus.textContent=text;}
-function refreshControls(){const busy=Boolean(loadController||model||releaseLock||closing);prepare.disabled=prepareInFlight||checking||busy;select.disabled=fileInput.disabled=busy;load.disabled=!ready||busy||!fileInput.files?.[0]||!navigator.locks?.request;unload.disabled=!busy||closing;review.disabled=!ready||!model||!profile||!report||Boolean(loadController||reviewController||closing);cancel.disabled=!reviewController;}
+function refreshControls(){const busy=Boolean(loadController||model||releaseLock||closing);prepare.disabled=prepareInFlight||checking||busy;select.disabled=fileInput.disabled=busy;load.disabled=!ready||busy||!fileInput.files?.[0]||!navigator.locks?.request;unload.disabled=!busy||closing;review.disabled=!ready||!model||!profile||!report||Boolean(loadController||reviewController||closing);cancel.disabled=!reviewController;syncLeaveGuard();}
 function showRuntime(ok:boolean,message:string,state=ok?"ready":"unavailable"){ready=ok;runtimeStatus.dataset.state=state;runtimeStatus.textContent=ok?"Offline model engine ready":"Optional model engine not ready";runtimeMessage.textContent=message;refreshControls();}
 async function checkRuntime(repair=false){const id=++cacheRevision;checking=true;refreshControls();const active=navigator.serviceWorker?.controller;try{if(!active||active.scriptURL!==workerUrl){if(id===cacheRevision)showRuntime(false,"Prepare once while connected. The standard Sentinel PWA does not depend on this optional engine.");return false;}const r=await workerReply(active,repair);if(id!==cacheRevision)return false;if(r.version!==__LOCAL_RUNTIME_BUILD__||navigator.serviceWorker.controller!==active){showRuntime(false,"A different runner version is active. Reload to continue without mixing assets.");return false;}if(r.total>0&&r.missing===0){showRuntime(true,"Verified all optional engine assets for this build. You can now turn off the network.");return true;}showRuntime(false,"Engine cache is incomplete. Prepare it again while connected.");return false;}catch{if(id===cacheRevision)showRuntime(false,"Could not verify the optional engine cache.");return false;}finally{if(id===cacheRevision){checking=false;refreshControls();}}}
 prepare.onclick=async()=>{if(prepareInFlight||model||loadController||releaseLock)return;if(!navigator.onLine){await checkRuntime();return;}if(!navigator.serviceWorker||!navigator.locks?.request){showRuntime(false,"This browser lacks safe offline cache or review coordination support.");return;}prepareInFlight=true;refreshControls();runtimeMessage.textContent="Preparing optional engine…";try{await navigator.locks.request(LOCK,{ifAvailable:true},async lock=>{if(!lock){runtimeMessage.textContent="Finish the active browser review or resume after MCP first.";return;}const r=await navigator.serviceWorker.register(workerUrl,{scope});await r.update().catch(()=>{});for(let i=0;i<100;i++){if(r.waiting){r.waiting.postMessage({type:"MODEL_SKIP_WAITING"});}const active=navigator.serviceWorker.controller;if(active?.scriptURL===workerUrl){if(await checkRuntime(true))return;if(r.installing||r.waiting){await sleep(600);continue;}break;}if(!r.installing&&!r.waiting&&!r.active)break;await sleep(600);}if(!ready)showRuntime(false,"Preparation did not finish. Check connectivity and available browser storage, reload this page, and retry.");});}catch{showRuntime(false,"Optional engine preparation failed. Check connectivity and available browser storage before retrying.");}finally{prepareInFlight=false;refreshControls();}};
