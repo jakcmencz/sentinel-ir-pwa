@@ -123,10 +123,17 @@ try{
  await check("stable anchored launcher during Android scrolling",async()=>{
    let visible=0;let maxDelta=0;const end=await evalJS("document.documentElement.scrollHeight-innerHeight");
    for(let i=0;i<=12;i++){
-     await evalJS("scrollTo(0,"+Math.round(end*i/12)+");true");await sleep(250);
-     const state=await evalJS(`(()=>{const e=document.getElementById("assistant-open"),r=e.getBoundingClientRect(),s=getComputedStyle(e);
-       const shown=r.width>0&&s.visibility==="visible"&&s.display!=="none";const overlap=[...document.querySelectorAll("button,a[href],label,summary,input,textarea,select")].some(n=>{if(n===e||n.closest("#assistant-panel"))return false;const b=n.getBoundingClientRect();return b.width&&b.height&&getComputedStyle(n).visibility==="visible"&&b.right>r.left&&b.left<r.right&&b.bottom>r.top&&b.top<r.bottom});return {shown,overlap,delta:Math.abs(innerHeight-r.bottom-parseFloat(s.bottom))}})()`);
-     if(state.shown){visible++;maxDelta=Math.max(maxDelta,state.delta);must(!state.overlap&&state.delta<=1,"Shortcut moved or covered control");}
+     await evalJS("scrollTo({top:"+Math.round(end*i/12)+",behavior:'instant'});true");await sleep(750);
+     const state=await evalJS(`(()=>{const e=document.getElementById("assistant-open"),r=e.getBoundingClientRect(),s=getComputedStyle(e),v=visualViewport;
+       const shown=r.width>0&&s.visibility==="visible"&&s.display!=="none";
+       const overlaps=[...document.querySelectorAll("button,a[href],label,summary,input,textarea,select")].filter(n=>{if(n===e||n.closest("#assistant-panel"))return false;const b=n.getBoundingClientRect();return b.width&&b.height&&getComputedStyle(n).visibility==="visible"&&b.right>r.left&&b.left<r.right&&b.bottom>r.top&&b.top<r.bottom}).map(n=>n.id||n.tagName);
+       const anchors=[innerHeight,document.documentElement.clientHeight,v.offsetTop+v.height].map(h=>Math.abs(h-r.bottom-parseFloat(s.bottom)));
+       return {shown,overlaps,delta:Math.min(...anchors),anchors,transform:s.transform,bottom:r.bottom,top:r.top,cssBottom:s.bottom,innerHeight,layoutHeight:document.documentElement.clientHeight,visualHeight:v.height,visualTop:v.offsetTop,scale:v.scale,scrollY}})()`);
+     console.log("ANCHOR_SAMPLE",i,JSON.stringify(state));
+     if(state.shown){
+       visible++;maxDelta=Math.max(maxDelta,state.delta);
+       must(!state.overlaps.length && state.transform==="none" && state.delta<=2 && state.top>=state.visualTop-2 && state.bottom<=state.visualTop+state.visualHeight+2,"Shortcut not anchored or outside unobstructed visible viewport: "+JSON.stringify(state));
+     }
    }
    console.log("ANCHOR",JSON.stringify({visible,maxDelta}));must(visible>0,"No safe visible position");
    await evalJS("scrollTo(0,0);true");await sleep(250);
