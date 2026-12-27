@@ -113,8 +113,28 @@ async function tapSelector(selector){
   await cdp("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
 }
 async function tapLabel(label){
-  const found=await evalJS("(()=>{const btn=[...document.querySelectorAll('#assistant-panel button')].find(e=>e.textContent.trim()==="+JSON.stringify(label)+");if(!btn)return false;btn.scrollIntoView({block:'nearest'});const r=btn.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()");
-  must(found,"Missing assistant choice "+label);
+  // Wait for the consent screen and keyboard animation before one real tap.
+  // Never synthesize a click or retry consent automatically.
+  let previous, found;
+  try {
+    await waitFor(async()=>{
+      const pt=await evalJS(`(()=>{
+        const btn=[...document.querySelectorAll('#assistant-panel[open] .sa-choices button')].find(e=>e.textContent.trim()===${JSON.stringify(label)});
+        if(!btn||btn.disabled)return null;
+        btn.scrollIntoView({block:'nearest'});
+        const r=btn.getBoundingClientRect(),v=visualViewport,x=r.left+r.width/2,y=r.top+r.height/2;
+        if(!btn.contains(document.elementFromPoint(x,y)))return null;
+        return {x:(x-v.offsetLeft)*v.scale,y:(y-v.offsetTop)*v.scale};
+      })()`);
+      const stable=pt&&previous&&Math.abs(pt.x-previous.x)<1&&Math.abs(pt.y-previous.y)<1;
+      previous=pt;
+      if(stable)found=pt;
+      return stable;
+    },12000);
+  }catch(error){
+    console.log("Choice unavailable",label,await evalJS("JSON.stringify([...document.querySelectorAll('#assistant-panel .sa-choices button')].map(b=>b.textContent))"));
+    throw error;
+  }
   await cdp("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[found]});await cdp("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
 }
 async function check(name,fn){await fn();results.push(name);console.log("PASS",name);}
@@ -177,7 +197,7 @@ try{
  await check("read-only guidance and clear on close",async()=>{
    const en=await evalJS("document.querySelector('#assistant-panel').lang==='en'");
    await tapLabel(en?"Check status…":"Zjistit stav…");await tapLabel(en?"Decline":"Zamítnout");
-   must(await evalJS("/No status was read|Stav jsem nepřečetl/.test(document.querySelector('#assistant-panel h2').textContent)"),"Decline did not clear status");
+   await waitFor(()=>evalJS("/No status was read|Stav jsem nepřečetl/.test(document.querySelector('#assistant-panel h2').textContent)"));
    await tapSelector("#assistant-panel .sa-close");await waitFor(()=>evalJS("!document.querySelector('#assistant-panel').open"));
    must(await evalJS("document.querySelector('#assistant-question').value===''"),"Question retained");
    must(await evalJS("document.querySelector('#offline-status').dataset.cache==='ready'&&!navigator.onLine"),"Core changed");
