@@ -284,14 +284,14 @@ async function permissionCycle(n){
  must(await evalJS("document.querySelector('#local-ai-status').dataset.state==='locked'"),"AI unexpectedly unlocked");
  await tapSelector("#enable-ai");await waitFor(()=>evalJS("document.querySelector('#permission-dialog').open"));
  must(await evalJS("document.querySelector('#permission-accept').disabled&&!document.querySelector('#permission-check').checked"),"Permission preselected");
- await tapSelector("#permission-decline");await waitFor(()=>evalJS("!document.querySelector('#permission-dialog').open"));
+ await tapSelector("#permission-decline");await waitFor(()=>evalJS("!document.querySelector('#permission-dialog')?.open"));
  must(await evalJS("document.querySelector('#local-ai-status').dataset.state==='locked'"),"AI unlocked after refusal");
  return "AI declined; core remains available";
 }
 async function consentRestartCheck(){
  await tapSelector("#enable-mcp");await waitFor(()=>evalJS("document.querySelector('#permission-dialog').open"));
  await tapSelector("#permission-check");await waitFor(()=>evalJS("!document.querySelector('#permission-accept').disabled"));
- await tapSelector("#permission-accept");await waitFor(()=>evalJS("!document.querySelector('#permission-dialog').open"));
+ await tapSelector("#permission-accept");await waitFor(()=>evalJS("!document.querySelector('#permission-dialog')?.open"));
  const visible=await evalJS("document.querySelector('#copy-mcp-command').getClientRects().length>0");
  must(visible,"MCP setup not unlocked");
  const info=await restart();
