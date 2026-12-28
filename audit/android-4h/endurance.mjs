@@ -293,7 +293,33 @@ async function permissionCycle(n){
  return "AI declined; core remains available";
 }
 async function consentRestartCheck(){
- await tapSelector("#enable-mcp");await waitFor(()=>evalJS("document.querySelector('#permission-dialog').open"));
+ // The native swipe can still be coasting. Measure a stationary visual viewport
+ // before scrolling, and verify a single trusted tap actually hit the MCP control.
+ const viewport="JSON.stringify([scrollX,scrollY,visualViewport.pageTop,visualViewport.height,innerHeight])";
+ let last="",stable=0;
+ await waitFor(async()=>{const v=await evalJS(viewport);stable=v===last?stable+1:0;last=v;return stable>=2},12000);
+ await evalJS(`(()=>{
+   const el=document.querySelector('#enable-mcp');
+   el.scrollIntoView({block:'center',behavior:'instant'});
+   window.__mcpTap=[];
+   for(const name of ['touchstart','click'])document.addEventListener(name,e=>window.__mcpTap.push({name,id:e.target.id,hit:el.contains(e.target),trusted:e.isTrusted}),{capture:true,once:true});
+   return true;
+ })()`);
+ const measure=`(()=>{const e=document.querySelector('#enable-mcp'),v=visualViewport,r=e.getBoundingClientRect();
+ const x=r.left+r.width/2,y=r.top+r.height/2;
+ if(e.disabled||!e.contains(document.elementFromPoint(x,y))||x<v.offsetLeft||y<v.offsetTop||x>v.offsetLeft+v.width||y>v.offsetTop+v.height)return null;
+ return {x:(x-v.offsetLeft)*v.scale,y:(y-v.offsetTop)*v.scale}})()`;
+ let prev;
+ const point=await waitFor(async()=>{const p=await evalJS(measure);const fixed=p&&prev&&Math.abs(p.x-prev.x)<0.5&&Math.abs(p.y-prev.y)<0.5;prev=p;return fixed?p:null},12000);
+ await cdp("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[point]});
+ await cdp("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+ try{
+   await waitFor(()=>evalJS("!!document.querySelector('#permission-dialog')?.open"),8000);
+   must(await evalJS("window.__mcpTap.some(e=>e.name==='click'&&e.hit&&e.trusted)"),"No trusted MCP click");
+ }catch(e){
+   console.log("MCP_TAP_DIAGNOSTIC",JSON.stringify({point,after:await evalJS(measure),events:await evalJS("window.__mcpTap")}));
+   screen("MCP-tap-"+cycles);throw e;
+ }
  await tapSelector("#permission-check");await waitFor(()=>evalJS("!document.querySelector('#permission-accept').disabled"));
  await tapSelector("#permission-accept");await waitFor(()=>evalJS("!document.querySelector('#permission-dialog')?.open"));
  const visible=await evalJS("document.querySelector('#copy-mcp-command').getClientRects().length>0");
