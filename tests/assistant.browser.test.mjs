@@ -191,8 +191,16 @@ test("Desktop guide works without the model engine and never opens a control on 
   await page.fill("#assistant-question","airplane mode");
   await page.press("#assistant-question","Enter");
   await panel.getByText("Check status…",{exact:true}).click();
-  await ready(page);
-  await panel.getByText("Allow once",{exact:true}).click();
+  // The delayed startup check can invalidate readiness between Playwright
+  // calls. Give consent once in the same browser task as the ready check.
+  const allow = panel.getByRole("button",{name:"Allow once",exact:true});
+  await allow.waitFor({state:"visible"});
+  await page.waitForFunction(button=>{
+    if(document.querySelector("#offline-status").dataset.cache!=="ready") return false;
+    if(!button.isConnected || button.disabled || !button.getClientRects().length) return false;
+    button.click();
+    return true;
+  },await allow.elementHandle());
   assert.match(await panel.innerText(),/Core ready/);
   await panel.getByText("Show me where",{exact:true}).click();
   assert.ok(await page.locator("#offline-check > summary").evaluate(n=>n===document.activeElement && !n.parentElement.open));
