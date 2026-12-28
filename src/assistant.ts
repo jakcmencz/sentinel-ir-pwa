@@ -52,26 +52,22 @@ export function setupAssistant(zip?: () => ZipSnapshot) {
   } else document.querySelector("main > header")?.append(help);
   document.body.append(launch,dialog);
 
-  // Keep the right-hand shortcut clear of the editor and tap targets. Read
-  // geometry in one batch after scrolling settles, never on every scroll tick.
+  // Keep one stable anchor. Moving a floating control between gaps makes
+  // it hard to follow on a phone. Suppress it if that fixed spot covers an
+  // action; the in-flow header Help remains available at every page size.
   function placeLauncher(){
     if(dialog.open || !launch.offsetWidth) return;
     const rect=launch.getBoundingClientRect();
-    const bottom=window.innerHeight-parseFloat(getComputedStyle(launch).bottom);
+    const viewport=window.visualViewport;
+    const offscreen=viewport && (viewport.scale!==1 || viewport.height<window.innerHeight-1 || Math.abs(viewport.offsetTop)>1);
     const controls=document.querySelectorAll("button,a[href],label,summary,input,textarea,select,[role=button],[role=tab]");
-    const boxes=Array.from(controls)
-      .filter(node=>node!==launch && !dialog.contains(node))
-      .map(node=>node.getBoundingClientRect())
-      .filter(b=>b.height && b.width && b.right>rect.left-5 && b.left<rect.right+5 && b.top<bottom+5)
-      .sort((a,b)=>b.bottom-a.bottom);
-    let edge=bottom;
-    for(const box of boxes){
-      if(box.bottom<=edge-rect.height-5) break;
-      if(box.top<edge+5) edge=box.top-5;
-    }
-    // A dense form may have no free space. Header Help remains accessible.
-    launch.style.visibility=edge-rect.height<12 ? "hidden" : "";
-    launch.style.transform="translateY("+Math.floor(edge-bottom)+"px)";
+    const blocked=offscreen || Array.from(controls).some(node=>{
+      if(node===launch || dialog.contains(node)) return false;
+      const b=node.getBoundingClientRect();
+      return b.height && b.width && getComputedStyle(node).visibility==="visible" &&
+        b.right>rect.left-5 && b.left<rect.right+5 && b.bottom>rect.top-5 && b.top<rect.bottom+5;
+    });
+    launch.style.visibility=blocked ? "hidden" : "";
   }
   let pending:number|undefined;
   function schedulePlacement(){
@@ -80,6 +76,8 @@ export function setupAssistant(zip?: () => ZipSnapshot) {
   }
   window.addEventListener("scroll",schedulePlacement,{passive:true});
   window.addEventListener("resize",schedulePlacement);
+  window.visualViewport?.addEventListener("resize",schedulePlacement,{passive:true});
+  window.visualViewport?.addEventListener("scroll",schedulePlacement,{passive:true});
   document.addEventListener("focusout",schedulePlacement);
   new ResizeObserver(schedulePlacement).observe(document.body);
 
@@ -264,13 +262,19 @@ export function setupAssistant(zip?: () => ZipSnapshot) {
   const viewport = window.visualViewport;
   function fitKeyboard(){
     if(!dialog.open || !viewport) return;
-    if(viewport.scale !== 1 || viewport.height >= window.innerHeight - 80){
+    // A real Android IME sometimes reduced the visual viewport by just
+    // 64 CSS px without resizing the layout viewport. A heuristic 80px
+    // threshold then put the composer below the visible screen. Use the
+    // exact visual rectangle (allow one pixel of rounding), including pan.
+    const layoutHeight=window.innerHeight;
+    const visualBottom=viewport.offsetTop+viewport.height;
+    if(viewport.scale!==1 || (viewport.height>=layoutHeight-1 && Math.abs(viewport.offsetTop)<=1)){
       dialog.style.removeProperty("bottom");
       dialog.style.removeProperty("max-height");
       return;
     }
-    dialog.style.bottom = Math.max(0,window.innerHeight-viewport.height-viewport.offsetTop)+"px";
-    dialog.style.maxHeight = Math.floor(viewport.height)+"px";
+    dialog.style.bottom=Math.ceil(Math.max(0,layoutHeight-visualBottom))+"px";
+    dialog.style.maxHeight=Math.floor(viewport.height)+"px";
   }
   function open(){
     unmark();
@@ -289,11 +293,13 @@ export function setupAssistant(zip?: () => ZipSnapshot) {
   function reset(){
     viewport?.removeEventListener("resize",fitKeyboard);
     viewport?.removeEventListener("scroll",fitKeyboard);
+    dialog.style.removeProperty("bottom");
+    dialog.style.removeProperty("max-height");
     input.value="";
     answer.replaceChildren();
     choices.replaceChildren();
   }
-  dialog.onclose=()=>{if(!dialog.open)reset()};
+  dialog.onclose=()=>{if(!dialog.open){reset();schedulePlacement()}};
   window.addEventListener("pagehide",()=>{dialog.close();reset();unmark()});
   translate();
   placeLauncher();

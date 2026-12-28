@@ -70,7 +70,9 @@ test("Offline assistant guides a partial ZIP only after consent and works on the
     await page.waitForFunction(()=>{
       const launcher=document.getElementById("assistant-open");
       const a=launcher.getBoundingClientRect();
-      if(!a.width || a.top<0 || a.bottom>innerHeight || getComputedStyle(launcher).visibility!=="visible") return false;
+      if(!a.width || a.top<0 || a.bottom>innerHeight) return false;
+      if(Math.abs(innerHeight-a.bottom-parseFloat(getComputedStyle(launcher).bottom))>1) return false;
+      if(getComputedStyle(launcher).visibility!=="visible") return true;
       return [...document.querySelectorAll("button,a[href],label,summary,input,textarea,select")].every(node=>{
         if(node===launcher) return true;
         const b=node.getBoundingClientRect();
@@ -78,7 +80,7 @@ test("Offline assistant guides a partial ZIP only after consent and works on the
       });
     });
   }
-  await page.tap("#assistant-open");
+  await page.tap(".assistant-help");
   assert.equal(await panel.getAttribute("lang"),"cs");
   for (const [width,height] of [[320,568],[390,844],[800,360],[1366,768],[360,800]]) {
     await page.setViewportSize({width,height});
@@ -98,7 +100,7 @@ test("Offline assistant guides a partial ZIP only after consent and works on the
   await page.keyboard.press("Escape");
   await panel.waitFor({state:"hidden"});
   await page.waitForFunction(()=>document.querySelector("#assistant-question").value==="");
-  assert.equal(await page.evaluate(()=>document.activeElement.id),"assistant-open");
+  assert.equal(await page.evaluate(()=>document.activeElement.classList.contains("assistant-help")),true);
   assert.deepEqual(traffic,[]);
   await page.locator("#archive-input").setInputFiles(file("private.zip",Array.from({length:101},(_,i)=>({
     name:"private/file-"+i+".js",content:"export const i="+i+";"
@@ -125,7 +127,7 @@ test("Offline assistant guides a partial ZIP only after consent and works on the
   await page.waitForSelector('#archive-panel[data-scan="finished"]');
   assert.ok(traffic.every(url => url.startsWith(server.url)));
   traffic.length = 0;
-  await runner.tap("#assistant-open");
+  await runner.tap(".assistant-help");
   const model = runner.locator("#assistant-panel");
   await model.getByText("English",{exact:true}).click();
   await runner.fill("#assistant-question","engine");
@@ -178,6 +180,18 @@ test("Desktop guide works without the model engine and never opens a control on 
     assert.equal(await panel.locator("h2").innerText(),heading);
   }
   await panel.getByText("Check status…",{exact:true}).click();
+  // Returning to a visible tab starts a fresh asynchronous cache check.
+  // Read once in the same task so the worker cannot have replied yet.
+  await panel.getByText("Allow once",{exact:true}).evaluate(button=>{
+    document.dispatchEvent(new Event("visibilitychange"));
+    button.click();
+  });
+  assert.match(await panel.innerText(),/Core readiness unconfirmed/);
+  assert.doesNotMatch(await panel.innerText(),/Core ready/);
+  await page.fill("#assistant-question","airplane mode");
+  await page.press("#assistant-question","Enter");
+  await panel.getByText("Check status…",{exact:true}).click();
+  await ready(page);
   await panel.getByText("Allow once",{exact:true}).click();
   assert.match(await panel.innerText(),/Core ready/);
   await panel.getByText("Show me where",{exact:true}).click();
