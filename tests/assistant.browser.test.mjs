@@ -80,7 +80,12 @@ test("Offline assistant guides a partial ZIP only after consent and works on the
       });
     });
   }
+  assert.equal(await page.evaluate(()=>navigator.language),"cs-CZ");
+  assert.equal(await page.innerText(".assistant-help"),"Help");
   await page.tap(".assistant-help");
+  assert.equal(await panel.getAttribute("lang"),"en");
+  assert.match(await panel.innerText(),/What do you need help with/);
+  await choose("Česky");
   assert.equal(await panel.getAttribute("lang"),"cs");
   for (const [width,height] of [[320,568],[390,844],[800,360],[1366,768],[360,800]]) {
     await page.setViewportSize({width,height});
@@ -129,6 +134,10 @@ test("Offline assistant guides a partial ZIP only after consent and works on the
   traffic.length = 0;
   await runner.tap(".assistant-help");
   const model = runner.locator("#assistant-panel");
+  assert.equal(await runner.innerText(".assistant-help"),"Help");
+  assert.equal(await model.getAttribute("lang"),"en");
+  await model.getByText("Česky",{exact:true}).click();
+  assert.equal(await model.getAttribute("lang"),"cs");
   await model.getByText("English",{exact:true}).click();
   await runner.fill("#assistant-question","engine");
   await runner.press("#assistant-question","Enter");
@@ -217,6 +226,13 @@ test("Help shares the logo row and the AI controls start at the left edge", asyn
     const page = await browser.newPage({locale:mobile?"cs-CZ":"en-US",isMobile:mobile,hasTouch:mobile});
     await page.goto(server.url);
     await ready(page);
+    assert.equal(await page.innerText(".assistant-help"),"Help");
+    if (mobile) {
+      await page.tap(".assistant-help");
+      await page.getByRole("button",{name:"Česky",exact:true}).click();
+      await page.keyboard.press("Escape");
+      assert.equal(await page.innerText(".assistant-help"),"Nápověda");
+    }
     for (const width of mobile ? [320,390,768,980] : [981,1366]) {
       await page.setViewportSize({width,height:800});
       const layout = await page.evaluate(() => {
