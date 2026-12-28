@@ -1,0 +1,41 @@
+name: Desktop four-hour offline endurance audit
+on:
+  push:
+    branches:
+      - audit/desktop-afternoon-cf384b10
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 310
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Four actual hours of offline desktop user workflows
+        env:
+          SOAK_SECONDS: '14400'
+        run: node audit/desktop-afternoon-endurance.mjs
+      - name: Upload measurements even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-afternoon-endurance
+          path: |
+            desktop-endurance.jsonl
+            desktop-endurance-summary.json
+            desktop-last-failure.png
+          if-no-files-found: warn
+      - name: Evidence summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f desktop-endurance-summary.json ]; then
+            cat desktop-endurance-summary.json
+          fi
