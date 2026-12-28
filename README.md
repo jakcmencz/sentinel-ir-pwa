@@ -30,6 +30,8 @@ An installable, offline-first browser app for [sentinel-ir](https://www.npmjs.co
 
 **Your source code stays in the browser. It is not uploaded and is never executed by this app.** There is no hosted analysis API, server-side parser, required AI model, API key, account or analytics script. Optional on-device AI is separate from the deterministic analysis.
 
+**Hosting privacy:** If you use the GitHub Pages version online, GitHub logs your IP address for security. Code and ZIP analysis take place in your browser. External services have their own privacy policies. See [GitHub Pages data collection](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection) and [Hugging Face privacy policy](https://huggingface.co/privacy) for those external services. Opening an external link is a separate online action.
+
 The editor is session-only: Sentinel does not automatically persist source code. Copy or save your work elsewhere before leaving. This is not a secure-erasure guarantee: the browser's session handling, extensions, device keyboards, system clipboard and any explicitly downloaded files are outside Sentinel's control.
 
 ## Sentinel Assistant
@@ -109,7 +111,8 @@ close other tabs or stop an external client.
 
 The notices are bundled offline with English as the default. They are
 product guidance, not a worldwide liability waiver or consent for personal
-data processing. A browser prompt cannot protect a compromised device or
+data processing. The checkbox confirms understanding of the described risks
+and required permissions, not a release of mandatory legal rights or remedies. A browser prompt cannot protect a compromised device or
 distinguish all automation from a human. Check the model publisher, file
 license, external client permissions and workplace rules independently.
 The model card and download are external Hugging Face links. Opening them
