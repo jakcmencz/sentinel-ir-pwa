@@ -28,12 +28,12 @@ async function serveBuild() {
     async stop() {server.closeAllConnections(); await new Promise(ok=>server.close(ok));} };
 }
 
-async function setup(t) {
+async function setup(t, {desktop=false}={}) {
   const server = await serveBuild();
   t.after(() => server.stop());
   const browser = await chromium.launch({headless:true});
   t.after(() => browser.close());
-  const context = await browser.newContext({viewport:{width:320,height:570},hasTouch:true,isMobile:true});
+  const context = await browser.newContext({viewport:desktop?{width:1280,height:800}:{width:320,height:570},hasTouch:!desktop,isMobile:!desktop});
   const unexpected = [];
   context.on("request", r => {
     if (new URL(r.url()).origin !== new URL(server.url).origin || r.url().endsWith("wllama.wasm")) unexpected.push(r.url());
@@ -122,3 +122,83 @@ test("each direct model URL requires fresh permission before links or saved file
   }
   assert.deepEqual(unexpected,[]);
 });
+
+
+// Rendering and interaction checks, not a certification of legal translation.
+const localeKeys=["en","cs","sk","de","fr","es","pt","it","pl","uk","ar","zh","ja","hi","sw","ru","tr","ko","zh-Hant","id","vi","nl","ro","he","af"];
+async function readNoticeRows(){
+  const source=await readFile(new URL("../src/permissionText.ts",import.meta.url),"utf8");
+  const rows=new Map();
+  for(const line of source.split("\n")){
+    const match=line.match(/^("?[\w-]+"?):(\[.*\]),$/u);
+    if(!match)continue;
+    const key=match[1].replaceAll('"',''),row=JSON.parse(match[2]);
+    assert.ok(!rows.has(key),"duplicate language "+key);
+    assert.ok(row.length===8 && row.every(v=>typeof v==="string"&&v.trim()),key);
+    rows.set(key,row);
+  }
+  assert.deepEqual([...rows.keys()],localeKeys);
+  assert.match(rows.get("en")[4],/GitHub Pages version online/);
+  assert.match(rows.get("en")[4],/rights or remedies, or exclude or limit liability/);
+  assert.match(rows.get("en")[5],/I understand these risks/);
+  assert.match(rows.get("en")[5],/employer approval if required/);
+  assert.match(rows.get("en")[5],/ends when this page reloads/);
+  for(const [key,row] of rows){
+    assert.ok(row[4].includes("GitHub Pages"),key);
+    assert.notEqual(row[2],row[3],key+" distinct AI/MCP descriptions");
+  }
+  return rows;
+}
+for(const desktop of [false,true]){
+  test("all 25 translated notices in all 3 scopes, "+(desktop?"desktop":"compact mobile"),{timeout:180000},async t=>{
+    const rows=await readNoticeRows();
+    const {page,url,unexpected}=await setup(t,{desktop});
+    await page.goto(url);
+    await page.waitForSelector('#offline-status[data-cache="ready"]');
+    assert.match(await page.locator("#hosting-privacy").innerText(),/GitHub logs your IP address/);
+    let count=0;
+    for(const scope of ["ai","mcp","models"]){
+      if(scope==="models"){
+        await page.goto(url+"local-models/?profile=qwen3");
+        assert.match(await page.locator("#hosting-privacy").innerText(),/GitHub logs your IP address/);
+      }else await page.click(scope==="ai"?"#enable-ai":"#enable-mcp");
+      const d=page.locator("#permission-dialog");
+      await d.waitFor({state:"visible"});
+      assert.deepEqual(await d.locator("select option").evaluateAll(opts=>opts.map(o=>o.value)),localeKeys);
+      for(const [code,row] of rows){
+        await d.locator("#permission-language").selectOption(code);
+        assert.equal(await d.getAttribute("lang"),code);
+        assert.equal(await d.getAttribute("dir"),["ar","he"].includes(code)?"rtl":"ltr");
+        assert.equal(await d.locator("#permission-description").textContent(),row[scope==="mcp"?3:2],code);
+        assert.equal(await d.locator("#permission-risk").textContent(),row[4],code);
+        assert.equal(await d.locator("#permission-label span").textContent(),row[5],code);
+        assert.equal(await d.locator("#permission-decline").textContent(),row[6],code);
+        assert.equal(await d.locator("#permission-accept").textContent(),row[7],code);
+        assert.ok(await d.locator("#permission-accept").isDisabled(),code);
+        assert.equal(await d.locator("#permission-check").isChecked(),false,code);
+        assert.ok(await d.evaluate(n=>n.scrollWidth<=n.clientWidth+1),code+" horizontal overflow");
+        await d.locator("#permission-risk").scrollIntoViewIfNeeded();
+        assert.ok(await d.locator("#permission-risk").evaluate(n=>parseFloat(getComputedStyle(n).fontSize)>=16),code+" risk font");
+        await d.locator("#permission-check").check();
+        assert.ok(await d.locator("#permission-accept").isEnabled(),code);
+        for(const id of ["#permission-decline","#permission-accept"]){
+          const button=d.locator(id);
+          await button.scrollIntoViewIfNeeded();
+          const rect=await button.boundingBox();
+          const vh=await page.evaluate(()=>innerHeight);
+          assert.ok(rect && rect.height>=44 && rect.y>=-1 && rect.y+rect.height<=vh+1,code+" reachable "+id);
+        }
+        count++;
+      }
+      // Declining after reading remains available even with the box checked.
+      await d.locator("#permission-decline").click();
+      await d.waitFor({state:"hidden"});
+      if(scope==="ai") assert.equal(await page.getAttribute("#local-ai-status","data-state"),"locked");
+      if(scope==="mcp") assert.ok(await page.isHidden(".mcp-integration"));
+      if(scope==="models") assert.ok(await page.isHidden("#model-controls"));
+    }
+    assert.equal(count,75);
+    assert.deepEqual(unexpected,[]);
+    t.diagnostic(count+" localized scope displays checked; no unexpected network/errors");
+  });
+}
