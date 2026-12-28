@@ -1,7 +1,7 @@
 name: Android Brave 4-hour offline endurance (isolated branch)
 on:
   push:
-    branches: [audit/android-4h-endurance-20261228]
+    branches: [audit/mobile-endurance-20261228-r2]
     paths: ['.github/workflows/android-4h-endurance.yml', 'audit/android-4h/**']
 permissions:
   contents: read
@@ -50,7 +50,7 @@ jobs:
           sleep 5
           if ! kill -0 "$emu_pid"; then cat evidence/emulator.log; exit 1; fi
           timeout 300 adb wait-for-device || { cat evidence/emulator.log; exit 1; }
-          for i in $(seq 1 120); do 
+          for i in $(seq 1 120); do
             if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
             sleep 3
           done

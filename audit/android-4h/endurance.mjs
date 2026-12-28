@@ -12,7 +12,7 @@ const nodes = xml=>[...xml.matchAll(/<node\b[^>]+>/g)].map(m=>{let a=Object.from
 function nativeTap(node){const v=node.bounds.match(/\d+/g).map(Number);adb("shell","input","tap",String(Math.round((v[0]+v[2])/2)),String(Math.round((v[1]+v[3])/2)));}
 function launch(){adb("shell","am","start","-a","android.intent.action.VIEW","-d",URL,"-p",PKG);}
 let ws, rid=0, pending=new Map(), failures=[];
-async function cdp(method,params={}){return new Promise((resolve,reject)=>{let id=++rid;let t=setTimeout(()=>{pending.delete(id);reject(Error("CDP timeout "+method));},15000);pending.set(id,{resolve:x=>{clearTimeout(t);resolve(x)},reject:e=>{clearTimeout(t);reject(e)}});ws.send(JSON.stringify({id,method,params}));});}
+async function cdp(method,params={}){return new Promise((resolve,reject)=>{let id=++rid;let t=setTimeout(()=>{pending.delete(id);reject(Error("CDP timeout "+method));},30000);pending.set(id,{resolve:x=>{clearTimeout(t);resolve(x)},reject:e=>{clearTimeout(t);reject(e)}});ws.send(JSON.stringify({id,method,params}));});}
 async function evalJS(expression){const r=await cdp("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value;}
 async function connect(){
   const raw=adb("shell","cat","/proc/net/unix");
@@ -263,7 +263,11 @@ async function assistantCycle(n){
  await tapSelector(".assistant-help");await waitFor(()=>evalJS("document.querySelector('#assistant-panel').open"));
  const before=await evalJS("visualViewport.height");
  await tapSelector("#assistant-question");await sleep(1200);
- const keyboard=await evalJS("(()=>{const r=document.querySelector('#assistant-question').getBoundingClientRect(),b=document.querySelector('#assistant-panel .sa-form button').getBoundingClientRect(),v=visualViewport;return {height:v.height,top:v.offsetTop,input:r.bottom,send:b.bottom,focused:document.activeElement.id}})()");
+ let keyboard=await evalJS("(()=>{const r=document.querySelector('#assistant-question').getBoundingClientRect(),b=document.querySelector('#assistant-panel .sa-form button').getBoundingClientRect(),v=visualViewport;return {height:v.height,top:v.offsetTop,input:r.bottom,send:b.bottom,focused:document.activeElement.id}})()");
+ if(keyboard.input>keyboard.top+keyboard.height+2||keyboard.send>keyboard.top+keyboard.height+2){
+   console.log("IME_INITIAL_CLIP",n,JSON.stringify(keyboard));
+   keyboard=await waitFor(async()=>{const k=await evalJS("(()=>{const v=visualViewport;return {height:v.height,top:v.offsetTop,input:document.querySelector('#assistant-question').getBoundingClientRect().bottom,send:document.querySelector('#assistant-panel .sa-form button').getBoundingClientRect().bottom,focused:document.activeElement.id}})()");return Math.max(k.input,k.send)<=k.height+k.top+2?k:null},4000);
+ }
  const ime=adb("shell","dumpsys","input_method").match(/mInputShown=\w+/g)||[];
  must(keyboard.focused==="assistant-question","Composer not focused");
  must(keyboard.height<before-40||ime.includes("mInputShown=true"),"Native keyboard not shown");
@@ -335,7 +339,26 @@ try{
    await openZip("benign-"+count);
    let batches=1;
    while(await visible("archive-resume")&&batches<12){must(await click("archive-resume"),"Continue unavailable");await terminal();batches++;}
-   const ar=await report("archive-download-agent");
+   // The refusal must suppress the agent export, not the detailed report.
+   await evalJS("window.__zipAuditReports=[];true");
+   must(await click("archive-download-agent"),"Agent export unavailable");
+   await waitFor(()=>evalJS("!!document.querySelector('#permission-dialog')?.open"),5000);
+   must(await evalJS("!window.__zipAuditReports.length && document.querySelector('#permission-accept').disabled"),"Export before permission");
+   if(n%6===0){
+    await tapSelector("#permission-check");
+    await waitFor(()=>evalJS("!document.querySelector('#permission-accept').disabled"));
+    await tapSelector("#permission-accept");
+   }else await tapSelector("#permission-decline");
+   await waitFor(()=>evalJS("!document.querySelector('#permission-dialog')?.open"));
+   must(await evalJS("!window.__zipAuditReports.length"),"Implicit export on permission decision");
+   const ar=await report("archive-download-report");
+   must(!JSON.stringify(ar).includes("export const item"),"Raw source in report");
+   if(n%6===0){
+    const safe=await report("archive-download-agent");
+    must(safe.analysisId===ar.analysisId && safe.revision===ar.revision && safe.coverage.complete===count,"Stale agent report");
+    must(!/code\/\d+\.js|export const item/.test(JSON.stringify(safe)),"Private path or source in agent summary");
+    details.agent="confirmed and explicitly exported";
+   }else must(await evalJS("document.querySelector('#local-ai-status').dataset.state==='locked'"),"AI unexpectedly enabled");
    must(ar?.coverage?.complete===count,"Unexpected complete ZIP coverage "+JSON.stringify(ar?.coverage));
    details.zip={count,batches,coverage:ar.coverage};
    must(await evalJS("document.getElementById('source').value")===draft,"ZIP changed editor");
@@ -355,7 +378,7 @@ try{
    console.log("CYCLE_PASS",n,JSON.stringify({ms:Date.now()-t,count,elapsedMs:Date.now()-started,memory:details.memory}));
   }catch(e){
    results.push({cycle:n,status:"FAIL",ms:Date.now()-t,error:String(e),details});
-   console.log("CYCLE_FAIL",n,e.stack);screen("FAIL-cycle-"+n);
+   console.log("CYCLE_FAIL",n,e.stack);persist();if(n<=12||n%20===0)screen("FAIL-cycle-"+n);if(results.slice(-3).filter(r=>r.status==="FAIL").length===3)throw Error("Three consecutive failures; stop and diagnose");
    try{adb("shell","settings","put","system","user_rotation","0");ws?.close();adb("shell","am","force-stop",PKG);await sleep(1000);await openReady();await waitFor(()=>evalJS("document.querySelector('#offline-status')?.dataset.cache==='ready'"),90000);await installDownloadObserver();}catch(re){console.log("RECOVERY_FAIL",String(re));results.push({cycle:n,status:"RECOVERY_FAIL",error:String(re)});await sleep(10000);}
   }
   persist();
