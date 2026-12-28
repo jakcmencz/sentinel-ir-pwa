@@ -129,6 +129,16 @@ async function cycle(i){
   const sha=createHash("sha256").update(zip).digest("hex");
   await page.waitForFunction(hash=>document.getElementById("archive-integrity-hash")?.textContent?.toLowerCase().includes(hash),sha,{timeout:45000});
   assert.equal((await page.textContent("#archive-integrity-hash")).trim().toLowerCase(),sha);
+  // Path-free AI export itself is permission-gated; test refusal before explicitly granting this local export.
+  await page.click("#archive-download-agent");
+  await page.waitForSelector("#permission-dialog");
+  assert.equal(await page.isDisabled("#permission-accept"),true);
+  await page.click("#permission-decline");
+  await page.locator("#permission-dialog").waitFor({state:"hidden"});
+  await page.click("#enable-ai");
+  await page.check("#permission-check");
+  await page.click("#permission-accept");
+  await page.locator("#permission-dialog").waitFor({state:"hidden"});
   const [download]=await Promise.all([page.waitForEvent("download"),page.click("#archive-download-agent")]);
   const report=JSON.parse(await readFile(await download.path(),"utf8"));
   assert.equal(JSON.stringify(report).includes(marker),false,"path-free report disclosed synthetic folder name");
