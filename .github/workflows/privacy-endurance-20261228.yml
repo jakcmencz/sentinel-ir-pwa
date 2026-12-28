@@ -1,0 +1,51 @@
+name: Privacy and permission endurance (4h, no deployment)
+on:
+  push:
+    branches:
+      - audit/privacy-endurance-20261228
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  privacy-endurance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confirm test-only baseline
+        run: |
+          git rev-parse HEAD
+          git merge-base --is-ancestor cf384b10205b5a7f038068979a1030411084c357 HEAD
+          git diff --name-only cf384b10205b5a7f038068979a1030411084c357 HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Dependency advisory check (read-only metadata)
+        continue-on-error: true
+        run: |
+          mkdir -p audit-privacy-evidence
+          npm audit --omit=dev --json > audit-privacy-evidence/npm-audit.json
+      - name: Existing permission regressions
+        run: node --test tests/permissions.browser.test.mjs
+      - name: Preflight single cycle
+        env:
+          AUDIT_SECONDS: '0'
+        run: |
+          node scripts/privacy-endurance-20261228.mjs
+          cp audit-privacy-evidence/report.json audit-privacy-evidence/preflight.json
+      - name: Real 4-hour wall-clock privacy and offline endurance
+        env:
+          AUDIT_SECONDS: '14400'
+          AUDIT_INTERVAL_SECONDS: '30'
+        run: node scripts/privacy-endurance-20261228.mjs
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: privacy-endurance-20261228
+          path: audit-privacy-evidence/
+          retention-days: 7
