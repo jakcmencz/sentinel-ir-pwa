@@ -190,6 +190,8 @@ function cleanup(session?: BrowserSession): void {
   try { session?.destroy(); } catch { /* Optional model failure must not affect Sentinel. */ }
 }
 
+import { permitted, requestPermission } from "./permission";
+
 export function setupLocalAi() {
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const badge = $("local-ai-status");
@@ -243,7 +245,7 @@ export function setupLocalAi() {
   // The user explicitly holds the same lock as a browser review while
   // working in a different app. Never infer agent activity from a copy.
   pause.addEventListener("click", async () => {
-    if (releasePause || pause.disabled) return;
+    if (!permitted("mcp") || releasePause || pause.disabled) return;
     const token = ++pauseRevision;
     pause.disabled = true;
     pauseStatus.dataset.state = "pending";
@@ -292,6 +294,7 @@ export function setupLocalAi() {
   }
 
   async function check() {
+    if (!permitted("ai")) return;
     // Drop duplicate button/visibility requests instead of queuing work.
     if (checking) return;
     checking = true;
@@ -349,7 +352,7 @@ export function setupLocalAi() {
       (summary.parseLocation?.line ? `. Parser location: line ${summary.parseLocation.line}` +
         (summary.parseLocation.column ? `, column ${summary.parseLocation.column}` : "") : "") +
       (summary.status === "incomplete" ? ". Results may be missing. Analyze again after resolving the issue." : summary.totalSignals ? "." : ". Zero signals cannot establish safety.");
-    preview.textContent = prompt;
+    if (permitted("ai")) preview.textContent = prompt;
     section.hidden = false;
     copy.disabled = false;
     updateReviewButton();
@@ -357,6 +360,7 @@ export function setupLocalAi() {
   }
 
   async function generate() {
+    if (!permitted("ai")) return;
     if (!summary || !prompt || active || releasePause || availability !== "available") return;
     const currentSummary=summary;
     const input = browserSelectionPrompt(currentSummary);
@@ -498,7 +502,7 @@ export function setupLocalAi() {
   refresh.addEventListener("click", () => { void check(); });
   copy.addEventListener("click", async () => {
     const id = revision;
-    if (!prompt) return;
+    if (!permitted("ai") || !prompt) return;
     const text = prompt;
     try {
       await writeClipboardText(text);
@@ -516,7 +520,15 @@ export function setupLocalAi() {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && !active) void check();
   });
-  void check();
+  for (const id of ["enable-ai", "enable-review"]) {
+    $(id).addEventListener("click", () => requestPermission("ai", () => {
+      $("enable-ai").hidden = $("enable-review").hidden = true;
+      $("ai-content").hidden = false;
+      preview.textContent = prompt;
+      void check();
+      if (id === "enable-review") copy.focus();
+    }));
+  }
   // App-initiated reload would release a pause or cancel a review. A pause
   // request is already busy before its Web Lock callback resolves.
   const blocksReload = () => Boolean(active || releasePause || pause.disabled);

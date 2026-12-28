@@ -6,7 +6,11 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 import { LOCAL_MODEL_PROFILES, modelProfile, type LocalModelProfile } from "./localModelProfiles";
 import { parseLocalReport, reportIds, localReportPrompt, localReportSelection, renderLocalReport, type SafeLocalReport } from "./localModelReport";
 
+import { requestPermission } from "./permission";
 declare const __LOCAL_RUNTIME_BUILD__:string;
+
+// Until this page has its own grant, attach no model actions or external URLs.
+function startRunner() {
 const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const runtimeStatus=$("runtime-status"),runtimeMessage=$("runtime-message"),prepare=$<HTMLButtonElement>("prepare");
 const select=$<HTMLSelectElement>("model-select"),fileInput=$<HTMLInputElement>("model-file"),description=$("model-description"),download=$<HTMLAnchorElement>("model-download"),size=$("model-size"),load=$<HTMLButtonElement>("model-load"),unload=$<HTMLButtonElement>("model-unload"),modelStatus=$("model-status");
@@ -167,4 +171,15 @@ void checkRuntime();
 $("model-controls").hidden = false;
 $("runtime-help").hidden = true;
 
+}
+
+const enable = document.getElementById("enable-models")!;
+enable.hidden = false;
+document.getElementById("runtime-help")!.hidden = true;
+enable.onclick = () => requestPermission("models", () => {
+  enable.hidden = true;
+  startRunner();
+  document.getElementById("model-select")!.focus();
+});
 setupAssistant();
+enable.click();

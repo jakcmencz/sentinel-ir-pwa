@@ -1,3 +1,4 @@
+import { permitted } from "./permission";
 import { focusArchivePage } from "./archivePage";
 import { isReloadRequired, RELOAD_REQUIRED_EVENT, RELOAD_REQUIRED_MESSAGE } from "./buildBoundary";
 import { writeClipboardText, clipboardFailure } from "./clipboard";
@@ -871,6 +872,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     }
   }
   $("archive-copy-agent").addEventListener("click",()=>{
+    if (!permitted("ai")) { $("enable-ai").click(); return; }
     if(!canExport())return;
     void copyReport(agentJson(),"Path-free agent summary copied. Match analysis ID and revision before using entry numbers.","Clipboard unavailable. Use Download agent JSON instead.");
   });
@@ -882,6 +884,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     window.setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   $("archive-download-agent").addEventListener("click",()=>{
+    if (!permitted("ai")) { $("enable-ai").click(); return; }
     if(!canExport())return;
     downloadJson(agentJson(),"sentinel-ir-zip-agent-summary.json");
     reportMessage("Path-free agent summary download requested.");

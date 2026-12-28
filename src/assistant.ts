@@ -234,6 +234,8 @@ export function setupAssistant(zip?: () => ZipSnapshot) {
     marked=undefined;
   }
   function guide(id:string){
+    if (id.startsWith("mcp-") && byId("enable-mcp")?.getClientRects().length) id="enable-mcp";
+    if (byId(id)?.closest("#model-controls[hidden]")) id="enable-models";
     const node=byId(id);
     const target=node instanceof HTMLDetailsElement ? node.querySelector("summary") : node;
     if(!target || !target.getClientRects().length || target.matches(":disabled")){

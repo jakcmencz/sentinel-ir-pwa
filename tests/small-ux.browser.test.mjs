@@ -1,3 +1,4 @@
+import { grant } from "./permissions.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createServer } from "node:http";
@@ -37,7 +38,7 @@ test("mobile touch targets, banner landmarks and keyboard disclosures remain usa
     await new Promise(ok => server.close(ok));
     await assert.rejects(() => fetch(url));
     for (const [view, mobile] of [[page, true], [wide, false]]) {
-      await view.reload();
+      await view.reload(); await grant(view, "ai", "mcp");
       await view.waitForSelector('#offline-status[data-cache="ready"]');
       await view.waitForSelector('#result-panel[data-state="done"]');
       assert.equal(await view.evaluate(() => navigator.onLine), false);

@@ -1,3 +1,4 @@
+import { grant } from "./permissions.mjs";
 import assert from "node:assert/strict";
 
 // Real Web Locks and two pages. Only the optional browser model is a test double.
@@ -24,7 +25,7 @@ export async function checkReviewLock(browser, appUrl) {
     const open = async () => {
       const page = await context.newPage();
       page.setDefaultTimeout(15000);
-      await page.goto(appUrl);
+      await page.goto(appUrl); await grant(page, "ai", "mcp");
       await page.waitForSelector('#result-panel[data-state="done"]');
       await page.waitForSelector('#local-ai-status[data-state="available"]');
       await page.click("#local-ai > summary");

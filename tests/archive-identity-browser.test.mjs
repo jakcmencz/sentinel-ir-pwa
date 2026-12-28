@@ -1,3 +1,4 @@
+import { grant } from "./permissions.mjs";
 import assert from "node:assert/strict";
 import {createServer} from "node:http";
 import {readFile} from "node:fs/promises";
@@ -36,7 +37,7 @@ async function ready(page,context){
   await page.goto(url);
   await page.waitForSelector('#offline-status[data-cache="ready"]',{timeout:60000});
   await context.setOffline(true);
-  await page.reload();
+  await page.reload(); await grant(page, "ai");
   await page.waitForSelector('#offline-status[data-cache="ready"]',{timeout:60000});
   assert.equal(await page.evaluate(()=>navigator.onLine),false);
 }

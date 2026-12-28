@@ -1,3 +1,4 @@
+import { grant } from "../tests/permissions.mjs";
 import {chromium} from 'playwright';import {createServer} from 'node:http';import {readFile,mkdtemp,open,rm,cp,writeFile} from 'node:fs/promises';import {tmpdir} from 'node:os';import {extname,resolve,relative,join} from 'node:path';import assert from 'node:assert/strict';import {createHash} from 'node:crypto';
 if(!process.argv[2])throw Error("Supply the pinned local Qwen Coder GGUF path; this audit never downloads weights.");
 const modelPath=resolve(process.argv[2]);
@@ -22,7 +23,7 @@ try{
  const c=await browser.newContext({viewport:{width:392,height:844},isMobile:true,hasTouch:true,serviceWorkers:'allow'}),external=[],errors=[];
  c.on('request',r=>{if(/^https?:/.test(r.url())&&new URL(r.url()).origin!==new URL(url).origin)external.push(r.url())});
  const main=await c.newPage(); main.on('pageerror',e=>errors.push(String(e)));await main.goto(url);await main.waitForSelector('#offline-status[data-cache="ready"]');
- const a=await c.newPage();a.on('pageerror',e=>errors.push(String(e)));await a.goto(url+'local-models/?profile=qwen-coder');await a.waitForSelector('#runtime-status[data-state="unavailable"]');await a.click('#prepare');await a.waitForSelector('#runtime-status[data-state="ready"]',{timeout:120000});
+ const a=await c.newPage();a.on('pageerror',e=>errors.push(String(e)));await a.goto(url+'local-models/?profile=qwen-coder'); await grant(a, "models");await a.waitForSelector('#runtime-status[data-state="unavailable"]');await a.click('#prepare');await a.waitForSelector('#runtime-status[data-state="ready"]',{timeout:120000});
  await a.locator('#model-file').setInputFiles(modelPath);await a.click('#model-load');await a.waitForSelector('#model-status[data-state="loaded"]',{timeout:180000});
  console.log('PASS model A active and lock held');
 
@@ -42,7 +43,7 @@ try{
  assert(!final.held.includes('sentinel-ir-pwa:browser-review'),'Release old model session after forced update');
  console.log('PASS unexpected update canceled old review and released model');
  a.once('dialog',async dialog=>{assert.equal(dialog.type(),'beforeunload');await dialog.accept();});
- await a.reload();await a.waitForSelector('#runtime-status[data-state="ready"]',{timeout:60000});
- await c.setOffline(true);server.closeAllConnections();await new Promise(r=>server.close(r));await assert.rejects(()=>fetch(url));await a.reload();await a.waitForSelector('#runtime-status[data-state="ready"]',{timeout:60000});await main.reload();await main.waitForSelector('#offline-status[data-cache="ready"]',{timeout:60000});assert.equal(await a.evaluate(()=>navigator.onLine),false);assert.deepEqual(external,[]);assert.deepEqual(errors,[]);console.log('PASS new runtime and core reload without origin; external=0 errors=0');
+ await a.reload(); await grant(a, "models");await a.waitForSelector('#runtime-status[data-state="ready"]',{timeout:60000});
+ await c.setOffline(true);server.closeAllConnections();await new Promise(r=>server.close(r));await assert.rejects(()=>fetch(url));await a.reload(); await grant(a, "models");await a.waitForSelector('#runtime-status[data-state="ready"]',{timeout:60000});await main.reload();await main.waitForSelector('#offline-status[data-cache="ready"]',{timeout:60000});assert.equal(await a.evaluate(()=>navigator.onLine),false);assert.deepEqual(external,[]);assert.deepEqual(errors,[]);console.log('PASS new runtime and core reload without origin; external=0 errors=0');
  await c.close();
 }finally{await browser?.close();if(server.listening){server.closeAllConnections();await new Promise(r=>server.close(r));}await rm(folder,{recursive:true,force:true});}

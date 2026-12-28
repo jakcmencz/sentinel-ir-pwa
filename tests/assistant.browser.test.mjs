@@ -1,3 +1,4 @@
+import { grant } from "./permissions.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createServer } from "node:http";
@@ -44,7 +45,7 @@ test("Offline assistant guides a partial ZIP only after consent and works on the
   await page.selectOption("#offline-model-choice","qwen3");
   const popup = page.waitForEvent("popup");
   await page.click("#open-local-models");
-  const runner = await popup;
+  const runner = await popup; await grant(runner, "models");
   await runner.waitForSelector('#runtime-status[data-state="unavailable"]');
   await runner.click("#prepare");
   await runner.waitForSelector('#runtime-status[data-state="ready"]',{timeout:120_000});
@@ -53,7 +54,7 @@ test("Offline assistant guides a partial ZIP only after consent and works on the
   await ctx.setOffline(true);
   await page.reload();
   await done(page);
-  await runner.reload();
+  await runner.reload(); await grant(runner, "models");
   await runner.waitForSelector('#runtime-status[data-state="ready"]');
   ctx.setDefaultTimeout(5000);
   const traffic = [];

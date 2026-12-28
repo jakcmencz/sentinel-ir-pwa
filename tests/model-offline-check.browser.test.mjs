@@ -1,3 +1,4 @@
+import { grant } from "./permissions.mjs";
 import { chromium } from 'playwright';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -24,7 +25,7 @@ test('offline check separates core and model cache, handles unreachable setup an
   try {
     const context=await browser.newContext({viewport:{width:360,height:800},isMobile:true,hasTouch:true});
     const main=await context.newPage();
-    await main.goto(origin+prefix);
+    await main.goto(origin+prefix); await grant(main, "ai", "mcp");
     await main.waitForSelector('#offline-status[data-cache="ready"]');
     await main.click('#offline-check > summary');
     const status = text => main.waitForFunction(t=>document.querySelector('#engine-check').textContent.includes(t),text);
@@ -38,7 +39,7 @@ test('offline check separates core and model cache, handles unreachable setup an
 
     unreachable=false;
     const runner=await context.newPage();
-    await runner.goto(runnerUrl);
+    await runner.goto(runnerUrl); await grant(runner, "models");
     await runner.waitForSelector('#runtime-status[data-state="unavailable"]');
     await runner.click('#prepare');
     await runner.waitForSelector('#runtime-status[data-state="ready"]',{timeout:60000});

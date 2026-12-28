@@ -1,3 +1,4 @@
+import { grant } from "./permissions.mjs";
 import assert from "node:assert/strict";
 
 // Isolate model timing. Locks, app code and browser contexts are real.
@@ -33,7 +34,7 @@ export async function pressureTest(browser, appUrl, scenario) {
     const open = async () => {
       const page = await context.newPage();
       page.setDefaultTimeout(15000);
-      await page.goto(appUrl);
+      await page.goto(appUrl); await grant(page, "ai", "mcp");
       await page.waitForSelector('#result-panel[data-state="done"]');
       await page.waitForSelector('#local-ai-status[data-state="available"]');
       await page.click("#local-ai > summary");

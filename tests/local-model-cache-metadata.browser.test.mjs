@@ -1,3 +1,4 @@
+import { grant } from "./permissions.mjs";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -32,7 +33,7 @@ test("optional runtime detects corrupted serving metadata despite identical cach
   const context=await browser.newContext({serviceWorkers:"allow"});
   try{
     const page=await context.newPage();
-    await page.goto(appUrl+"local-models/index.html");
+    await page.goto(appUrl+"local-models/index.html"); await grant(page, "models");
     await page.waitForSelector('#runtime-status[data-state="unavailable"]');
     await page.locator("#prepare").click();
     await page.waitForSelector('#runtime-status[data-state="ready"]',{timeout:120000});

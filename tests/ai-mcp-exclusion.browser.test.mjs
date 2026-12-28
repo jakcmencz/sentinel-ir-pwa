@@ -1,3 +1,4 @@
+import { grant } from "./permissions.mjs";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -34,7 +35,7 @@ test("offline MCP config refuses ambiguous exclusions without leaving a stale co
     const page=await context.newPage();await page.goto(appUrl);
     await page.waitForSelector('#offline-status[data-cache="ready"]',{timeout:60000});
     await server.stop();server=undefined;await assert.rejects(()=>fetch(appUrl));
-    await context.setOffline(true);await page.reload();await page.waitForSelector('#offline-status[data-cache="ready"]');
+    await context.setOffline(true);await page.reload(); await grant(page, "mcp");await page.waitForSelector('#offline-status[data-cache="ready"]');
     await page.locator('#mcp-offline > summary').tap();
     await page.locator('#mcp-offline-client').selectOption('stdio');
     await page.locator('#mcp-offline-tools').fill('/tools/sentinel-ir-local');

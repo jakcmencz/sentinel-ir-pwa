@@ -1,3 +1,4 @@
+import { grant } from "./permissions.mjs";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {createServer} from "node:http";
@@ -146,7 +147,7 @@ const zip=zipData(marks.zip+".zip",[{name:marks.member+".md",content:zipContent}
 const readDom=page=>page.evaluate(()=>({body:document.body.textContent,fields:[...document.querySelectorAll("input,textarea,select")].map(e=>[e.id,e.value])}));
 function domText(snapshot) {return JSON.stringify(snapshot)}
 async function setup(page,id) {
- page.on("dialog",d=>d.accept());await page.goto(id,{waitUntil:"networkidle"});await ready(page);await done(page);
+ page.on("dialog",d=>d.accept());await page.goto(id,{waitUntil:"networkidle"}); await grant(page, "ai", "mcp");await ready(page);await done(page);
 }
 async function testFlows(page,representative,phase,dir) {
  const tag=representative+" "+phase;
@@ -239,7 +240,7 @@ async function testFlows(page,representative,phase,dir) {
  console.log("CHECKPOINT",tag,"MCP privacy");
  const runner=await page.context().newPage();
  runner.on("dialog",d=>d.accept());
- await runner.goto(new URL("local-models/?profile=qwen3",page.url()).href);
+ await runner.goto(new URL("local-models/?profile=qwen3",page.url()).href); await grant(runner, "models");
  if(phase==="online"){
    await runner.waitForFunction(()=>!document.querySelector("#prepare").disabled);
    await runner.locator("#prepare").click();
@@ -293,7 +294,7 @@ for(const representative of ["desktop","mobile"]) test("forensic privacy: "+repr
    let page=context.pages()[0];await setup(page,url);
    console.log("BUILD",representative,await page.locator("#app-build").textContent());
    await testFlows(page,representative,"online",dir);
-   await page.reload();await ready(page);await done(page);
+   await page.reload(); await grant(page, "ai", "mcp");await ready(page);await done(page);
    noMarkers(domText(await readDom(page)),"Online reload recovery");
    assert.equal(await page.locator("#archive-panel").getAttribute("data-state"),"idle");
    await inspectStorage(page,representative+" online reload");
@@ -307,7 +308,7 @@ for(const representative of ["desktop","mobile"]) test("forensic privacy: "+repr
    await context.setOffline(true);page=context.pages()[0];await setup(page,url);
    assert.equal(await page.evaluate(()=>navigator.onLine),false);
    noMarkers(domText(await readDom(page)),"Cold offline reopen");
-   const runner=await context.newPage();await runner.goto(new URL("local-models/?profile=qwen3",url).href);
+   const runner=await context.newPage();await runner.goto(new URL("local-models/?profile=qwen3",url).href); await grant(runner, "models");
    await runner.waitForSelector('#runtime-status[data-state="ready"]');
    assert.equal(await runner.locator("#report").inputValue(),"");await runner.close();
    await testFlows(page,representative,"offline",dir);
@@ -315,7 +316,7 @@ for(const representative of ["desktop","mobile"]) test("forensic privacy: "+repr
    // actual local server logs, not just navigator.onLine.
    server=await serve(port);await context.setOffline(false);
    await page.waitForFunction(()=>navigator.onLine);await page.waitForTimeout(1500);
-   await page.reload();await ready(page);await done(page);
+   await page.reload(); await grant(page, "ai", "mcp");await ready(page);await done(page);
    noMarkers(domText(await readDom(page)),"Reconnect then reload");
    await inspectStorage(page,representative+" after reconnect");
    const saved=await readFile(join(dir,representative+"-explicit-detailed.json"),"utf8");

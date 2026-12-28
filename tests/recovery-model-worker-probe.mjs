@@ -1,3 +1,4 @@
+import { grant } from "./permissions.mjs";
 // Explicit real-model audit. Requires the pinned local Qwen3 .gguf file;
 // this script never downloads a model and never executes input source code.
 import assert from "node:assert/strict";
@@ -59,11 +60,11 @@ const load=async runner=>{await runner.locator("#model-file").setInputFiles(file
 const unload=async runner=>{await runner.click("#model-unload");await runner.waitForSelector("#model-status[data-state='idle']",{timeout:60000});assert.equal((await state(runner)).lock,false);};
 try{
  await context.addInitScript(faultHarness,{realTimeout});
- const main=await context.newPage();await main.goto(url);await main.waitForSelector("#offline-status[data-cache='ready']");
+ const main=await context.newPage();await main.goto(url); await grant(main, "ai", "mcp");await main.waitForSelector("#offline-status[data-cache='ready']");
  await main.locator("#source").fill("fetch('https://example.invalid/recovery');");await main.click("#analyze-button");await main.waitForSelector("#result-panel[data-state='done']");
  await main.locator("#local-ai > summary").click();await main.click("#local-ai-copy");await main.waitForFunction(()=>/copied/i.test(document.querySelector("#local-ai-message").textContent));
- const runner=await context.newPage();await runner.goto(url+"local-models/?profile=qwen3");await runner.waitForSelector("#runtime-status[data-state='unavailable']");await runner.click("#prepare");await runner.waitForSelector("#runtime-status[data-state='ready']",{timeout:120000});
- await context.setOffline(true);await stop();await assert.rejects(()=>fetch(url));await runner.reload();await runner.waitForSelector("#runtime-status[data-state='ready']");assert.equal(await runner.evaluate(()=>navigator.onLine),false);
+ const runner=await context.newPage();await runner.goto(url+"local-models/?profile=qwen3"); await grant(runner, "models");await runner.waitForSelector("#runtime-status[data-state='unavailable']");await runner.click("#prepare");await runner.waitForSelector("#runtime-status[data-state='ready']",{timeout:120000});
+ await context.setOffline(true);await stop();await assert.rejects(()=>fetch(url));await runner.reload(); await grant(runner, "models");await runner.waitForSelector("#runtime-status[data-state='ready']");assert.equal(await runner.evaluate(()=>navigator.onLine),false);
  await load(runner);await runner.click("#paste-report");await runner.waitForFunction(()=>!document.querySelector("#review").disabled);
  await runner.click("#review");await runner.waitForSelector("#output:visible",{timeout:180000});let control=await state(runner);
  assert.match(control.review,/Local model prioritized existing findings/);assert.equal(control.model,"loaded");assert.equal(control.lock,true);
@@ -127,7 +128,7 @@ try{
  await cdp.send("Page.enable");cdp.on("Page.backForwardCacheNotUsed",e=>notRestored.push(e.notRestoredExplanations?.map(x=>x.reason)||[]));
  const marker=await runner.evaluate(()=>window.auditMarker=Math.random());
  runner.once("dialog",async dialog=>{assert.equal(dialog.type(),"beforeunload");await dialog.accept();});
- await runner.goto(url,{waitUntil:"domcontentloaded"});await runner.goBack({waitUntil:"domcontentloaded"});
+ await runner.goto(url,{waitUntil:"domcontentloaded"});await runner.goBack({waitUntil:"domcontentloaded"}); await grant(runner, "models");
  await runner.waitForSelector("#runtime-status[data-state='ready']",{timeout:60000});
  const history=await state(runner),persisted=await runner.evaluate(m=>({sameDocument:window.auditMarker===m,events:window.auditPageShow}),marker);
  console.log("MODEL HISTORY RESTORE",JSON.stringify({history,persisted,notRestored}));
