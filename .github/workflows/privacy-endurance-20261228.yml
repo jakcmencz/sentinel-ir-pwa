@@ -12,6 +12,8 @@ jobs:
     timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Confirm test-only baseline
         run: |
           git rev-parse HEAD
