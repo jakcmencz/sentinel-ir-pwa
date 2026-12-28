@@ -523,6 +523,7 @@ export function setupLocalAi() {
   for (const id of ["enable-ai", "enable-review"]) {
     $(id).addEventListener("click", () => requestPermission("ai", () => {
       $("enable-ai").hidden = $("enable-review").hidden = true;
+      badge.hidden = false;
       $("ai-content").hidden = false;
       preview.textContent = prompt;
       void check();

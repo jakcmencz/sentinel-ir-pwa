@@ -79,6 +79,7 @@ test('offline check separates core and model cache, handles unreachable setup an
     await context.setOffline(true);
     unreachable=true;
     const [restored]=await Promise.all([context.waitForEvent('page'),main.click('#open-local-models')]);
+    await grant(restored, "models");
     await restored.waitForSelector('#runtime-status[data-state="ready"]');
     assert.ok(await restored.isHidden('#runtime-help'));
   } finally {

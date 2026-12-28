@@ -58,13 +58,13 @@ export const topics: Topic[] = [
   {group:"mcp",title:["Set up MCP offline","Jak připravit MCP offline?"],
     match:/mcp|agent|claude|cursor|stdio|vs code|vscode/,
     main:"mcp-offline",body:[
-      "Prepare Node, the MCP package and your client while online. In the offline guide, select your client and enter the paths on your own device. Review the configuration before installing it. Restart the client and test analyze_file locally. A cloud client may still need a connection.",
-      "Připrav si online Node, balíček MCP a klienta. V návodu na hlavní stránce vyber klienta a vyplň místní cesty. Před instalací konfiguraci zkontroluj. Restartuj klienta a vyzkoušej analyze_file. Cloudový klient může dál potřebovat síť."]},
+      "Select Enable MCP setup and review permissions. Prepare Node, the MCP package and your client while online. In the offline guide, select your client and enter the paths on your own device. Review the configuration before installing it. Restart the client and test analyze_file locally. A cloud client may still need a connection.",
+      "Zvol Enable MCP setup a přečti si podmínky. Připrav si online Node, balíček MCP a klienta. V návodu na hlavní stránce vyber klienta a vyplň místní cesty. Před instalací konfiguraci zkontroluj. Restartuj klienta a vyzkoušej analyze_file. Cloudový klient může dál potřebovat síť."]},
   {group:"models",title:["Review a report with a model","Jak předat výsledek modelu?"],
     match:/prompt|report.*model|model.*report|zip.*\bai\b|\bai\b.*zip|review locally|predat|shrnuti|summary|odmitl|rejected/,
     main:"local-ai",runner:"paste-report",body:[
-      "For code use Copy offline AI prompt. For ZIP use Copy path-free agent summary. In the model tab load a verified file, paste the report and choose Review locally. A model ranks existing findings. If it has nothing to rank or its output is rejected, Sentinel can show its own review.",
-      "Pro kód použij Copy offline AI prompt, pro ZIP Copy path-free agent summary. Na stránce modelu načti ověřený soubor, vlož report a zvol Review locally. Model řadí existující nálezy. Pokud není co řadit nebo se odpověď odmítne, Sentinel může zobrazit vlastní shrnutí."]},
+      "Review Enable AI tools first. For code use Copy offline AI prompt. For ZIP use Copy path-free agent summary. In the model tab load a verified file, paste the report and choose Review locally. A model ranks existing findings. If it has nothing to rank or its output is rejected, Sentinel can show its own review.",
+      "Nejdřív si přečti podmínky v Enable AI tools. Pro kód použij Copy offline AI prompt, pro ZIP Copy path-free agent summary. Na stránce modelu načti ověřený soubor, vlož report a zvol Review locally. Model řadí existující nálezy. Pokud není co řadit nebo se odpověď odmítne, Sentinel může zobrazit vlastní shrnutí."]},
   {group:"models",title:["GGUF will not load","GGUF se nenačte"],
     match:/gguf|wrong size|checksum.*model|load model|model.*(load|chyba|nejde|nefung|nenaci)|nejde.*model|velikost model/,
     main:"open-local-models",runner:"model-file",body:[
@@ -73,8 +73,8 @@ export const topics: Topic[] = [
   {group:"models",title:["Browser AI unavailable","Proč chybí AI v prohlížeči?"],
     match:/browser ai|built in|gemini|nano\b|ai.*prohlizec|window ai|ai unavailable/,
     main:"local-ai",body:[
-      "Browser AI depends on support in your browser and its installed model. Try Check model after an analysis. The separate GGUF runner is another option. The editor, ZIP checks and this guide work without either.",
-      "Vestavěná AI závisí na podpoře prohlížeče a jeho modelu. Po analýze zkus Check model. Samostatnou možností je stránka modelů GGUF. Editor, ZIP i tato nápověda fungují bez obou."]},
+      "Browser AI depends on support in your browser and its installed model. After an analysis, choose Enable AI tools, then Check model. The separate GGUF runner is another option. The editor, ZIP checks and this guide work without either.",
+      "Vestavěná AI závisí na podpoře prohlížeče a jeho modelu. Po analýze zvol Enable AI tools a pak Check model. Samostatnou možností je stránka modelů GGUF. Editor, ZIP i tato nápověda fungují bez obou."]},
   {group:"offline",title:["Prepare the model engine","Příprava enginu pro modely"],
     match:/engine|runtime|engin|offline.*model|model.*offline|repair|opravit cache/,
     main:"offline-check",runner:"prepare",check:"engine",body:[

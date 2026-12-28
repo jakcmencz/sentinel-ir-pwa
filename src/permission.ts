@@ -8,7 +8,7 @@ export function permitted(scope: Scope) { return allowed.has(scope); }
 let showing = false;
 let language = "en";
 export function requestPermission(scope: Scope, activate: () => void) {
-  if (showing || allowed.has(scope)) return;
+  if (window.top !== window || showing || allowed.has(scope)) return;
   const dialog = document.createElement("dialog");
   if (typeof dialog.showModal !== "function") return;
   showing = true;

@@ -110,7 +110,11 @@ test("each direct model URL requires fresh permission before links or saved file
     await page.click("#enable-models");
     await grant(page,"models");
     assert.equal(await page.inputValue("#model-select"),profile);
-    assert.equal(new URL(await page.getAttribute("#model-download","href")).hostname,"huggingface.co");
+    const file = new URL(await page.getAttribute("#model-download","href"));
+    assert.equal(file.hostname,"huggingface.co");
+    const card = new URL(await page.getAttribute("#model-card","href"));
+    assert.equal(card.origin,file.origin);
+    assert.equal(card.pathname,file.pathname.slice(0,file.pathname.lastIndexOf("/")).replace("/resolve/","/tree/"));
     await page.reload();
     await page.waitForSelector("#permission-dialog");
     assert.ok(await page.isHidden("#model-controls"));

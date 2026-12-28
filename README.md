@@ -91,6 +91,30 @@ Use the browser's Share menu and choose **Add to Home Screen**. If your current 
 
 PWA installation differs by browser and platform. The button gives a native prompt when the browser provides one, and an honest manual guide everywhere else. It does not pretend one click is available on every device.
 
+## Optional permissions
+
+Static analysis, ZIP inspection and the offline guide work without AI or MCP.
+Choose **Enable AI tools** for browser model availability, reviews, AI prompt
+and agent exports, or optional engine repair. After enabling, repeat the
+requested export or repair. **Enable MCP setup** separately unlocks the
+instructions, clipboard, pause and configuration controls. It does not start
+an agent. **Open model** opens a separate page with its own confirmation,
+including when following a direct link or using a saved GGUF offline.
+
+Choose a language, read the notice, check the box and confirm. Decline or
+press Escape to leave the feature off. No confirmation is stored or sent.
+Reloading clears that page's permission. Save your work first. To stop an
+already running model, unload it in its own tab. Closing the editor does not
+close other tabs or stop an external client.
+
+The notices are bundled offline with English as the default. They are
+product guidance, not a worldwide liability waiver or consent for personal
+data processing. A browser prompt cannot protect a compromised device or
+distinguish all automation from a human. Check the model publisher, file
+license, external client permissions and workplace rules independently.
+The model card and download are external Hugging Face links. Opening them
+sends a request to that provider. Accepting the notice alone does not.
+
 ## Optional offline model files (experimental)
 
 **Before disconnecting**, expand **Offline check**. It verifies the installed core cache and the optional model engine separately, without downloading a model or reading your GGUF file. A complete core cache covers the editor, ZIP tools and MCP configuration guide. It does not confirm that an external MCP client is installed or that your hardware can run a model.

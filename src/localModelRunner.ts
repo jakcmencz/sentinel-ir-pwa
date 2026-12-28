@@ -57,7 +57,9 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 window.addEventListener("online",checkIdleRuntime);
 window.addEventListener("offline",checkIdleRuntime);
 window.setInterval(()=>{if(document.visibilityState==="visible"&&navigator.onLine!==lastOnline)checkIdleRuntime();},1500);
-function updateProfile(){const p=modelProfile(select.value);if(!p)return;description.textContent=p.description;size.textContent=`Pinned file: ${(p.size/1000000).toFixed(0)} MB · SHA-256 verified before loading.`;download.href=p.download;fileInput.value="";status("idle","No model loaded.");refreshControls();}
+function updateProfile(){const p=modelProfile(select.value);if(!p)return;description.textContent=p.description;size.textContent=`Pinned file: ${(p.size/1000000).toFixed(0)} MB · SHA-256 verified before loading.`;download.href=p.download;
+  const [repo, release] = p.download.split("/resolve/");
+  $<HTMLAnchorElement>("model-card").href = repo + "/tree/" + release.split("/")[0];fileInput.value="";status("idle","No model loaded.");refreshControls();}
 for(const p of LOCAL_MODEL_PROFILES){const option=document.createElement("option");option.value=p.id;option.textContent=p.title;select.append(option);}const requestedProfile=new URL(location.href).searchParams.get("profile");if(requestedProfile&&modelProfile(requestedProfile))select.value=requestedProfile;select.addEventListener("change",updateProfile);fileInput.addEventListener("change",()=>{
   if(model||loadController||releaseLock||closing)return;
   status("idle",fileInput.files?.[0]?"Model file selected. Verify and load before review.":"No model loaded.");
