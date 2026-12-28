@@ -1,3 +1,4 @@
+import { grant } from "./permissions.mjs";
 import { chromium } from 'playwright';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -23,7 +24,7 @@ test('visible optional runtime rechecks exact cached assets before a model load'
     for(const viewport of [{width:1280,height:800},{width:360,height:800}]){
       const ctx=await browser.newContext({viewport,isMobile:viewport.width===360,hasTouch:viewport.width===360,serviceWorkers:'allow'});
       try {
-        const page=await ctx.newPage();await page.goto(runnerUrl);
+        const page=await ctx.newPage();await page.goto(runnerUrl); await grant(page, "models");
         const ready=()=>page.waitForSelector('#runtime-status[data-state="ready"]',{timeout:60000});
         await page.waitForSelector('#runtime-status[data-state="unavailable"]');await page.click('#prepare');await ready();
         await ctx.setOffline(true);await page.waitForFunction(()=>!navigator.onLine);

@@ -1,3 +1,4 @@
+import { grant } from "./permissions.mjs";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -41,7 +42,7 @@ test("explicit MCP request guide stays readable offline on narrow mobile screens
     await server.stop(); server=undefined;
     await assert.rejects(()=>fetch(appUrl));
     await context.setOffline(true);
-    await page.reload();
+    await page.reload(); await grant(page, "mcp");
     await page.waitForSelector('#offline-status[data-cache="ready"]');
     await page.locator('#mcp-explicit-tool-guide > summary').tap();
     const template=page.locator('#mcp-explicit-tool-example');

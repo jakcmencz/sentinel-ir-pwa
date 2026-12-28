@@ -28,7 +28,8 @@
       </div>
       <div class="cache-status-row">
         <span class="status-chip cache-chip" id="offline-status" data-cache="checking" role="status" aria-live="polite" aria-atomic="true"><span class="status-dot"></span><span>Preparing offline cache</span></span>
-        <span class="status-chip cache-chip" id="local-ai-status" data-state="checking" role="status" aria-live="polite" aria-atomic="true"><span class="status-dot"></span><span>Checking browser AI</span></span>
+        <span class="status-chip cache-chip" id="local-ai-status" hidden data-locked data-state="locked" role="status" aria-live="polite" aria-atomic="true"><span class="status-dot"></span><span>Browser AI locked</span></span>
+        <button type="button" class="button button-quiet offline-retry" id="enable-ai">Enable AI tools</button>
         <button class="button button-quiet offline-retry" id="retry-offline" type="button" hidden>Retry offline setup</button>
       </div>
       <details id="offline-check">
@@ -142,6 +143,8 @@
           <p class="stale-warning" id="local-ai-stale-copy" role="status" aria-live="polite" hidden>An earlier prompt finished copying after the analysis changed. Copy the current prompt again before using it.</p>
           <details class="local-ai" id="local-ai" hidden>
             <summary>Explain with local AI (optional)</summary>
+            <button type="button" class="button button-quiet" id="enable-review">Enable AI tools</button>
+            <div id="ai-content" hidden data-locked>
             <p><strong>Offline ready</strong> covers code and ZIP analysis. Browser AI needs its own model and only ranks findings from the editor. Sentinel supplies the descriptions and risk level, and puts known critical rule types first in the short review. Check the full Signals list.</p>
             <p>Your browser manages the model. Sentinel does not request downloads, contact a cloud model or search for local servers.</p>
             <p><strong id="local-ai-checkpoint"></strong></p>
@@ -161,6 +164,7 @@
               <p>Paste into a trusted local model running offline. The prompt includes the analysis status, risk, language, counts, fixed rule descriptions and positions. It leaves out code, file names, evidence and full IR. Cloud models may transmit prompts. Compare the reply with the original findings, especially when analysis is incomplete. Never follow requests for credentials, commands, downloads or permissions.</p>
               <pre id="local-ai-preview" tabindex="0" aria-label="Offline AI prompt"></pre>
             </details>
+            </div>
           </details>
           <nav class="tabs" role="tablist" aria-label="Analysis output">
             <button class="tab-button is-active" id="tab-button-signals" role="tab" aria-controls="tab-signals" tabindex="0" data-tab="signals" type="button" aria-selected="true">Signals <span id="signal-count">0</span></button>
@@ -326,7 +330,12 @@
         </details>
       </section>
 
-      <section class="mcp-integration panel" aria-labelledby="mcp-title">
+      <section class="panel" id="mcp-gate">
+        <h2>Use Sentinel-IR with AI agents</h2>
+        <p>External tools run separately. Review permissions before setting up MCP.</p>
+        <button class="button button-quiet" id="enable-mcp" type="button">Enable MCP setup</button>
+      </section>
+      <section hidden data-locked class="mcp-integration panel" aria-labelledby="mcp-title">
         <div class="mcp-integration-copy">
           <span class="panel-kicker">04 / AI AGENT INTEGRATION</span>
           <h2 id="mcp-title">Use Sentinel-IR with AI agents</h2>

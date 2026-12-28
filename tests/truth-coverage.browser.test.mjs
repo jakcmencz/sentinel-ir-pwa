@@ -1,3 +1,4 @@
+import { grant } from "./permissions.mjs";
 import {createServer} from "node:http";
 import {readFile,mkdir,writeFile} from "node:fs/promises";
 import {extname,resolve,relative} from "node:path";
@@ -37,11 +38,11 @@ for(const [title,viewport,mobile,offline] of [
   const external=[],errors=[];ctx.on("request",r=>{if(/^https?:/.test(r.url())&&new URL(r.url()).origin!==new URL(server.url).origin)external.push(r.url())});
   const page=await ctx.newPage();page.on("pageerror",e=>errors.push(String(e)));page.on("dialog",d=>d.accept());
   try{
-   await page.goto(server.url);await page.waitForSelector('#offline-status[data-cache="ready"]',{timeout:60000});
-   const runner=await ctx.newPage();runner.on("pageerror",e=>errors.push(String(e)));await runner.goto(server.url+"local-models/?profile=qwen3");
+   await page.goto(server.url); await grant(page, "ai");await page.waitForSelector('#offline-status[data-cache="ready"]',{timeout:60000});
+   const runner=await ctx.newPage();runner.on("pageerror",e=>errors.push(String(e)));await runner.goto(server.url+"local-models/?profile=qwen3"); await grant(runner, "models");
    await runner.waitForSelector('#runtime-status[data-state="unavailable"]',{timeout:15000});
    await runner.locator("#prepare").click();await runner.waitForSelector('#runtime-status[data-state="ready"]',{timeout:120000});
-   if(offline){await ctx.setOffline(true);await server.stop();await assert.rejects(()=>fetch(server.url));await page.reload();await runner.reload();await page.waitForSelector('#offline-status[data-cache="ready"]');await runner.waitForSelector('#runtime-status[data-state="ready"]');assert.equal(await page.evaluate(()=>navigator.onLine),false);}
+   if(offline){await ctx.setOffline(true);await server.stop();await assert.rejects(()=>fetch(server.url));await page.reload(); await grant(page, "ai");await runner.reload(); await grant(runner, "models");await page.waitForSelector('#offline-status[data-cache="ready"]');await runner.waitForSelector('#runtime-status[data-state="ready"]');assert.equal(await page.evaluate(()=>navigator.onLine),false);}
    const broken=await editor(page,"function greet(name {","javascript");assert.match(broken.risk,/Incomplete/i);assert.match(broken.guidance,/Some risks may be missing/i);
    const clear=await editor(page,"const answer = 42;","javascript");assert.match(clear.risk,/low/i);assert.match(clear.guidance,/cannot prove.*safe/i);
    const clearSource=await page.locator("#source").inputValue();

@@ -1,3 +1,4 @@
+import { grant } from "./permissions.mjs";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -39,7 +40,7 @@ test("offline AI review retains known engine rules and cannot rank away critical
       } });
     });
     const page = await context.newPage();
-    await page.goto(appUrl);
+    await page.goto(appUrl); await grant(page, "ai");
     await page.waitForSelector('#offline-status[data-cache="ready"]', { timeout: 60000 });
     await page.waitForSelector('#result-panel[data-state="done"]');
     await server.stop(); server = undefined;

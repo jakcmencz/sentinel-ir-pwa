@@ -1,3 +1,4 @@
+import { grant } from "./permissions.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createServer } from "node:http";
@@ -53,7 +54,7 @@ test("morning stress: offline cold restart, five languages, maximum ZIP scan and
     const external = [], errors = [];
     context.on("request", req => { if (!req.url().startsWith(origin + "/")) external.push(req.url()); });
     page.on("pageerror", err => errors.push(String(err)));
-    await page.goto(url); await ready(page); await done(page);
+    await page.goto(url); await grant(page, "mcp"); await ready(page); await done(page);
     assert.equal(await page.evaluate(() => navigator.onLine),false);
     await page.locator('#offline-check > summary').tap();
     await page.locator('#check-again').tap();

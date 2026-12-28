@@ -1,3 +1,4 @@
+import { grant } from "./permissions.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createServer } from "node:http";
@@ -24,7 +25,7 @@ test("returning to an offline model report: cancel reload, keep report, then cle
     browser=await chromium.launch({headless:true,...(process.env.PWA_TEST_CHROMIUM_PATH?{executablePath:process.env.PWA_TEST_CHROMIUM_PATH}:{})});
     const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:"allow",permissions:["clipboard-read","clipboard-write"]});
     const main=await context.newPage();
-    await main.goto(url);
+    await main.goto(url); await grant(main, "ai");
     await main.waitForSelector('#offline-status[data-cache="ready"]');
     await main.waitForSelector('#result-panel[data-state="done"]');
     const source="async function example(){ return fetch('/sample.json'); }";
@@ -35,7 +36,7 @@ test("returning to an offline model report: cancel reload, keep report, then cle
     const report=await main.locator("#local-ai-preview").textContent();
     assert.ok(report.length>100);
     const runner=await context.newPage();
-    await runner.goto(url+"local-models/?profile=qwen3");
+    await runner.goto(url+"local-models/?profile=qwen3"); await grant(runner, "models");
     await runner.waitForSelector('#runtime-status[data-state="unavailable"]');
     await runner.locator("#prepare").click();
     await runner.waitForSelector('#runtime-status[data-state="ready"]',{timeout:120_000});
@@ -43,7 +44,7 @@ test("returning to an offline model report: cancel reload, keep report, then cle
     server.closeAllConnections();
     await new Promise(ok=>server.close(ok));
     await assert.rejects(()=>fetch(url));
-    await runner.reload();
+    await runner.reload(); await grant(runner, "models");
     await runner.waitForSelector('#runtime-status[data-state="ready"]');
     assert.equal(await runner.evaluate(()=>navigator.onLine),false);
     const warns=()=>runner.evaluate(()=>{const e=new Event("beforeunload",{cancelable:true});window.dispatchEvent(e);return e.defaultPrevented});
@@ -75,7 +76,7 @@ test("returning to an offline model report: cancel reload, keep report, then cle
     assert.equal(await warns(),true);
     await runner.locator("#clear-report").click();
     assert.equal(await warns(),false);
-    await runner.reload();
+    await runner.reload(); await grant(runner, "models");
     await runner.waitForSelector('#runtime-status[data-state="ready"]');
     assert.equal(await runner.locator("#report").inputValue(),"");
     assert.equal(await runner.locator("#model-status").getAttribute("data-state"),"idle");

@@ -1,3 +1,4 @@
+import { grant } from "./permissions.mjs";
 import assert from "node:assert/strict";
 import test, { before, after } from "node:test";
 import { createServer } from "node:http";
@@ -165,14 +166,14 @@ test("07 no implicit clipboard access or source replacement; question not reflec
 
 test("08 MCP status consent is read-only, browser pause never started by assistant",async t=>{
   const {page}=await open(t);await czechHelp(page);await ask(page,"mcp pause");await choose(page,"Zjistit stav…");await choose(page,"Povolit jednou");assert.match(await panel(page).innerText(),/Tady není potvrzené/);
-  assert.equal(await page.locator("#mcp-pause-status").getAttribute("data-state"),"idle");await choose(page,"Ukaž mi jak");assert.equal(await page.evaluate(()=>document.activeElement.id),"mcp-review-pause");assert.equal(await page.locator("#mcp-pause-status").getAttribute("data-state"),"idle");
+  assert.equal(await page.locator("#mcp-pause-status").getAttribute("data-state"),"idle");await choose(page,"Ukaž mi jak");assert.equal(await page.evaluate(()=>document.activeElement.id),"enable-mcp");assert.equal(await page.locator("#mcp-pause-status").getAttribute("data-state"),"idle");
 });
 
 test("09 cold offline restart: main and prepared runner guide with zero extra requests", {timeout:120000},async t=>{
   const isolated=await serve();t.after(()=>isolated.stop());
-  const {c,page,errors,requests}=await open(t,{url:isolated.url});const runner=await c.newPage();runner.on("pageerror",e=>errors.push(String(e)));await runner.goto(isolated.url+"local-models/?profile=qwen3");
+  const {c,page,errors,requests}=await open(t,{url:isolated.url});const runner=await c.newPage();runner.on("pageerror",e=>errors.push(String(e)));await runner.goto(isolated.url+"local-models/?profile=qwen3"); await grant(runner, "models");
   await runner.waitForSelector('#runtime-status[data-state="unavailable"]');await runner.click("#prepare");await runner.waitForSelector('#runtime-status[data-state="ready"]',{timeout:60000});
-  await c.setOffline(true);await isolated.stop();await assert.rejects(()=>fetch(isolated.url));await page.reload();await page.waitForSelector('#offline-status[data-cache="ready"]');await runner.reload();await runner.waitForSelector('#runtime-status[data-state="ready"]');
+  await c.setOffline(true);await isolated.stop();await assert.rejects(()=>fetch(isolated.url));await page.reload();await page.waitForSelector('#offline-status[data-cache="ready"]');await runner.reload(); await grant(runner, "models");await runner.waitForSelector('#runtime-status[data-state="ready"]');
   // Returning from the runner revalidates the core. Wait for this foreground
   // check, not just the earlier ready badge observed in the background.
   const before=requests.length;

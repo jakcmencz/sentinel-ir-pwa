@@ -1,3 +1,4 @@
+import { grant } from "./permissions.mjs";
 import {chromium} from 'playwright';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
@@ -26,7 +27,7 @@ test('offline mobile MCP config refuses visually ambiguous paths and recovers wi
     assert.ok((await fetch(url)).ok,'static test origin did not start');
     browser=await chromium.launch({headless:true});
     const context=await browser.newContext({viewport:{width:360,height:800},isMobile:true,hasTouch:true});
-    const page=await context.newPage();await page.goto(url);await page.waitForSelector('#offline-status[data-cache="ready"]',{timeout:60000});
+    const page=await context.newPage();await page.goto(url); await grant(page, "mcp");await page.waitForSelector('#offline-status[data-cache="ready"]',{timeout:60000});
     await context.setOffline(true);await stop();await assert.rejects(()=>fetch(url));
     await page.evaluate(()=>{for(const panel of document.querySelectorAll('details'))if(panel.querySelector('#mcp-offline-config'))panel.open=true;});
     const fields={node:'#mcp-offline-node',tools:'#mcp-offline-tools',project:'#mcp-offline-project',excludes:'#mcp-offline-excludes'};

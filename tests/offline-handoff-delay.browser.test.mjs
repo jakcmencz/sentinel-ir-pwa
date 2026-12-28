@@ -1,3 +1,4 @@
+import { grant } from "./permissions.mjs";
 import {chromium} from 'playwright';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
@@ -23,7 +24,7 @@ test('late clipboard writes warn when the current MCP scope or AI report changed
   try{
     browser=await chromium.launch({headless:true});
     const context=await browser.newContext({permissions:['clipboard-read','clipboard-write'],viewport:{width:360,height:800}});
-    const page=await context.newPage();await page.goto(url);await page.waitForSelector('#offline-status[data-cache="ready"]',{timeout:60000});await page.waitForSelector('#result-panel[data-state="done"]');
+    const page=await context.newPage();await page.goto(url); await grant(page, "ai", "mcp");await page.waitForSelector('#offline-status[data-cache="ready"]',{timeout:60000});await page.waitForSelector('#result-panel[data-state="done"]');
     await context.setOffline(true);await stop();await assert.rejects(()=>fetch(url));
     // Only the delivery delay is simulated; on release this calls the actual
     // browser clipboard API and the test reads the actual clipboard back.

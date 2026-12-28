@@ -1,3 +1,4 @@
+import { grant } from "../tests/permissions.mjs";
 // Optional user-path smoke for an already-downloaded pinned Qwen3 file.
 // This script never downloads weights or uploads data. It requires a built PWA.
 import {chromium} from 'playwright';
@@ -21,9 +22,9 @@ try{
  browser=await chromium.launch({headless:true,...(process.env.PWA_TEST_CHROMIUM_PATH?{executablePath:process.env.PWA_TEST_CHROMIUM_PATH}:{})});
  const c=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'allow',permissions:['clipboard-read','clipboard-write']});
  const external=[],errors=[];c.on('request',r=>{if(/^https?:/.test(r.url())&&new URL(r.url()).origin!==new URL(url).origin)external.push(r.url())});
- const main=await c.newPage();main.on('pageerror',e=>errors.push(String(e)));await main.goto(url);await main.waitForSelector('#offline-status[data-cache="ready"]');
- const runner=await c.newPage();runner.on('pageerror',e=>errors.push(String(e)));await runner.goto(url+'local-models/?profile=qwen3');await runner.waitForSelector('#runtime-status[data-state="unavailable"]');await runner.click('#prepare');await runner.waitForSelector('#runtime-status[data-state="ready"]',{timeout:120000});
- await c.setOffline(true);server.closeAllConnections();await new Promise(r=>server.close(r));await assert.rejects(()=>fetch(url));await runner.reload();await runner.waitForSelector('#runtime-status[data-state="ready"]',{timeout:60000});assert.equal(await runner.evaluate(()=>navigator.onLine),false);
+ const main=await c.newPage();main.on('pageerror',e=>errors.push(String(e)));await main.goto(url); await grant(main, "ai");await main.waitForSelector('#offline-status[data-cache="ready"]');
+ const runner=await c.newPage();runner.on('pageerror',e=>errors.push(String(e)));await runner.goto(url+'local-models/?profile=qwen3'); await grant(runner, "models");await runner.waitForSelector('#runtime-status[data-state="unavailable"]');await runner.click('#prepare');await runner.waitForSelector('#runtime-status[data-state="ready"]',{timeout:120000});
+ await c.setOffline(true);server.closeAllConnections();await new Promise(r=>server.close(r));await assert.rejects(()=>fetch(url));await runner.reload(); await grant(runner, "models");await runner.waitForSelector('#runtime-status[data-state="ready"]',{timeout:60000});assert.equal(await runner.evaluate(()=>navigator.onLine),false);
  const start=performance.now();await runner.locator('#model-file').setInputFiles(model);await runner.click('#model-load');await runner.waitForSelector('#model-status[data-state="loaded"]',{timeout:180000});console.log('PASS actual Qwen3 loaded offline ms',Math.round(performance.now()-start));
  // This is just inert source text; no application code is executed.
  await main.bringToFront();await main.locator('#source').fill('async function readExample(){ return fetch("/example.json"); }');await main.locator('#language-select').selectOption('javascript');await main.click('#analyze-button');await main.waitForSelector('#result-panel[data-state="done"]');await main.locator('#local-ai > summary').click();await main.click('#local-ai-copy');await main.waitForFunction(()=>document.querySelector('#local-ai-message').textContent.includes('Prompt copied.'));

@@ -4,6 +4,8 @@ import { signalLabels } from "./signalLabels";
 import { isReloadRequired, requireReload, RELOAD_REQUIRED_EVENT, RELOAD_REQUIRED_MESSAGE } from "./buildBoundary";
 import "./style.css";
 import "./assistant.css";
+import "./permission.css";
+import { permitted, requestPermission } from "./permission";
 import { setupAssistant } from "./assistant";
 import { writeClipboardText, clipboardFailure, ClipboardBusyError } from "./clipboard";
 import { decodeSource } from "./sourceText.js";
@@ -1192,7 +1194,7 @@ function setupLocalModelPicker(): void {
   select.addEventListener("change", updateLink);
   panel.addEventListener("toggle", () => { if (panel.open) void inspect(); });
   check.addEventListener("click", () => void inspect());
-  repair.addEventListener("click", () => { if (navigator.onLine) void inspect(true); });
+  repair.addEventListener("click", () => { if (!permitted("ai")) { $("enable-ai").click(); return; } if (navigator.onLine) void inspect(true); });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") void inspect();
   });
@@ -1963,7 +1965,12 @@ function initialize(): void {
   setupNetworkAndUpdates();
   setupLocalModelPicker();
   setupUnsavedChangesWarning();
-  setupMcpIntegration();
+  $("enable-mcp").addEventListener("click", () => requestPermission("mcp", () => {
+    setupMcpIntegration();
+    $("mcp-gate").hidden = true;
+    document.querySelector<HTMLElement>(".mcp-integration")!.hidden = false;
+    $("copy-mcp-command").focus();
+  }));
   localAi = setupLocalAi();
   const inventory = setupArchiveInventory(BASE_URL, unsaved => {
     archiveUnsaved = unsaved;

@@ -1,3 +1,4 @@
+import { grant } from "./permissions.mjs";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { createHash } from "node:crypto";
@@ -76,7 +77,7 @@ test("installed cache survives a browser restart with the host unreachable and a
     assert.equal(await page.locator("#app-build").textContent(), originalBuild);
 
     await context.setOffline(true);
-    await page.reload({ waitUntil:"networkidle" });
+    await page.reload({ waitUntil:"networkidle" }); await grant(page, "ai");
     await ready(page);
     await done(page);
     assert.equal(await page.evaluate(() => navigator.onLine), false);
@@ -801,7 +802,7 @@ test("offline updates cannot silently release a review or MCP pause in the initi
             return {prompt:()=>{window.reviewProbe.prompts++;return new Promise(()=>{});},destroy:()=>{window.reviewProbe.destroys++;}};
           }}});
         });
-        const open=async()=>{const p=await context.newPage();await p.goto(url);await ready(p);await done(p);await p.waitForSelector('#local-ai-status[data-state="available"]');await p.click("#local-ai > summary");return p;};
+        const open=async()=>{const p=await context.newPage();await p.goto(url); await grant(p, "ai", "mcp");await ready(p);await done(p);await p.waitForSelector('#local-ai-status[data-state="available"]');await p.click("#local-ai > summary");return p;};
         const first=await open(),peer=await open();
         update=true;
         await first.evaluate(async()=>{(await navigator.serviceWorker.getRegistration()).update();});
