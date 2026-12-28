@@ -34,7 +34,7 @@ The editor is session-only: Sentinel does not automatically persist source code.
 
 ## Sentinel Assistant
 
-Open **Help** or tap the round dragon in the bottom right. The shortcut stays at one anchor and temporarily hides when it would cover a control or the keyboard; the header Help button remains available. Choose English or Czech and pick a topic or type a short question such as **Why did my ZIP stop?** The guide matches keywords to hand-written answers. It works offline after the app is cached, with no AI, model download, chat history or remote service. Keep code and personal information out of questions.
+Open **Help** or tap the round dragon in the bottom right. The shortcut stays at one anchor and temporarily hides when it would cover a control or the keyboard; the header Help button remains available. The guide opens in English regardless of browser language. Select **Česky** for Czech or **English** to switch back. Pick a topic or type a short question such as **Why did my ZIP stop?** The guide matches keywords to hand-written answers. It works offline after the app is cached, with no AI, model download, chat history or remote service. Keep code and personal information out of questions.
 
 - **Show me where** takes you to a control and highlights it. You decide whether to use it.
 - **Check status** asks for permission each time. It can read ZIP progress counts, the last core readiness indicator, this tab’s MCP pause state or the optional engine indicator on the model page. It never reads source text, paths, clipboard contents or report text. A snapshot can become outdated while a task runs.

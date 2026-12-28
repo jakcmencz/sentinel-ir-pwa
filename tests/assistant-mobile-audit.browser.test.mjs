@@ -38,6 +38,11 @@ const panel=p=>p.locator("#assistant-panel");
 const choose=(p,label)=>panel(p).getByRole("button",{name:label,exact:true}).click();
 async function ask(p,q){await p.locator("#assistant-question").fill(q);await p.locator("#assistant-question").press("Enter");assert.equal(await p.locator("#assistant-question").inputValue(),"");}
 async function help(p){await p.locator(".assistant-help").click();await panel(p).waitFor({state:"visible"});}
+async function czechHelp(p){
+  await help(p);
+  assert.equal(await panel(p).getAttribute("lang"),"en");
+  await choose(p,"Česky");
+}
 const pause=p=>p.waitForTimeout(180);
 function noUnexpected(requests,base){assert.ok(requests.every(r=>new URL(r.url).origin===new URL(base).origin&&["GET","HEAD"].includes(r.method)),JSON.stringify(requests));}
 
@@ -63,7 +68,7 @@ test("01 stable mobile launcher: scroll 320/390 px without jumping or covering c
         if(!opened){
           const y=await page.evaluate(()=>scrollY);
           await page.locator("#assistant-open").tap();await panel(page).waitFor({state:"visible"});
-          await panel(page).getByRole("button",{name:"Zavřít nápovědu"}).click();
+          await panel(page).getByRole("button",{name:"Close guide"}).click();
           await panel(page).waitFor({state:"hidden"});await pause(page);
           assert.ok(Math.abs((await page.evaluate(()=>scrollY))-y)<=2,"opening and closing shortcut must not move page");
           opened=true;
@@ -85,7 +90,7 @@ test("02 responsive modal: compact portrait, landscape, orientation and large di
 });
 
 test("03 typing in compact keyboard-sized viewport keeps composer and choices reachable",async t=>{
-  const {page}=await open(t,{width:360,height:800});await help(page);
+  const {page}=await open(t,{width:360,height:800});await czechHelp(page);
   await page.locator("#assistant-question").tap();await page.setViewportSize({width:360,height:330});
   await ask(page,"porovnat dva ZIPy");await pause(page);
   assert.match(await panel(page).innerText(),/Jak porovnat dva ZIPy/);
@@ -113,7 +118,7 @@ test("03 typing in compact keyboard-sized viewport keeps composer and choices re
 });
 
 test("04 Czech and English routing, unknown query and no question history",async t=>{
-  const {page}=await open(t);await help(page);assert.equal(await panel(page).getAttribute("lang"),"cs");
+  const {page}=await open(t);await czechHelp(page);assert.equal(await panel(page).getAttribute("lang"),"cs");
   for(const [q,heading] of [["letadlo","Můžu zapnout režim letadla?"],["porovnat dva zipy","Jak porovnat dva ZIPy?"],["GGUF","GGUF se nenačte"]]){
     await ask(page,q);assert.equal(await panel(page).locator("h2").innerText(),heading);
   }
@@ -128,13 +133,13 @@ test("04 Czech and English routing, unknown query and no question history",async
 test("05 keyboard focus returns to Help; guide highlights a control without operating it",async t=>{
   const {page}=await open(t);await page.locator(".assistant-help").focus();await page.keyboard.press("Enter");
   await page.keyboard.press("Escape");await panel(page).waitFor({state:"hidden"});assert.equal(await page.evaluate(()=>document.activeElement.classList.contains("assistant-help")),true);
-  await help(page);await ask(page,"letadlo");await choose(page,"Ukaž mi jak");await panel(page).waitFor({state:"hidden"});
+  await czechHelp(page);await ask(page,"letadlo");await choose(page,"Ukaž mi jak");await panel(page).waitFor({state:"hidden"});
   assert.ok(await page.locator("#offline-check > summary").evaluate(e=>e===document.activeElement&&e.classList.contains("assistant-target")&&!e.parentElement.open));
 });
 
 test("06 consent: incomplete ZIP counts only after Allow once; no file names or auto-resume",async t=>{
   const {page}=await open(t);await page.locator("#archive-input").setInputFiles({name:"synthetic-private.zip",mimeType:"application/zip",buffer:makeZip(Array.from({length:101},(_,i)=>({name:"synthetic-private-"+i+".js",content:"export const a="+i+";"})))});
-  await page.waitForSelector('#archive-panel[data-scan="partial"]');await help(page);await ask(page,"zip se zastavil");await choose(page,"Zjistit stav…");assert.doesNotMatch(await panel(page).innerText(),/100\/101/);
+  await page.waitForSelector('#archive-panel[data-scan="partial"]');await czechHelp(page);await ask(page,"zip se zastavil");await choose(page,"Zjistit stav…");assert.doesNotMatch(await panel(page).innerText(),/100\/101/);
   await choose(page,"Zamítnout");assert.match(await panel(page).innerText(),/Stav jsem nepřečetl/);
   await ask(page,"zip status");await choose(page,"Zjistit stav…");await choose(page,"Povolit jednou");assert.match(await panel(page).innerText(),/100\/101/);
   assert.doesNotMatch(await panel(page).innerText(),/synthetic-private/);await choose(page,"Ukaž mi jak");assert.equal(await page.locator("#archive-panel").getAttribute("data-scan"),"partial");
@@ -159,7 +164,7 @@ test("07 no implicit clipboard access or source replacement; question not reflec
 });
 
 test("08 MCP status consent is read-only, browser pause never started by assistant",async t=>{
-  const {page}=await open(t);await help(page);await ask(page,"mcp pause");await choose(page,"Zjistit stav…");await choose(page,"Povolit jednou");assert.match(await panel(page).innerText(),/Tady není potvrzené/);
+  const {page}=await open(t);await czechHelp(page);await ask(page,"mcp pause");await choose(page,"Zjistit stav…");await choose(page,"Povolit jednou");assert.match(await panel(page).innerText(),/Tady není potvrzené/);
   assert.equal(await page.locator("#mcp-pause-status").getAttribute("data-state"),"idle");await choose(page,"Ukaž mi jak");assert.equal(await page.evaluate(()=>document.activeElement.id),"mcp-review-pause");assert.equal(await page.locator("#mcp-pause-status").getAttribute("data-state"),"idle");
 });
 
@@ -173,7 +178,7 @@ test("09 cold offline restart: main and prepared runner guide with zero extra re
   const before=requests.length;
   await page.bringToFront();
   await page.waitForFunction(()=>document.visibilityState==="visible");
-  await help(page);await ask(page,"letadlo");await choose(page,"Zjistit stav…");
+  await czechHelp(page);await ask(page,"letadlo");await choose(page,"Zjistit stav…");
   // The delayed startup check can invalidate readiness between Playwright
   // calls. Give consent once in the same browser task as the ready check.
   const allow = panel(page).getByRole("button",{name:"Povolit jednou",exact:true});
@@ -187,7 +192,7 @@ test("09 cold offline restart: main and prepared runner guide with zero extra re
   assert.match(await panel(page).innerText(),/Jádro je připravené/);
   await runner.bringToFront();
   await runner.waitForFunction(()=>document.visibilityState==="visible" && document.querySelector("#runtime-status").dataset.state==="ready" && !document.querySelector("#prepare").disabled);
-  await help(runner);await ask(runner,"engine");await choose(runner,"Zjistit stav…");await choose(runner,"Povolit jednou");assert.match(await panel(runner).innerText(),/Engine je připravený/);
+  await czechHelp(runner);await ask(runner,"engine");await choose(runner,"Zjistit stav…");await choose(runner,"Povolit jednou");assert.match(await panel(runner).innerText(),/Engine je připravený/);
   assert.equal(await runner.locator("#model-load").isEnabled(),false);assert.equal(requests.length,before);assert.deepEqual(errors,[]);noUnexpected(requests,isolated.url);
 });
 

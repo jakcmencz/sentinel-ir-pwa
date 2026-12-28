@@ -22,7 +22,7 @@ function button(label: string, action: () => void, cls = "") {
 
 export function setupAssistant(zip?: () => ZipSnapshot) {
   const main = !!zip;
-  let cs = /^cs\b/i.test(navigator.language);
+  let cs = false;
   const t = (en: string, cz: string) => cs ? cz : en;
   const text = (pair: [string,string]) => pair[cs ? 1 : 0];
   const byId = (id: string) => document.getElementById(id);
@@ -109,7 +109,8 @@ export function setupAssistant(zip?: () => ZipSnapshot) {
   dialog.append(bar,body,form);
 
   function translate(){
-    dialog.lang = cs ? "cs" : "en";
+    dialog.lang = help.lang = launch.lang = cs ? "cs" : "en";
+    language.lang = cs ? "en" : "cs";
     help.textContent = t("Help","Nápověda");
     launch.title = t("Open Sentinel Assistant","Otevřít Sentinel Assistant");
     launch.setAttribute("aria-label",launch.title);
