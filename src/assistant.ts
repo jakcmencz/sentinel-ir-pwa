@@ -44,12 +44,7 @@ export function setupAssistant(zip?: () => ZipSnapshot) {
     control.setAttribute("aria-haspopup","dialog");
     control.setAttribute("aria-controls",dialog.id);
   }
-  if(main){
-    const check = byId("offline-check")!;
-    const row = el("div","","sa-tools");
-    check.before(row);
-    row.append(check,help);
-  } else document.querySelector("main > header")?.append(help);
+  document.querySelector(main ? ".topbar" : "main > header")?.append(help);
   document.body.append(launch,dialog);
 
   // Keep one stable anchor. Moving a floating control between gaps makes

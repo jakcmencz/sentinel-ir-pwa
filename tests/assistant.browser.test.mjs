@@ -199,3 +199,31 @@ test("Desktop guide works without the model engine and never opens a control on 
   assert.equal(await page.inputValue("#source"),source);
   assert.ok(requests.every(url => url.startsWith(server.url) && !url.includes("/local-models/")));
 });
+
+test("Help shares the logo row and the AI controls start at the left edge", async t => {
+  const server = await serve();
+  t.after(() => server.stop());
+  const browser = await chromium.launch(launchOptions);
+  t.after(() => browser.close());
+  for (const mobile of [true,false]) {
+    const page = await browser.newPage({locale:mobile?"cs-CZ":"en-US",isMobile:mobile,hasTouch:mobile});
+    await page.goto(server.url);
+    await ready(page);
+    for (const width of mobile ? [320,390,768,980] : [981,1366]) {
+      await page.setViewportSize({width,height:800});
+      const layout = await page.evaluate(() => {
+        const box = selector => document.querySelector(selector).getBoundingClientRect();
+        const header = box(".masthead"), brand = box(".brand"), help = box(".assistant-help");
+        return {
+          aligned: Math.abs(brand.top+brand.height/2-help.top-help.height/2)<1 && brand.right<=help.left,
+          right: Math.abs(header.right-help.right),
+          left: ["#offline-status","#offline-model-choice"].map(id=>Math.abs(box(id).left-header.left)),
+          fits: document.documentElement.scrollWidth<=innerWidth+1
+        };
+      });
+      assert.ok(layout.aligned && layout.right<1 && layout.left.every(x=>x<1) && layout.fits,
+        width+"px "+JSON.stringify(layout));
+    }
+    await page.close();
+  }
+});
