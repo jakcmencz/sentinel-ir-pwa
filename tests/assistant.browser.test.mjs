@@ -180,6 +180,18 @@ test("Desktop guide works without the model engine and never opens a control on 
     assert.equal(await panel.locator("h2").innerText(),heading);
   }
   await panel.getByText("Check status…",{exact:true}).click();
+  // Returning to a visible tab starts a fresh asynchronous cache check.
+  // Read once in the same task so the worker cannot have replied yet.
+  await panel.getByText("Allow once",{exact:true}).evaluate(button=>{
+    document.dispatchEvent(new Event("visibilitychange"));
+    button.click();
+  });
+  assert.match(await panel.innerText(),/Core readiness unconfirmed/);
+  assert.doesNotMatch(await panel.innerText(),/Core ready/);
+  await page.fill("#assistant-question","airplane mode");
+  await page.press("#assistant-question","Enter");
+  await panel.getByText("Check status…",{exact:true}).click();
+  await ready(page);
   await panel.getByText("Allow once",{exact:true}).click();
   assert.match(await panel.innerText(),/Core ready/);
   await panel.getByText("Show me where",{exact:true}).click();
