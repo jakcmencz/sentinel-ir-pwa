@@ -143,9 +143,18 @@ test("06 consent: incomplete ZIP counts only after Allow once; no file names or 
 
 test("07 no implicit clipboard access or source replacement; question not reflected",async t=>{
   const {page,requests,errors}=await open(t);const original="const auditUserDraft=42;";
-  await page.locator("#source").fill(original);await page.evaluate(()=>navigator.clipboard.writeText("synthetic clipboard value"));
+  await page.locator("#source").fill(original);await page.evaluate(async()=>{
+    await navigator.clipboard.writeText("synthetic clipboard value");
+    window.clipboardCalls=[];
+    for(const name of ["read","readText","write","writeText"]){
+      if(typeof navigator.clipboard[name]!=="function") continue;
+      const original=navigator.clipboard[name].bind(navigator.clipboard);
+      navigator.clipboard[name]=(...args)=>{window.clipboardCalls.push(name);return original(...args)};
+    }
+  });
   await help(page);const before=requests.length;await ask(page,"ordinaryUnrelatedQuestion2026");assert.doesNotMatch(await panel(page).innerText(),/ordinaryUnrelatedQuestion2026/);
-  await ask(page,"schránka");assert.equal(await page.locator("#source").inputValue(),original);assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),"synthetic clipboard value");
+  await ask(page,"schránka");assert.equal(await page.locator("#source").inputValue(),original);assert.deepEqual(await page.evaluate(()=>window.clipboardCalls),[]);
+  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),"synthetic clipboard value");
   assert.equal(requests.length,before);assert.deepEqual(errors,[]);
 });
 
@@ -159,8 +168,18 @@ test("09 cold offline restart: main and prepared runner guide with zero extra re
   const {c,page,errors,requests}=await open(t,{url:isolated.url});const runner=await c.newPage();runner.on("pageerror",e=>errors.push(String(e)));await runner.goto(isolated.url+"local-models/?profile=qwen3");
   await runner.waitForSelector('#runtime-status[data-state="unavailable"]');await runner.click("#prepare");await runner.waitForSelector('#runtime-status[data-state="ready"]',{timeout:60000});
   await c.setOffline(true);await isolated.stop();await assert.rejects(()=>fetch(isolated.url));await page.reload();await page.waitForSelector('#offline-status[data-cache="ready"]');await runner.reload();await runner.waitForSelector('#runtime-status[data-state="ready"]');
-  const before=requests.length;await help(page);await ask(page,"letadlo");await choose(page,"Zjistit stav…");await choose(page,"Povolit jednou");assert.match(await panel(page).innerText(),/Jádro je připravené/);
-  await runner.bringToFront();await help(runner);await ask(runner,"engine");await choose(runner,"Zjistit stav…");await choose(runner,"Povolit jednou");assert.match(await panel(runner).innerText(),/Engine je připravený/);
+  // Returning from the runner revalidates the core. Wait for this foreground
+  // check, not just the earlier ready badge observed in the background.
+  const before=requests.length;
+  await page.bringToFront();
+  await page.waitForFunction(()=>document.visibilityState==="visible");
+  await help(page);await ask(page,"letadlo");await choose(page,"Zjistit stav…");
+  await page.waitForSelector('#offline-status[data-cache="ready"]');
+  await choose(page,"Povolit jednou");
+  assert.match(await panel(page).innerText(),/Jádro je připravené/);
+  await runner.bringToFront();
+  await runner.waitForFunction(()=>document.visibilityState==="visible" && document.querySelector("#runtime-status").dataset.state==="ready" && !document.querySelector("#prepare").disabled);
+  await help(runner);await ask(runner,"engine");await choose(runner,"Zjistit stav…");await choose(runner,"Povolit jednou");assert.match(await panel(runner).innerText(),/Engine je připravený/);
   assert.equal(await runner.locator("#model-load").isEnabled(),false);assert.equal(requests.length,before);assert.deepEqual(errors,[]);noUnexpected(requests,isolated.url);
 });
 
