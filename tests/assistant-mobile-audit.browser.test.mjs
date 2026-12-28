@@ -174,8 +174,16 @@ test("09 cold offline restart: main and prepared runner guide with zero extra re
   await page.bringToFront();
   await page.waitForFunction(()=>document.visibilityState==="visible");
   await help(page);await ask(page,"letadlo");await choose(page,"Zjistit stav…");
-  await page.waitForSelector('#offline-status[data-cache="ready"]');
-  await choose(page,"Povolit jednou");
+  // The delayed startup check can invalidate readiness between Playwright
+  // calls. Give consent once in the same browser task as the ready check.
+  const allow = panel(page).getByRole("button",{name:"Povolit jednou",exact:true});
+  await allow.waitFor({state:"visible"});
+  await page.waitForFunction(button=>{
+    if(document.querySelector("#offline-status").dataset.cache!=="ready") return false;
+    if(!button.isConnected || button.disabled || !button.getClientRects().length) return false;
+    button.click();
+    return true;
+  },await allow.elementHandle());
   assert.match(await panel(page).innerText(),/Jádro je připravené/);
   await runner.bringToFront();
   await runner.waitForFunction(()=>document.visibilityState==="visible" && document.querySelector("#runtime-status").dataset.state==="ready" && !document.querySelector("#prepare").disabled);
