@@ -844,7 +844,24 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     detail.scrollIntoView({block:"start"});
     filter.focus({preventScroll:true});
   });
-  function reportMessage(text: string) { reportStatus.textContent = text; reportStatus.hidden = false; }
+  let messageVersion = 0;
+  function reportMessage(text: string) {
+    reportStatus.textContent = text;
+    reportStatus.hidden = false;
+    return ++messageVersion;
+  }
+  function readyForAgentExport(action: "copy" | "download"): boolean {
+    if (!canExport()) return false;
+    if (permitted("ai")) return true;
+    // The dialog can only grant permission. Do not retain or replay an
+    // export, even if the user accepts. Replace any previous success now.
+    reportMessage(action === "copy"
+      ? "No agent copy made. Your clipboard may still contain private paths. After enabling AI, select Copy path-free agent summary again."
+      : "No agent download started. After enabling AI, select Download agent JSON again. Detailed JSON may include private paths.");
+    reportStatus.scrollIntoView({block:"nearest", behavior:"instant"});
+    $("enable-ai").click();
+    return false;
+  }
   function agentJson():string {
     return projectAgentSummary(entries,directories,panel.dataset.scan||"unknown",signalLabels,expandedArchives,analysisIdentity||undefined,integrity.result());
   }
@@ -860,20 +877,22 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     const token = revision, identity = analysisIdentity;
     clipboardBusy = true;
     updateExportControls();
+    const message = reportMessage("Copy in progress. Wait for confirmation before pasting.");
     try {
       await writeClipboardText(json);
+      // A newer download or permission prompt owns the status now.
+      if (message !== messageVersion) return;
       if(token===revision && identity===analysisIdentity) reportMessage(success);
       else if(canExport()) reportMessage("An earlier copy finished after the report changed. Copy the current report again.");
     } catch (error) {
-      if(token===revision && identity===analysisIdentity) reportMessage(clipboardFailure(error, failed));
+      if(message===messageVersion && token===revision && identity===analysisIdentity) reportMessage(clipboardFailure(error, failed));
     } finally {
       clipboardBusy = false;
       updateExportControls();
     }
   }
   $("archive-copy-agent").addEventListener("click",()=>{
-    if (!permitted("ai")) { $("enable-ai").click(); return; }
-    if(!canExport())return;
+    if (!readyForAgentExport("copy")) return;
     void copyReport(agentJson(),"Path-free agent summary copied. Match analysis ID and revision before using entry numbers.","Clipboard unavailable. Use Download agent JSON instead.");
   });
   function downloadJson(json:string, filename:string):void {
@@ -884,8 +903,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     window.setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   $("archive-download-agent").addEventListener("click",()=>{
-    if (!permitted("ai")) { $("enable-ai").click(); return; }
-    if(!canExport())return;
+    if (!readyForAgentExport("download")) return;
     downloadJson(agentJson(),"sentinel-ir-zip-agent-summary.json");
     reportMessage("Path-free agent summary download requested.");
   });

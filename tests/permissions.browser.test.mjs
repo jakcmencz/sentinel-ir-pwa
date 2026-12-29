@@ -1,4 +1,5 @@
 import { grant } from "./permissions.mjs";
+import { checkAgentExport } from "./agent-export-consent.mjs";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -41,6 +42,14 @@ async function setup(t, {desktop=false}={}) {
   const page = await context.newPage();
   page.on("pageerror", e => unexpected.push(e.message));
   return {page, url:server.url, unexpected};
+}
+
+for (const desktop of [false,true]) {
+  test("agent export feedback after consent on "+(desktop?"desktop":"mobile"), {timeout:120000}, async t=>{
+    const {page,url,unexpected} = await setup(t,{desktop});
+    await checkAgentExport(page,url,desktop);
+    assert.deepEqual(unexpected,[]);
+  });
 }
 
 test("refusal, Escape, language change and independent offline permissions", {timeout:120000}, async t => {
