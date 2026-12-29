@@ -1,0 +1,61 @@
+name: Review offline guide on iOS Safari (Intel runner)
+on:
+  push:
+    branches: [audit/guide-164-ios-intel-119]
+permissions:
+  contents: read
+jobs:
+  safari:
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Build pinned PWA and local test page
+        run: |
+          set -eu
+          npm ci --no-audit --no-fund
+          VITE_APP_BUILD_SHA=22f4fd7ca6895262f28bcff41b3ec57ac8eb94c7 npm run build
+          mkdir -p audit-serve/sentinel-ir-pwa
+          cp -R dist/. audit-serve/sentinel-ir-pwa/
+          cp audit/ios/check.js audit-serve/sentinel-ir-pwa/
+          sed 's|</body>|<script src="./check.js"></script></body>|' dist/index.html > audit-serve/sentinel-ir-pwa/check.html
+      - name: Boot iPhone Simulator
+        run: |
+          set -eu
+          xcodebuild -version
+          xcrun simctl list devices available
+          udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for k,ds in json.load(sys.stdin)["devices"].items() if "iOS-" in k for d in ds if "iPhone" in d["name"]))')
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl spawn "$udid" defaults write com.apple.mobilesafari DidShowSafariWelcomeCard -bool YES
+          xcrun simctl spawn "$udid" defaults write com.apple.mobilesafari DidShowWelcomePage -bool YES
+          sleep 6
+      - name: Safari guide and refusal checks
+        run: |
+          set -eu
+          python3 -u audit/ios/serve.py > ios.log 2>&1 &
+          server=$!
+          sleep 2
+          xcrun simctl openurl "$UDID" http://127.0.0.1:8123/sentinel-ir-pwa/check.html
+          while kill -0 "$server" 2>/dev/null; do
+            sleep 10
+            tail -1 ios.log
+            xcrun simctl io "$UDID" screenshot last.png || true
+          done
+          tail -10 ios.log
+          wait "$server"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: safari-guide
+          path: |
+            ios.log
+            audit-serve/ios.ndjson
+            last.png
+          retention-days: 7
+
