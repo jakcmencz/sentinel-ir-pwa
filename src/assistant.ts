@@ -55,7 +55,7 @@ export function setupAssistant(zip?: () => ZipSnapshot) {
     const rect=launch.getBoundingClientRect();
     const viewport=window.visualViewport;
     const offscreen=viewport && (viewport.scale!==1 || viewport.height<window.innerHeight-1 || Math.abs(viewport.offsetTop)>1);
-    const controls=document.querySelectorAll("button,a[href],label,summary,input,textarea,select,[role=button],[role=tab]");
+    const controls=document.querySelectorAll("button,a[href],label,summary,input,textarea,select,[role=button],[role=tab],#archive-report-status");
     const blocked=offscreen || Array.from(controls).some(node=>{
       if(node===launch || dialog.contains(node)) return false;
       const b=node.getBoundingClientRect();

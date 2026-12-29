@@ -127,10 +127,14 @@ try {
   }
   async function visibleReceipt(pattern) {
     assert.match(await receipt.innerText(),pattern);
-    assert.ok(await receipt.evaluate(el=>{
-      const r=el.getBoundingClientRect();
-      return r.height>0 && r.top>=-1 && r.bottom<=innerHeight+1;
-    }),"Export notice is outside the viewport");
+    await page.waitForFunction(()=>{
+      const r=document.querySelector("#archive-report-status").getBoundingClientRect();
+      const help=document.querySelector(".assistant-launch");
+      const b=help.getBoundingClientRect();
+      const covered=b.width && getComputedStyle(help).visibility==="visible"
+        && b.top<r.bottom && b.bottom>r.top && b.left<r.right && b.right>r.left;
+      return !covered && r.height>0 && r.top>=-1 && r.bottom<=innerHeight+1;
+    },null,{timeout:5000});
   }
   async function locked() {
     assert.equal(await page.getAttribute("#local-ai-status","data-state"),"locked");
@@ -184,6 +188,9 @@ try {
     await press("#archive-download-agent");
     await page.waitForSelector("#permission-dialog");
     assert.ok(await page.isDisabled("#permission-accept"));
+    const rotate = profile!=="desktop" && replace;
+    const size = page.viewportSize();
+    if (rotate) await page.setViewportSize({width:size.height,height:size.width});
     if (profile==="desktop" && replace) await page.keyboard.press("Escape");
     else await press("#permission-decline");
     await page.waitForSelector("#permission-dialog",{state:"detached"});
@@ -191,6 +198,12 @@ try {
     await locked();
     await counts(1);
     await visibleReceipt(/No agent download started/);
+
+    if (rotate) {
+      step="return to portrait after refusal";
+      await page.setViewportSize(size);
+      await visibleReceipt(/No agent download started/);
+    }
 
     step="change mind about replacing the ZIP";
     discard=false;
@@ -227,10 +240,16 @@ try {
     assert.doesNotMatch(await receipt.textContent(),/summary copied|Clipboard unavailable/);
     if (!fail) assert.match(await receipt.textContent(),/earlier copy finished/);
 
-    step="fresh copy and stale reference";
+    step="fresh copy at the viewport edge";
+    await page.locator("#archive-copy-agent").evaluate(el=>{
+      el.scrollIntoView({block:"end",behavior:"instant"});
+      window.scrollBy(0,8);
+    });
     await press("#archive-copy-agent");
     await page.waitForFunction(()=>document.querySelector("#archive-report-status").textContent.includes("Path-free agent summary copied"));
     await counts(3);
+    await visibleReceipt(/Path-free agent summary copied/);
+    step="stale reference";
     const current=await page.evaluate(()=>probe.writes.at(-1));
     assert.equal(current.coverage.inspected,replace?2:101);
     assert.equal(current.revision,replace?1:2);
