@@ -1,0 +1,103 @@
+name: Mobile endurance on android
+on:
+  push:
+    branches: [audit/b9939119-330min-android]
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: ${{ matrix.profile }} / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 354
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: android
+            os: ubuntu-latest
+            engine: android
+    env:
+      APP_REVISION: b99391190161f86548f0b71a94b07a1f2b62420d
+      VITE_APP_BUILD_SHA: b99391190161f86548f0b71a94b07a1f2b62420d
+      PROFILE: ${{ matrix.profile }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: npm ci --no-audit --no-fund
+        timeout-minutes: 5
+      - run: npm run build
+        timeout-minutes: 4
+      - name: Boot an iPhone simulator and open Safari
+        if: matrix.profile == 'ios'
+        run: |
+          set -euo pipefail
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/phones.json"
+          udid=$(node -e 'let d=Object.entries(require(process.argv[1]).devices).filter(([k])=>k.includes("SimRuntime.iOS-")).flatMap(([,a])=>a).filter(x=>x.name.startsWith("iPhone"));const phone=d.find(x=>x.name==="iPhone 16")||d[0];console.error(phone.name);console.log(phone.udid)' "$RUNNER_TEMP/phones.json")
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl spawn "$udid" defaults write com.apple.springboard SBIdleTimerSeconds -int 0 || true
+          node scripts/handset.mjs endurance &
+          host=$!
+          sleep 2
+          xcrun simctl openurl "$udid" http://127.0.0.1:4179/
+          sleep 12
+          xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/phone.png" || true
+          wait "$host" || { xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/phone.png" || true; exit 1; }
+      - name: Boot an Android emulator and open Chrome
+        if: matrix.profile == 'android'
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sudo setfacl -m "u:$USER:rw" /dev/kvm
+          image="system-images;android-35;google_apis;x86_64"
+          sdkmanager --install "$image" "emulator" >/dev/null
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd --name sentinel --package "$image" --device pixel_6 --force
+          emulator -list-avds
+          test -f "$ANDROID_AVD_HOME/sentinel.ini"
+          emulator -avd sentinel -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -cores 2 -memory 3072 >"$RUNNER_TEMP/emu.log" 2>&1 &
+          emu=$!
+          trap 'tail -20 "$RUNNER_TEMP/emu.log"; kill "$emu" || true' EXIT
+          sleep 5
+          kill -0 "$emu"
+          timeout 100 adb wait-for-device
+          timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2;done'
+          adb shell input keyevent 82
+          adb shell svc power stayon true
+          adb shell settings put system screen_off_timeout 86400000
+          adb shell pm list packages | grep -Ei 'browser|chrome|webview'
+          adb reverse tcp:4179 tcp:4179
+          node scripts/handset.mjs endurance &
+          host=$!
+          sleep 2
+          adb shell am start -a android.intent.action.VIEW -d http://127.0.0.1:4179/ -p com.android.chrome
+          for i in {1..9}; do
+            sleep 4
+            adb shell uiautomator dump /sdcard/ui.xml >/dev/null || continue
+            adb exec-out cat /sdcard/ui.xml > "$RUNNER_TEMP/ui.xml"
+            python3 scripts/welcome.py "$RUNNER_TEMP/ui.xml" && break || true
+          done
+          adb exec-out screencap -p > "$RUNNER_TEMP/phone.png"
+          wait "$host" || { adb exec-out screencap -p > "$RUNNER_TEMP/phone.png"; exit 1; }
+      - name: Save simulator screen for triage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screen-${{ matrix.profile }}
+          path: ${{ runner.temp }}/phone.png
+          retention-days: 2
+          if-no-files-found: warn
+      - name: Save per-platform report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: report-${{ matrix.profile }}
+          path: test-results/interruptions/${{ matrix.profile }}/summary.json
+          retention-days: 14
+          if-no-files-found: warn
