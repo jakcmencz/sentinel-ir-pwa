@@ -1,0 +1,386 @@
+[
+  {
+    "topic": "safety",
+    "language": "en",
+    "question": "It says green. Is it OK to go ahead?",
+    "expected": "What should I check before running it?",
+    "observed": "I couldn't match that question.",
+    "viaMenu": "What should I check before running it?"
+  },
+  {
+    "topic": "safety",
+    "language": "en",
+    "question": "Can I run the tool my friend sent me?",
+    "expected": "What should I check before running it?",
+    "observed": "What should I check before running it?",
+    "viaMenu": "What should I check before running it?"
+  },
+  {
+    "topic": "safety",
+    "language": "en",
+    "question": "Does low risk mean no risk?",
+    "expected": "What should I check before running it?",
+    "observed": "Read signals and risk",
+    "viaMenu": "What should I check before running it?"
+  },
+  {
+    "topic": "safety",
+    "language": "en",
+    "question": "What should I look for before installing an app?",
+    "expected": "What should I check before running it?",
+    "observed": "What should I check before running it?",
+    "viaMenu": "What should I check before running it?"
+  },
+  {
+    "topic": "capabilities",
+    "language": "en",
+    "question": "Could the script read photos on my phone?",
+    "expected": "What could the program do?",
+    "observed": "I couldn't match that question.",
+    "viaMenu": "What could the program do?"
+  },
+  {
+    "topic": "capabilities",
+    "language": "en",
+    "question": "Can this app change my files without asking?",
+    "expected": "What could the program do?",
+    "observed": "What could the program do?",
+    "viaMenu": "What could the program do?"
+  },
+  {
+    "topic": "capabilities",
+    "language": "en",
+    "question": "Does this code talk to the internet?",
+    "expected": "What could the program do?",
+    "observed": "Can I use airplane mode?",
+    "viaMenu": "What could the program do?"
+  },
+  {
+    "topic": "capabilities",
+    "language": "en",
+    "question": "What will this program do when I start it?",
+    "expected": "What could the program do?",
+    "observed": "What could the program do?",
+    "viaMenu": "What could the program do?"
+  },
+  {
+    "topic": "coverage",
+    "language": "en",
+    "question": "Only 14 out of 25 fully parsed. What about the rest?",
+    "expected": "What did the scan miss?",
+    "observed": "What did the scan miss?",
+    "viaMenu": "What did the scan miss?"
+  },
+  {
+    "topic": "coverage",
+    "language": "en",
+    "question": "Which parts were left out of the scan?",
+    "expected": "What did the scan miss?",
+    "observed": "I couldn't match that question.",
+    "viaMenu": "What did the scan miss?"
+  },
+  {
+    "topic": "coverage",
+    "language": "en",
+    "question": "Does checked include files read as text?",
+    "expected": "What did the scan miss?",
+    "observed": "I couldn't match that question.",
+    "viaMenu": "What did the scan miss?"
+  },
+  {
+    "topic": "coverage",
+    "language": "en",
+    "question": "Can I trust this archive if one file was skipped?",
+    "expected": "What did the scan miss?",
+    "observed": "What did the scan miss?",
+    "viaMenu": "What did the scan miss?"
+  },
+  {
+    "topic": "privacy",
+    "language": "en",
+    "question": "Does Sentinel upload my files anywhere?",
+    "expected": "Does my code leave this device?",
+    "observed": "Does my code leave this device?",
+    "viaMenu": "Does my code leave this device?"
+  },
+  {
+    "topic": "privacy",
+    "language": "en",
+    "question": "Does my zip leave my laptop?",
+    "expected": "Does my code leave this device?",
+    "observed": "Does my code leave this device?",
+    "viaMenu": "Does my code leave this device?"
+  },
+  {
+    "topic": "privacy",
+    "language": "en",
+    "question": "Who can see the code I paste here?",
+    "expected": "Does my code leave this device?",
+    "observed": "Keep work or fix pasting",
+    "viaMenu": "Does my code leave this device?"
+  },
+  {
+    "topic": "privacy",
+    "language": "en",
+    "question": "Do the developers see my code online?",
+    "expected": "Does my code leave this device?",
+    "observed": "Does my code leave this device?",
+    "viaMenu": "Does my code leave this device?"
+  },
+  {
+    "topic": "optional",
+    "language": "en",
+    "question": "Can I skip the AI download?",
+    "expected": "Do I need AI to start?",
+    "observed": "Do I need AI to start?",
+    "viaMenu": "Do I need AI to start?"
+  },
+  {
+    "topic": "optional",
+    "language": "en",
+    "question": "Will this work without Qwen on Android?",
+    "expected": "Do I need AI to start?",
+    "observed": "Do I need AI to start?",
+    "viaMenu": "Do I need AI to start?"
+  },
+  {
+    "topic": "optional",
+    "language": "en",
+    "question": "Do I have to install a model just for ZIPs?",
+    "expected": "Do I need AI to start?",
+    "observed": "Do I need AI to start?",
+    "viaMenu": "Do I need AI to start?"
+  },
+  {
+    "topic": "optional",
+    "language": "en",
+    "question": "What works if I say no to AI?",
+    "expected": "Do I need AI to start?",
+    "observed": "Which model fits my device?",
+    "viaMenu": "Do I need AI to start?"
+  },
+  {
+    "topic": "sharing",
+    "language": "en",
+    "question": "Which report hides my folder names?",
+    "expected": "Which ZIP report can I share?",
+    "observed": "Why is everything added or removed?",
+    "viaMenu": "Which ZIP report can I share?"
+  },
+  {
+    "topic": "sharing",
+    "language": "en",
+    "question": "Is it OK to share my ZIP report with a colleague?",
+    "expected": "Which ZIP report can I share?",
+    "observed": "Which ZIP report can I share?",
+    "viaMenu": "Which ZIP report can I share?"
+  },
+  {
+    "topic": "sharing",
+    "language": "en",
+    "question": "Are file paths included in the agent JSON?",
+    "expected": "Which ZIP report can I share?",
+    "observed": "Which ZIP report can I share?",
+    "viaMenu": "Which ZIP report can I share?"
+  },
+  {
+    "topic": "sharing",
+    "language": "en",
+    "question": "Can the recipient see file names in the export?",
+    "expected": "Which ZIP report can I share?",
+    "observed": "I couldn't match that question.",
+    "viaMenu": "Which ZIP report can I share?"
+  },
+  {
+    "topic": "safety",
+    "language": "cs",
+    "question": "Svítí to zeleně, je to v pohodě?",
+    "expected": "Co ověřit před spuštěním?",
+    "observed": "Této otázce zatím nerozumím.",
+    "viaMenu": "Co ověřit před spuštěním?"
+  },
+  {
+    "topic": "safety",
+    "language": "cs",
+    "question": "Muzu spustit tu vec co mi poslal kamos?",
+    "expected": "Co ověřit před spuštěním?",
+    "observed": "Co ověřit před spuštěním?",
+    "viaMenu": "Co ověřit před spuštěním?"
+  },
+  {
+    "topic": "safety",
+    "language": "cs",
+    "question": "Nízké riziko znamená nulové riziko?",
+    "expected": "Co ověřit před spuštěním?",
+    "observed": "Jak číst signály a riziko?",
+    "viaMenu": "Co ověřit před spuštěním?"
+  },
+  {
+    "topic": "safety",
+    "language": "cs",
+    "question": "Na co si dát bacha před instalací aplikace?",
+    "expected": "Co ověřit před spuštěním?",
+    "observed": "Co ověřit před spuštěním?",
+    "viaMenu": "Co ověřit před spuštěním?"
+  },
+  {
+    "topic": "capabilities",
+    "language": "cs",
+    "question": "Dostane se skript k fotkám v telefonu?",
+    "expected": "Co může program dělat?",
+    "observed": "Této otázce zatím nerozumím.",
+    "viaMenu": "Co může program dělat?"
+  },
+  {
+    "topic": "capabilities",
+    "language": "cs",
+    "question": "Umí ta aplikace měnit soubory bez ptaní?",
+    "expected": "Co může program dělat?",
+    "observed": "Co může program dělat?",
+    "viaMenu": "Co může program dělat?"
+  },
+  {
+    "topic": "capabilities",
+    "language": "cs",
+    "question": "Komunikuje ten kód se sítí?",
+    "expected": "Co může program dělat?",
+    "observed": "Jak analyzovat kód na mobilu?",
+    "viaMenu": "Co může program dělat?"
+  },
+  {
+    "topic": "capabilities",
+    "language": "cs",
+    "question": "Co program udělá po zapnutí?",
+    "expected": "Co může program dělat?",
+    "observed": "Co může program dělat?",
+    "viaMenu": "Co může program dělat?"
+  },
+  {
+    "topic": "coverage",
+    "language": "cs",
+    "question": "25 zkontrolovano ale 14 plne rozebrano co zbytek?",
+    "expected": "Co kontrola nepokryla?",
+    "observed": "Co kontrola nepokryla?",
+    "viaMenu": "Co kontrola nepokryla?"
+  },
+  {
+    "topic": "coverage",
+    "language": "cs",
+    "question": "Co všechno zůstalo mimo kontrolu?",
+    "expected": "Co kontrola nepokryla?",
+    "observed": "Této otázce zatím nerozumím.",
+    "viaMenu": "Co kontrola nepokryla?"
+  },
+  {
+    "topic": "coverage",
+    "language": "cs",
+    "question": "Počítá se textová kontrola mezi zkontrolované soubory?",
+    "expected": "Co kontrola nepokryla?",
+    "observed": "Co kontrola nepokryla?",
+    "viaMenu": "Co kontrola nepokryla?"
+  },
+  {
+    "topic": "coverage",
+    "language": "cs",
+    "question": "Dá se archivu věřit, když přeskočil soubor?",
+    "expected": "Co kontrola nepokryla?",
+    "observed": "Co kontrola nepokryla?",
+    "viaMenu": "Co kontrola nepokryla?"
+  },
+  {
+    "topic": "privacy",
+    "language": "cs",
+    "question": "Nahraje někam Sentinel moje soubory?",
+    "expected": "Opustí můj kód zařízení?",
+    "observed": "Této otázce zatím nerozumím.",
+    "viaMenu": "Opustí můj kód zařízení?"
+  },
+  {
+    "topic": "privacy",
+    "language": "cs",
+    "question": "Opouští můj ZIP počítač?",
+    "expected": "Opustí můj kód zařízení?",
+    "observed": "Opustí můj kód zařízení?",
+    "viaMenu": "Opustí můj kód zařízení?"
+  },
+  {
+    "topic": "privacy",
+    "language": "cs",
+    "question": "Kdo si může přečíst kód, co sem vložím?",
+    "expected": "Opustí můj kód zařízení?",
+    "observed": "Uložení práce a vkládání",
+    "viaMenu": "Opustí můj kód zařízení?"
+  },
+  {
+    "topic": "privacy",
+    "language": "cs",
+    "question": "Vidí vývojáři obsah mého projektu?",
+    "expected": "Opustí můj kód zařízení?",
+    "observed": "Opustí můj kód zařízení?",
+    "viaMenu": "Opustí můj kód zařízení?"
+  },
+  {
+    "topic": "optional",
+    "language": "cs",
+    "question": "Jde přeskočit stažení modelu?",
+    "expected": "Potřebuji k analýze AI?",
+    "observed": "Který model zvolit?",
+    "viaMenu": "Potřebuji k analýze AI?"
+  },
+  {
+    "topic": "optional",
+    "language": "cs",
+    "question": "Půjde to na mobilu bez Qwenu?",
+    "expected": "Potřebuji k analýze AI?",
+    "observed": "Potřebuji k analýze AI?",
+    "viaMenu": "Potřebuji k analýze AI?"
+  },
+  {
+    "topic": "optional",
+    "language": "cs",
+    "question": "Musím kvůli ZIPu instalovat model?",
+    "expected": "Potřebuji k analýze AI?",
+    "observed": "Který model zvolit?",
+    "viaMenu": "Potřebuji k analýze AI?"
+  },
+  {
+    "topic": "optional",
+    "language": "cs",
+    "question": "Co mi zůstane, když nedám souhlas s AI?",
+    "expected": "Potřebuji k analýze AI?",
+    "observed": "Který model zvolit?",
+    "viaMenu": "Potřebuji k analýze AI?"
+  },
+  {
+    "topic": "sharing",
+    "language": "cs",
+    "question": "Ktery report skryje jmena slozek?",
+    "expected": "Který report ZIPu můžu sdílet?",
+    "observed": "Této otázce zatím nerozumím.",
+    "viaMenu": "Který report ZIPu můžu sdílet?"
+  },
+  {
+    "topic": "sharing",
+    "language": "cs",
+    "question": "Je v pořádku sdílet report ZIPu s kolegou?",
+    "expected": "Který report ZIPu můžu sdílet?",
+    "observed": "Který report ZIPu můžu sdílet?",
+    "viaMenu": "Který report ZIPu můžu sdílet?"
+  },
+  {
+    "topic": "sharing",
+    "language": "cs",
+    "question": "Jsou v agent JSON vidět cesty?",
+    "expected": "Který report ZIPu můžu sdílet?",
+    "observed": "Který report ZIPu můžu sdílet?",
+    "viaMenu": "Který report ZIPu můžu sdílet?"
+  },
+  {
+    "topic": "sharing",
+    "language": "cs",
+    "question": "Zjistí příjemce z exportu názvy souborů?",
+    "expected": "Který report ZIPu můžu sdílet?",
+    "observed": "Této otázce zatím nerozumím.",
+    "viaMenu": "Který report ZIPu můžu sdílet?"
+  }
+]
