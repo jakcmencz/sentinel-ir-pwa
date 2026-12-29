@@ -929,9 +929,9 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
   next.addEventListener("click", () => { page++; renderPage(); focusArchivePage(list); });
   function snapshot() {
     const c = counts();
-    const { candidates, inspected, complete, failed } = c;
+    const { candidates, inspected, complete, incomplete, textChecked, failed } = c;
     return { state: panel.dataset.state, scan: panel.dataset.scan, total: entries.length,
-      candidates, inspected, complete, failed, remaining: remainingChecks(c) };
+      candidates, inspected, complete, incomplete, textChecked, failed, remaining: remainingChecks(c) };
   }
   return { openArchive, snapshot };
 }

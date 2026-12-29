@@ -6,7 +6,7 @@ export type Topic = {
   group: Category;
   title: [string, string];
   body: [string, string];
-  match: RegExp;
+  match: RegExp | readonly RegExp[];
   main?: string;
   runner?: string;
   check?: "zip" | "core" | "engine" | "pause";
@@ -28,8 +28,82 @@ function modelList(lang: Language) {
   }).join("\n\n");
 }
 
+// Also exposed as a menu so an unfamiliar phrasing never blocks these answers.
+export const decisionTopics: Topic[] = [
+  // Match the decision being asked about before broad words such as "GitHub",
+  // "install", "agent" or "ZIP". These answers never inspect the current project.
+  {group:"zip",title:["Which ZIP report can I share?","Který report ZIPu můžu sdílet?"],
+    match:[
+      /\b(?:agent json|path free|detailed (?:json|report)|bez cest)\b/,
+      /(?:agent|report|zprav|shrnuti|souhrn).*(?:file paths?|names of|filenames?|nazvy soubor|cesty|sdil|shar)/,
+      /(?:shar|sdil|download|stahnout).*(?:report|souhrn|shrnuti)/,
+      /(?:report|zprav).*bez ai/
+    ],
+    main:"archive-review",body:[
+      "Download detailed JSON works without AI and can include file paths and checksums. Download agent JSON omits paths and source code. It requires AI permission because it prepares a handoff. After enabling, select it again. Neither button sends the report to an agent. Check the contents and your permission to share first.",
+      "Download detailed JSON funguje bez AI a může obsahovat cesty k souborům a kontrolní součty. Download agent JSON vynechává cesty i zdrojový kód. Připravuje podklady pro agenta, proto vyžaduje povolení AI. Po povolení klikni znovu. Ani jedno tlačítko report agentovi neodesílá. Před sdílením ověř obsah i oprávnění."]},
+  {group:"offline",title:["Does my code leave this device?","Opustí můj kód zařízení?"],
+    match:[
+      /\bip (?:address|adres)|\bgithub pages\b.*(?:privacy|soukrom)/,
+      /(?:upload|odesil|posila|nahrava|opusti|opousti).*(?:kod|zip|server|github|code)/,
+      /(?:send|upload).*(?:files|source)|kam.*(?:putuj|odesil|posil).*(?:soubory|kod|zip)/,
+      /(?:my code|my zip|sentinel|kod|zip).*(?:leave|upload|sent to|go to github|odesil|posila|na server|opusti)/
+    ],
+    main:"hosting-privacy",body:[
+      "The editor and ZIP scanner process files in your browser without uploading them. GitHub logs your IP address for security when you load the hosted app online. Sharing a report is a separate choice. Other apps can read a shared clipboard, and an external agent may send data elsewhere.",
+      "Editor a kontrola ZIPu zpracují soubory v prohlížeči bez nahrávání na server. Když stránku načteš online z GitHub Pages, GitHub z bezpečnostních důvodů zaznamená tvoji IP adresu. O sdílení reportu rozhoduješ zvlášť. Ke schránce mohou mít přístup další aplikace a externí agent může data odeslat jinam."]},
+  {group:"code",title:["Do I need AI to start?","Potřebuji k analýze AI?"],
+    match:[
+      /\b(?:without|bez) (?:a |an )?(?:ai\b|model|qwen|umele inteligence|stahovani model)/,
+      /\b(?:do i need|do i have to|must i) (?:to )?(?:download |install )?(?:an? )?(?:ai\b|qwen|model)/,
+      /\b(?:potrebuj\w*|musim|nutn[aeoy]) (?:stahovat |stahnout |na zip |pro zip |k analyze |k rozboru )?(?:ai\b|qwen|model|umelou inteligenci)/,
+      /(?:refus|declin|odmit|skip|musim.*stah).*(?:\bai\b|povolen|souhlas)/
+    ],
+    main:"source-title",body:[
+      "You can decline AI. The editor, ZIP checks and this guide work without a model or MCP. Use Paste code or Open file or ZIP. For offline use, wait for Offline ready before disconnecting. Only optional model reviews need a model.",
+      "AI můžeš odmítnout. Editor, kontrola ZIPu i nápověda fungují bez modelu a bez MCP. Zvol Paste code nebo Open file or ZIP. Před odpojením počkej na Offline ready. Model potřebuješ jen pro volitelnou kontrolu pomocí AI."]},
+  {group:"zip",title:["What did the scan miss?","Co kontrola nepokryla?"],
+    match:[
+      /(?:scan|analysis).*miss|\b(?:coverage|unchecked|fully parsed|text only)\b|pokryti|nepokryl|plne rozebr|textov[aey] kontrol/,
+      /checked.*(?:fully analy|parsed)|zkontrolovan.*(?:analyzovan|rozebran)|nejsou.*rozebran/,
+      /nezkontrol|nejsou zkontrol|nedokazal.*(?:over|zkontrol)/,
+      /\b(?:didn t|did not|couldn t|could not|not) (?:you |sentinel )?(?:check|verify)/,
+      /(?:zip|archiv).*(?:safe\b|bezpecn|incomplete|neupln|skipped|preskoc|indikator|nalez)/,
+      /(?:\bsafe\b|bezpecn|incomplete|neupln|\btrust|\bverit).*(?:zip|archiv)/
+    ],
+    main:"archive-limitations",check:"zip",body:[
+      "Zero indicators do not prove safety. In a ZIP, Files checked includes text-only checks and incomplete parses. Fully parsed counts only complete parses. Use Continue remaining for deferred files. Open View file results and What Sentinel did not verify for gaps. In the editor, Incomplete means the parser could have missed something.",
+      "Ani nula nálezů nezaručuje bezpečnost. U ZIPu zahrnuje files checked i textovou kontrolu a neúplný rozbor. Fully parsed počítá jen úplné rozbory. Odložené soubory zkontroluj přes Continue remaining. Podrobnosti najdeš ve View file results a What Sentinel did not verify. V editoru znamená Incomplete, že část kódu mohla kontrole uniknout."]},
+  {group:"code",title:["What should I check before running it?","Co ověřit před spuštěním?"],
+    match:[
+      /\b(?:can|should|may) i (?:safely )?(?:run|execute|install this program)\b/,
+      /before (?:i )?(?:run|execut|install)|safe to (?:install|run|execute)/,
+      /(?:program|project|script|code|github|low risk).*\bsafe\b/,
+      /\btrust\b.*(?:repo|script|code|program)|nothing.*(?:flagged|found|detected)/,
+      /(?:muzu|mohu|mam|smim|verit).*(?:spustit|pustit)|pred (?:spusten|instalac)/,
+      /bezpecn.*(?:instalov|spustit|projekt|program)|(?:projekt|program|kod|riziko|skript).*bezpecn/
+    ],
+    main:"tab-button-signals",body:[
+      "Low risk or zero signals cannot prove a program is safe. Check that the result belongs to your code, not an example. Verify the source and review incomplete checks, install scripts and requested permissions. If a file or network operation in Signals is unexpected, find out why before running anything.",
+      "Nízké riziko ani nula signálů nezaručují bezpečnost. Ověř, že výsledek patří tvému kódu, ne ukázce. Zkontroluj původ, neúplné rozbory, instalační skripty a požadovaná oprávnění. Pokud v Signals vidíš nečekanou práci se soubory nebo sítí, před spuštěním zjisti proč."]},
+  {group:"code",title:["What could the program do?","Co může program dělat?"],
+    match:[
+      /what (?:can|could|does|will).*(?:program|code|script|app).*\bdo\b/,
+      /\b(?:access|read|write|change|delete) (?:to )?(?:my |the )?files?\b/,
+      /(?:can|could|will).*(?:access|connect to the internet)/,
+      /(?:co|cemu).*(?:program|kod|skript|aplikac).*(?:dokaz|dela|umi|pristup)/,
+      /\bco\b.*(?:dela|umi|dokaz).*(?:program|kod|skript|aplikac)|k cemu.*pristup|co to (?:dokaze|dela)/,
+      /(?:computer|device|script|program).*(?:touch|access)|kam.*(?:skript|program|kod).*(?:sahnout|pristup)/,
+      /(?:cist|menit|mazat|zapisovat).*soubor|(?:pripoji|pripojit).*internet/
+    ],
+    main:"tab-button-facts",body:[
+      "For code in the editor, open Facts. Look for File calls, Network calls and Process calls. These are clues about possible actions. Signals can point to the relevant lines. The scan does not run the program or know its actual permissions. Missing entries cannot rule out access. Check the permissions on the device too.",
+      "U kódu v editoru otevři Facts. File calls ukazují práci se soubory, Network calls se sítí a Process calls spouštění procesů. V Signals můžeš najít příslušné řádky. Kontrola program nespouští a nezná jeho skutečná oprávnění. I když položka chybí, přístup nelze vyloučit. Ověř oprávnění také v zařízení."]},
+];
+
 // Specific questions precede general terms. Matching is local, independent of UI language.
 export const topics: Topic[] = [
+  ...decisionTopics,
   {group:"compare",title:["Why is everything added or removed?","Proč se změnilo úplně všechno?"],
     match:/folder|slozk|vetev|vetv|branch|everything.*(add|remove|chang)|vsechno.*(pridan|smazan|zmen)|vsechny soubory.*zmen|github|obalov|root path/,
     main:"compare-title",body:[
@@ -96,7 +170,7 @@ export const topics: Topic[] = [
       "On the main page open Offline check and choose Check again while online. Wait for Offline ready. This covers the editor and ZIP tools. Optional models need their own engine and a local file. Save your work, disconnect and try reopening the app before travelling.",
       "Na hlavní stránce otevři Offline check a při připojení stiskni Check again. Počkej na Offline ready. Tím je připravený editor a ZIP. Modely potřebují zvlášť engine a místní soubor. Před cestou ulož práci, odpoj síť a zkus aplikaci znovu otevřít."]},
   {group:"zip",title:["Why did the ZIP stop?","Proč se ZIP zastavil?"],
-    match:/paus|zastav|nedokon|zasek|pokrac|stuck|stop|partial|batch|resume|continue|davk|100 soubor|100 files|zbyva|zbyl|stav zip|zip status/,
+    match:/paus|zastav|nedokon|zasek|pokrac|stuck|stop|partial|batch|resume|continue|davk|100 soubor|100 files|po stovce|po stu souborech|zbyva|zbyl|stav zip|zip status/,
     main:"archive-resume",check:"zip",body:[
       "Each batch handles up to 100 eligible files. Use Continue remaining to keep earlier results and process the next batch. Analyze again starts over. If only the inventory is visible, use Analyze candidates first.",
       "Jedna dávka zpracuje nejvýš 100 vhodných souborů. Continue remaining zachová dosavadní výsledky a spustí další dávku. Analyze again začíná znovu. Pokud vidíš jen seznam, zvol nejprve Analyze candidates."]},
@@ -131,14 +205,16 @@ export const topics: Topic[] = [
       "If a paste button is blocked, paste directly into the field. Save a separate copy before reloading. The editor and model report are session-only. Offline caching stores only the app files. Clipboard contents are controlled by your device.",
       "Když tlačítko pro vložení nefunguje, vlož obsah přímo do pole. Před obnovením si práci ulož zvlášť. Editor a report modelu platí jen pro aktuální relaci. Offline cache ukládá aplikaci, ne zálohu práce. Schránku spravuje zařízení."]},
   {group:"code",title:["Analyze code on a phone","Jak analyzovat kód na mobilu?"],
-    match:/code|kod|editor|analy|python|rust|javascript|typescript|tsx|language|jazyk|start|zac[ií]t|fullscreen|full screen|obrazovk|keyboard|klaves/,
+    match:/code|kod|editor|analy|python|\brust\b|javascript|typescript|tsx|language|jazyk|start|zac[ií]t|fullscreen|full screen|obrazovk|keyboard|klaves/,
     main:"analyze-button",body:[
-      "Pick JavaScript, TypeScript, TSX, Python or Rust. Paste up to 2 MiB of UTF-8 code. After changes press Analyze locally or Ctrl / ⌘ + Enter. In Full screen, use Edit or the keyboard control to type. View results takes you to the report.",
-      "Vyber JavaScript, TypeScript, TSX, Python nebo Rust. Vlož nejvýš 2 MiB textu UTF-8. Po úpravě zvol Analyze locally nebo Ctrl / ⌘ + Enter. V režimu Full screen piš přes Edit nebo ikonu klávesnice. View results tě přesune k výsledku."]}
+      "Pick JavaScript, TypeScript, TSX, Python or Rust. Paste up to 2 MiB of UTF-8 code. After changes press Analyze locally or Ctrl / ⌘ + Enter. In Full screen, use Edit or the keyboard control to type. On mobile, tap the editor or example result to see the report.",
+      "Vyber JavaScript, TypeScript, TSX, Python nebo Rust. Vlož nejvýš 2 MiB textu UTF-8. Po úpravě zvol Analyze locally nebo Ctrl / ⌘ + Enter. V režimu Full screen piš přes Edit nebo ikonu klávesnice. Na mobilu klepni na výsledek editoru nebo ukázky."]}
 ];
 
 export function findTopic(question: string) {
   const key = question.toLowerCase().normalize("NFD").replace(/\p{M}/gu,"").replace(/[^a-z0-9]+/g," ").trim();
   const words = key.replace(/\bsentinel ir\b/g,"").trim() || key;
-  return topics.find(topic=>topic.match.test(words));
+  return topics.find(({match}) => match instanceof RegExp
+    ? match.test(words)
+    : match.some(pattern => pattern.test(words)));
 }
