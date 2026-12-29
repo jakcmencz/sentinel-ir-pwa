@@ -4,12 +4,20 @@ import { makeZip } from "./archive-fixtures.mjs";
 
 const questions = JSON.parse(await readFile(new URL("./guide-questions.json", import.meta.url), "utf8"));
 // Test for required concepts in both languages, not a byte-for-byte copy of the answers.
+const headings = {
+  capabilities: ["What could the program do?", "Co může program dělat?"],
+  safety: ["What should I check before running it?", "Co ověřit před spuštěním?"],
+  coverage: ["What did the scan miss?", "Co kontrola nepokryla?"],
+  optional: ["Do I need AI to start?", "Potřebuji k analýze AI?"],
+  privacy: ["Does my code leave this device?", "Opustí můj kód zařízení?"],
+  sharing: ["Which ZIP report can I share?", "Který report ZIPu můžu sdílet?"]
+};
 const concepts = {
-  capabilities: [/File calls/, /Network calls/, /permissions|oprávnění/],
+  capabilities: [/File calls/, /Network calls/, /permissions|oprávnění/, /cannot rule out|nelze vyloučit/],
   safety: [/zero signals|nula signálů/, /cannot prove|nezaručují/, /install scripts|instalační skripty/],
   coverage: [/fully parsed/i, /text-only|textovou kontrolu/, /Continue remaining/, /What Sentinel did not verify/],
   optional: [/decline AI|AI můžeš odmítnout/, /without a model|bez modelu/, /Offline ready/],
-  privacy: [/GitHub/, /IP/, /without uploading|bez nahrávání/],
+  privacy: [/GitHub/, /IP/, /without uploading|bez nahrávání/, /if you run it|po spuštění/],
   sharing: [/Download detailed JSON/, /Download agent JSON/, /paths|cesty/, /permission|povolení/],
   batch: [/Continue remaining/, /Analyze again/],
   compare: [/Compare locally/, /Added/, /Removed/],
@@ -43,6 +51,8 @@ export async function checkQuestions(page) {
       await page.fill("#assistant-question", question);
       await page.press("#assistant-question", "Enter");
       const reply = await panel.locator(".sa-answer").innerText();
+      const heading = headings[row[0]]?.[column-1];
+      if (heading) assert.equal(await panel.locator(".sa-answer h2").innerText(), heading, question);
       for (const required of concepts[row[0]]) {
         assert.match(reply, required, question+" → "+reply);
       }

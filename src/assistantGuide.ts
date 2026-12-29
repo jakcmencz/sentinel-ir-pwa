@@ -6,7 +6,7 @@ export type Topic = {
   group: Category;
   title: [string, string];
   body: [string, string];
-  match: RegExp | readonly RegExp[];
+  match: RegExp | readonly (RegExp | ((words: string) => boolean))[];
   main?: string;
   runner?: string;
   check?: "zip" | "core" | "engine" | "pause";
@@ -28,6 +28,29 @@ function modelList(lang: Language) {
   }).join("\n\n");
 }
 
+// Pair a subject with a second clue in either order. For example, "read" alone
+// cannot tell us whether a script reads photos or someone sees pasted code.
+function together(...clues: RegExp[]) {
+  return (words: string) => clues.every(clue => clue.test(words));
+}
+const program = /\b(?:program|app\b|application|code\b|script|tool\b|skript|kod\b|aplikac)/;
+const archive = /\b(?:zip|archiv)/;
+const model = /\b(?:ai\b|model|qwen|deepseek|umel\w* inteligenc)/;
+const report = /\b(?:report|export|summary|zprav|shrnuti|souhrn)/;
+
+// Distinguish the behaviour of inspected code from Sentinel's own handling
+// of the input. The privacy answer must never vouch for a third-party script.
+function programTransfer(words: string) {
+  if (/\bsentinel\w*\b/.test(words)) return false;
+  return /\b(?:script|program|skript|this code|that code|the code|ten kod|tento kod|tenhle kod)\b.*\b(?:send|upload|transmit|odes|posil|posle|nahra[jv])/.test(words)
+    || /\b(?:odesila|odesle|posila|posle|nahraje)\b.*\b(?:skript|program|ten kod|tento kod|tenhle kod)\b/.test(words);
+}
+
+const inputTransfer = together(
+  /\b(?:code|files?|source|zip|sentinel|kod|soubor|projekt|archiv)/,
+  /\b(?:upload|send|sent to|go to github|odesil|odesl|posila|posle|nahra[jv]|opusti|opousti|putuj)/
+);
+
 // Also exposed as a menu so an unfamiliar phrasing never blocks these answers.
 export const decisionTopics: Topic[] = [
   // Match the decision being asked about before broad words such as "GitHub",
@@ -35,9 +58,9 @@ export const decisionTopics: Topic[] = [
   {group:"zip",title:["Which ZIP report can I share?","Který report ZIPu můžu sdílet?"],
     match:[
       /\b(?:agent json|path free|detailed (?:json|report)|bez cest)\b/,
-      /(?:agent|report|zprav|shrnuti|souhrn).*(?:file paths?|names of|filenames?|nazvy soubor|cesty|sdil|shar)/,
-      /(?:shar|sdil|download|stahnout).*(?:report|souhrn|shrnuti)/,
-      /(?:report|zprav).*bez ai/
+      together(report, /\b(?:shar|sdil|download|stahnout|without ai|bez ai|recipient|prijemc)/),
+      together(/\b(?:agent|report|export|summary|zprav|shrnuti|souhrn)/,
+        /\b(?:paths?\b|file ?names?|names?\b|cest[ayue]|nazv|jmen|slozek)/)
     ],
     main:"archive-review",body:[
       "Download detailed JSON works without AI and can include file paths and checksums. Download agent JSON omits paths and source code. It requires AI permission because it prepares a handoff. After enabling, select it again. Neither button sends the report to an agent. Check the contents and your permission to share first.",
@@ -45,21 +68,25 @@ export const decisionTopics: Topic[] = [
   {group:"offline",title:["Does my code leave this device?","Opustí můj kód zařízení?"],
     match:[
       /\bip (?:address|adres)|\bgithub pages\b.*(?:privacy|soukrom)/,
-      /(?:author|developer|sentinel).*(?:see|receive).*(?:code|files|zip)|(?:vidi|uvidi).*(?:autor|vyvojar|sentinel)|(?:autor|vyvojar).*vidi/,
-      /(?:upload|odesil|odesle|posila|nahrava|opusti|opousti).*(?:kod|zip|server|github|code)/,
-      /(?:send|upload).*(?:files|source)|kam.*(?:putuj|odesil|posil).*(?:soubory|kod|zip)/,
-      /(?:my code|my zip|sentinel|kod|zip).*(?:leave|upload|sent to|go to github|odesil|posila|na server|opusti)/
+      together(/\b(?:who|anyone|someone|author|developer|kdo|nekdo|autor|vyvojar)/,
+        /\b(?:see|view|read|receive|vidi|uvidi|prect|precist|cist|dostane)/,
+        /\b(?:code|files?|source|zip|paste|sentinel|kod|soubor|vloz|projekt)/),
+      words => !programTransfer(words) && (inputTransfer(words)
+        || /\b(?:my code|my zip|my files|source).*(?:leave|stay on)/.test(words)
+        || /\b(?:kod|zip|soubory).*(?:na server|do cloudu|na github|zustan.*(?:mobil|telefon|zarizeni))/.test(words))
     ],
     main:"hosting-privacy",body:[
-      "The editor and ZIP scanner process files in your browser without uploading them. GitHub logs your IP address for security when you load the hosted app online. Sharing a report is a separate choice. Other apps can read a shared clipboard, and an external agent may send data elsewhere.",
-      "Editor a kontrola ZIPu zpracují soubory v prohlížeči bez nahrávání na server. Když stránku načteš online z GitHub Pages, GitHub z bezpečnostních důvodů zaznamená tvoji IP adresu. O sdílení reportu rozhoduješ zvlášť. Ke schránce mohou mít přístup další aplikace a externí agent může data odeslat jinam."]},
+      "Sentinel checks files in your browser without uploading them. This says nothing about what the program might send if you run it. GitHub logs your IP address for security when you load the hosted app online. Sharing a report is a separate choice. Other apps can read a shared clipboard, and an external agent may send data elsewhere.",
+      "Sentinel kontroluje soubory v prohlížeči bez nahrávání na server. Z toho nelze poznat, co může program po spuštění odeslat. Když stránku načteš online z GitHub Pages, GitHub z bezpečnostních důvodů zaznamená tvoji IP adresu. O sdílení reportu rozhoduješ zvlášť. Ke schránce mohou mít přístup další aplikace a externí agent může data odeslat jinam."]},
   {group:"code",title:["Do I need AI to start?","Potřebuji k analýze AI?"],
     match:[
-      /\b(?:without|bez) (?:a |an )?(?:ai\b|model|qwen|umele inteligence|stahovani model)/,
-      /\b(?:model|ai|qwen)\b (?:is )?(?:required|necessary|needed|nutn[ayoe]|potrebn[ayoe])\b/,
+      /\b(?:without|bez) (?:a |an )?(?:ai\b|model|qwen|deepseek|umele inteligence|stahovani model)/,
+      together(model, /\b(?:refus|declin|skip\b|opt out|say no|said no|don t want|odmit|preskoc|nechci|nedam|nesouhlas|nepovol|zamit|bez souhlasu|without consent)/),
+      together(model, /\b(?:must i|do i have to|musim|mam povinnost)\b/, /\b(?:install|download|instal|nainstal|stah)/),
+      /\b(?:model|ai|qwen)\b (?:is )?(?:required|necessary|needed|mandatory|nutn[ayoe]|potrebn[ayoe]|povinn[ayoe])\b/,
       /\b(?:do i need|do i have to|must i) (?:to )?(?:download |install )?(?:an? )?(?:ai\b|qwen|model)/,
-      /\b(?:potrebuj\w*|musim|nutn[aeoy]) (?:stahovat |stahnout |na zip |pro zip |k analyze |k rozboru )?(?:ai\b|qwen|model|umelou inteligenci)/,
-      /(?:refus|declin|odmit|skip|musim.*stah).*(?:\bai\b|povolen|souhlas)/
+      /\b(?:potrebuj[iu]|musim|nutn[aeoy]) (?:stahovat |stahnout |na zip |pro zip |k analyze |k rozboru )?(?:ai\b|qwen|model|umelou inteligenci)/,
+      /(?:refus|declin|odmit).*(?:povolen|souhlas)/
     ],
     main:"source-title",body:[
       "You can decline AI. The editor, ZIP checks and this guide work without a model or MCP. Use Paste code or Open file or ZIP. For offline use, wait for Offline ready before disconnecting. Only optional model reviews need a model.",
@@ -70,20 +97,23 @@ export const decisionTopics: Topic[] = [
       /checked.*(?:fully analy|parsed)|zkontrolovan.*(?:analyzovan|rozebran)|nejsou.*rozebran/,
       /nezkontrol|nejsou zkontrol|nedokazal.*(?:over|zkontrol)/,
       /\b(?:didn t|did not|couldn t|could not|not) (?:you |sentinel )?(?:check|verify)/,
-      /(?:zip|archiv).*(?:safe\b|bezpecn|incomplete|neupln|skipped|preskoc|indikator|nalez)/,
-      /(?:\bsafe\b|bezpecn|incomplete|neupln|\btrust|\bverit).*(?:zip|archiv)/
+      together(archive, /\b(?:safe\b|bezpecn|incomplete|neupln|skipped|preskoc|indikator|nalez|trust|verit)/),
+      together(/\b(?:scan|analysis|check|kontrol|analyz|rozbor)/,
+        /\b(?:left out|excluded|omitted|not covered|as text|plain text|mimo|vynech|jako text)/)
     ],
     main:"archive-limitations",check:"zip",body:[
       "Zero indicators do not prove safety. In a ZIP, Files checked includes text-only checks and incomplete parses. Fully parsed counts only complete parses. Use Continue remaining for deferred files. Open View file results and What Sentinel did not verify for gaps. In the editor, Incomplete means the parser could have missed something.",
       "Ani nula nálezů nezaručuje bezpečnost. U ZIPu zahrnuje files checked i textovou kontrolu a neúplný rozbor. Fully parsed počítá jen úplné rozbory. Odložené soubory zkontroluj přes Continue remaining. Podrobnosti najdeš ve View file results a What Sentinel did not verify. V editoru znamená Incomplete, že část kódu mohla kontrole uniknout."]},
   {group:"code",title:["What should I check before running it?","Co ověřit před spuštěním?"],
     match:[
+      together(/\b(?:green|zelen\w*|low risk|nizk\w* rizik\w*|zero signals|nula nalezu)\b/,
+        /\b(?:safe|ok\b|go ahead|proceed|trust|no risk|risk free|run|v pohode|v poradku|bezpec|bez rizik|nulov|spust|pustit|verit)/),
       /\b(?:low risk|no warnings|no signals)\b.*\brun\b|\bsafe\b.*(?:no warnings|no signals)|(?:zadn|nejsou|bez).*varovani/,
       /\b(?:can|should|may) i (?:safely )?(?!run (?:qwen|deepseek|mcp|offline|an? model)\b)(?:run|execute|install this program)\b/,
       /before (?:i )?(?:run|execut|install)|safe to (?:install|run|execute)/,
       /(?:program|project|script|code|github|low risk).*\bsafe\b/,
       /\btrust\b.*(?:repo|script|code|program)|nothing.*(?:flagged|found|detected)/,
-      /(?:muzu|mohu|mam|smim|verit).*(?:spustit|pustit)(?! (?:qwen|deepseek|mcp|offline|model)\b)|pred (?:spusten|instalac)/,
+      /\b(?:muzu|mohu|mam|smim|verit)\b.*\b(?:spustit|pustit)(?! (?:qwen|deepseek|mcp|offline|model)\b)|pred (?:spusten|instalac)/,
       /bezpecn.*(?:instalov|spustit|projekt|program)|(?:projekt|program|kod|riziko|skript).*bezpecn/
     ],
     main:"tab-button-signals",body:[
@@ -91,13 +121,18 @@ export const decisionTopics: Topic[] = [
       "Nízké riziko ani nula signálů nezaručují bezpečnost. Ověř, že výsledek patří tvému kódu, ne ukázce. Zkontroluj původ, neúplné rozbory, instalační skripty a požadovaná oprávnění. Pokud v Signals vidíš nečekanou práci se soubory nebo sítí, před spuštěním zjisti proč."]},
   {group:"code",title:["What could the program do?","Co může program dělat?"],
     match:[
+      programTransfer,
       /what (?:can|could|does|will).*(?:program|code|script|app).*\bdo\b/,
       /\b(?:access|read|write|change|delete) (?:to )?(?:my |the )?files?\b/,
-      /(?:can|could|will).*(?:access|connect to the internet)/,
+      /\b(?:can|could|will).*\baccess\b/,
+      together(program, /\b(?:internet|network|online|remote server|sit\b|siti\b|server)/,
+        /\b(?:talk|communicat|connect|contact|send|access|use|reach|pripoj|komunik|odesil|posila|pristup|pouziv)/),
+      together(/\b(?:photos?|pictures?|images?|documents?|contacts?|fotk|fotograf|obrazk|dokument|kontakt)/,
+        /\b(?:read|access|open|delete|change|write|dostane|pristup|cist|precist|cte|smaz|menit|otevr)/),
       /(?:co|cemu).*(?:program|kod|skript|aplikac).*(?:dokaz|dela|umi|pristup)/,
       /\bco\b.*(?:dela|umi|dokaz).*(?:program|kod|skript|aplikac)|k cemu.*pristup|co to (?:dokaze|dela)/,
       /(?:computer|device|script|program).*(?:touch|access)|kam.*(?:skript|program|kod).*(?:sahnout|pristup)/,
-      /(?:cist|menit|mazat|zapisovat).*soubor|(?:pripoji|pripojit).*internet/
+      /(?:cist|menit|mazat|zapisovat).*soubor|\bpripoji se.*internet|(?:will|can) it connect to the internet/
     ],
     main:"tab-button-facts",body:[
       "For code in the editor, open Facts. Look for File calls, Network calls and Process calls. These are clues about possible actions. Signals can point to the relevant lines. The scan does not run the program or know its actual permissions. Missing entries cannot rule out access. Check the permissions on the device too.",
@@ -178,7 +213,7 @@ export const topics: Topic[] = [
       "Each batch handles up to 100 eligible files. Use Continue remaining to keep earlier results and process the next batch. Analyze again starts over. If only the inventory is visible, use Analyze candidates first.",
       "Jedna dávka zpracuje nejvýš 100 vhodných souborů. Continue remaining zachová dosavadní výsledky a spustí další dávku. Analyze again začíná znovu. Pokud vidíš jen seznam, zvol nejprve Analyze candidates."]},
   {group:"zip",title:["Skipped, failed or unreadable files","Přeskočené soubory a chyby ZIPu"],
-    match:/skip|failed|preskoc|vynech|limit|too large|too big|prilis vel|poskoz|damaged|corrupt|broken zip|unreadable|zip.*(error|nejde|chyba)|(nejde|chyba).*zip|rozbal|encrypted|\btgz/,
+    match:/^skip$|skipped|skip.*(?:files?|zip|entry)|failed|preskoc|vynech|limit|too large|too big|prilis vel|poskoz|damaged|corrupt|broken zip|unreadable|zip.*(error|nejde|chyba)|(nejde|chyba).*zip|rozbal|encrypted|\btgz/,
     main:"archive-title",check:"zip",body:[
       "Use a ZIP up to 16 MiB and 1,000 entries including folders. Keep each file within 2 MiB. Export source without dependencies or build output. Budget skips may resume. An unreadable archive needs a fresh export. Check coverage even when the scan finishes.",
       "ZIP může mít nejvýš 16 MiB a 1 000 položek včetně složek. Jednotlivý soubor do 2 MiB. Zkus export bez závislostí a sestavených výstupů. Po vyčerpání dávky můžeš pokračovat. Nečitelný archiv vytvoř znovu. I po dokončení ověř pokrytí."]},
@@ -216,8 +251,8 @@ export const topics: Topic[] = [
 
 export function findTopic(question: string) {
   const key = question.toLowerCase().normalize("NFD").replace(/\p{M}/gu,"").replace(/[^a-z0-9]+/g," ").trim();
-  const words = key.replace(/\bsentinel ir\b/g,"").trim() || key;
+  const words = key.replace(/\bsentinel ir\b/g,"sentinel");
   return topics.find(({match}) => match instanceof RegExp
     ? match.test(words)
-    : match.some(pattern => pattern.test(words)));
+    : match.some(rule => typeof rule === "function" ? rule(words) : rule.test(words)));
 }
