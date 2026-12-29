@@ -861,16 +861,35 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     const message = reportMessage(action === "copy"
       ? "No agent copy made. Your clipboard may still contain private paths. After enabling AI, select Copy path-free agent summary again."
       : "No agent download started. After enabling AI, select Download agent JSON again. Detailed JSON may include private paths.");
-    const width = window.innerWidth, height = window.innerHeight;
+    const width = window.innerWidth;
     $("enable-ai").click();
     // Rotation may have moved the underlying controls while the dialog
     // owned focus. Restore only this receipt, never an old export action.
     document.getElementById("permission-dialog")?.addEventListener("close", () => {
-      if (width === window.innerWidth && height === window.innerHeight) return;
-      if (message !== messageVersion || reportStatus.hidden || !canExport()) return;
-      if (!document.hidden && !document.querySelector("dialog[open]")) {
-        reportStatus.scrollIntoView({block:"end",behavior:"instant"});
+      const rotatedWidth = window.innerWidth;
+      if (width === rotatedWidth) return;
+      const current = () => message === messageVersion && !reportStatus.hidden && canExport()
+        && !document.hidden && !document.querySelector("dialog[open]");
+      if (!current()) return;
+      reportStatus.scrollIntoView({block:"end",behavior:"instant"});
+
+      // WebKit and Firefox can reflow the receipt out of view on rotating
+      // back. Keep it anchored for that turn only, until the reader moves on.
+      const turn = new AbortController();
+      const stop = () => turn.abort();
+      for (const event of ["pointerdown","keydown","wheel","touchstart","pagehide"]) {
+        window.addEventListener(event,stop,{signal:turn.signal,passive:true,capture:true});
       }
+      window.addEventListener("scroll",()=>{
+        if (window.innerWidth !== rotatedWidth) return;
+        const box = reportStatus.getBoundingClientRect();
+        if (box.bottom <= 0 || box.top >= window.innerHeight) stop();
+      },{signal:turn.signal,passive:true});
+      window.addEventListener("resize",()=>{
+        if (window.innerWidth === rotatedWidth) return;
+        stop();
+        if (current()) reportStatus.scrollIntoView({block:"nearest",behavior:"instant"});
+      },{signal:turn.signal});
     }, {once:true});
     return false;
   }
