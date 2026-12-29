@@ -64,5 +64,21 @@
   ["coverage","Does checked mean fully analyzed?","Je zkontrolováno totéž jako analyzováno?"],
   ["model","Which model should I use on an old phone?","Co za model utáhne starý telefon?"],
   ["install","How do I add this to my home screen?","Jak to přidám na plochu?"],
-  ["unknown","Can you order me a pizza?","Objednáš mi pizzu?"]
+  ["unknown","Can you order me a pizza?","Objednáš mi pizzu?"],
+  ["safety","The scan says low risk. Is it OK to run this?","Vidím nízké riziko. Můžu program spustit?"],
+  ["capabilities","Does this tool know what the program can access?","Pozná to, k čemu bude mít program přístup?"],
+  ["coverage","What is the difference between files checked and fully parsed?","Co je rozdíl mezi files checked a fully parsed?"],
+  ["privacy","Does the ZIP get sent to the cloud?","Odešle se ZIP někam do cloudu?"],
+  ["optional","Is a model required to scan the folder?","Je model nutný pro kontrolu složky?"],
+  ["sharing","Are filenames included in the agent JSON?","Jsou v agent JSON i názvy souborů?"],
+  ["batch","I still have a hundred files left. How can I continue?","Mám tu ještě stovku souborů. Jak mám pokračovat?"],
+  ["safety","Is it safe even though there were no warnings?","Je to v pořádku, když tam nejsou varování?"],
+  ["coverage","Why were some files not checked?","Proč některé soubory nezkontroloval?"],
+  ["privacy","Can the author of Sentinel see my source code?","Vidí autor Sentinelu, co jsem tam vložil?"],
+  ["model","Is Qwen too large for my phone memory?","Vejde se Qwen do paměti mobilu?"],
+  ["unknown","Can you suggest a hiking trail?","Poradíš nějaký výlet?"],
+  ["model","Can I run Qwen on my phone?","Můžu spustit Qwen na telefonu?"],
+  ["mcp","Can I run MCP offline?","Mohu spustit MCP offline?"],
+  ["compare","What is the difference between two ZIPs?","Jaký je rozdíl mezi dvěma ZIPy?"],
+  ["unknown","Trust","Důvěra"]
 ]

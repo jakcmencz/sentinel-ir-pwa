@@ -46,10 +46,15 @@ export async function checkQuestions(page) {
       for (const required of concepts[row[0]]) {
         assert.match(reply, required, question+" → "+reply);
       }
-      if(row[0]==="unknown") assert.ok(await panel.getByText(menu,{exact:true}).isVisible());
+      assert.ok(await panel.getByText(menu,{exact:true}).isVisible());
       assert.equal(await page.inputValue("#assistant-question"),"");
       assert.equal(await page.locator("#permission-dialog").count(),0);
     }
+    await page.fill("#assistant-question","zip");
+    await page.press("#assistant-question","Enter");
+    await panel.getByText(menu,{exact:true}).click();
+    assert.equal(await panel.locator(".sa-choices button").count(),7);
+    await panel.getByText(home,{exact:true}).click();
   }
   await panel.locator(".sa-close").click();
   assert.equal(await page.getAttribute("#local-ai-status","data-state"),"locked");

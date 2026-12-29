@@ -139,16 +139,19 @@ export function setupAssistant(zip?: () => ZipSnapshot) {
   function back(){
     option(t("All topics","Všechna témata"),()=>home());
   }
+  function decisionMenu(primary=false){
+    if(main) option(t("Before I run code…","Než něco spustím…"),()=>{
+      page(t("What do you want to check?","Co chceš ověřit?"));
+      for(const topic of decisionTopics) option(text(topic.title),()=>show(topic));
+      back();
+    },primary);
+  }
   function home(unknown=false){
     page(unknown?t("I couldn't match that question.","Této otázce zatím nerozumím."):
       t("What do you need help with?","S čím potřebuješ pomoct?"),
       unknown?t("Pick a topic or try a shorter phrase.","Vyber téma nebo zkus kratší dotaz."):"");
     const order: Category[] = main ? ["code","zip","compare","offline","models","mcp"] : ["models","offline","mcp","code","zip","compare"];
-    if(main) option(t("Before I run code…","Než něco spustím…"),()=>{
-      page(t("What do you want to check?","Co chceš ověřit?"));
-      for(const topic of decisionTopics) option(text(topic.title),()=>show(topic));
-      back();
-    },true);
+    decisionMenu(true);
     for(const group of order) option(text(groups[group])+"  ›",()=>category(group));
     option(main?t("Why did my ZIP stop?","Proč se ZIP zastavil?"):t("Which model should I use?","Který model zvolit?"),
       ()=>show(findTopic(main?"zip stopped":"qwen3")!),true);
@@ -170,6 +173,7 @@ export function setupAssistant(zip?: () => ZipSnapshot) {
     if(target) option(t("Show me where","Ukaž mi jak"),()=>guide(target));
     else answer.append(el("small",main?t("Continue on the model page.","Pokračuj na stránce modelu."):
       t("This control is on the main Sentinel page.","Tento ovládací prvek je na hlavní stránce Sentinelu.")));
+    decisionMenu();
     option(text(groups[topic.group]),()=>category(topic.group));
     back();
   }

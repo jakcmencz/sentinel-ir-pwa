@@ -45,7 +45,8 @@ export const decisionTopics: Topic[] = [
   {group:"offline",title:["Does my code leave this device?","Opustí můj kód zařízení?"],
     match:[
       /\bip (?:address|adres)|\bgithub pages\b.*(?:privacy|soukrom)/,
-      /(?:upload|odesil|posila|nahrava|opusti|opousti).*(?:kod|zip|server|github|code)/,
+      /(?:author|developer|sentinel).*(?:see|receive).*(?:code|files|zip)|(?:vidi|uvidi).*(?:autor|vyvojar|sentinel)|(?:autor|vyvojar).*vidi/,
+      /(?:upload|odesil|odesle|posila|nahrava|opusti|opousti).*(?:kod|zip|server|github|code)/,
       /(?:send|upload).*(?:files|source)|kam.*(?:putuj|odesil|posil).*(?:soubory|kod|zip)/,
       /(?:my code|my zip|sentinel|kod|zip).*(?:leave|upload|sent to|go to github|odesil|posila|na server|opusti)/
     ],
@@ -55,6 +56,7 @@ export const decisionTopics: Topic[] = [
   {group:"code",title:["Do I need AI to start?","Potřebuji k analýze AI?"],
     match:[
       /\b(?:without|bez) (?:a |an )?(?:ai\b|model|qwen|umele inteligence|stahovani model)/,
+      /\b(?:model|ai|qwen)\b (?:is )?(?:required|necessary|needed|nutn[ayoe]|potrebn[ayoe])\b/,
       /\b(?:do i need|do i have to|must i) (?:to )?(?:download |install )?(?:an? )?(?:ai\b|qwen|model)/,
       /\b(?:potrebuj\w*|musim|nutn[aeoy]) (?:stahovat |stahnout |na zip |pro zip |k analyze |k rozboru )?(?:ai\b|qwen|model|umelou inteligenci)/,
       /(?:refus|declin|odmit|skip|musim.*stah).*(?:\bai\b|povolen|souhlas)/
@@ -76,11 +78,12 @@ export const decisionTopics: Topic[] = [
       "Ani nula nálezů nezaručuje bezpečnost. U ZIPu zahrnuje files checked i textovou kontrolu a neúplný rozbor. Fully parsed počítá jen úplné rozbory. Odložené soubory zkontroluj přes Continue remaining. Podrobnosti najdeš ve View file results a What Sentinel did not verify. V editoru znamená Incomplete, že část kódu mohla kontrole uniknout."]},
   {group:"code",title:["What should I check before running it?","Co ověřit před spuštěním?"],
     match:[
-      /\b(?:can|should|may) i (?:safely )?(?:run|execute|install this program)\b/,
+      /\b(?:low risk|no warnings|no signals)\b.*\brun\b|\bsafe\b.*(?:no warnings|no signals)|(?:zadn|nejsou|bez).*varovani/,
+      /\b(?:can|should|may) i (?:safely )?(?!run (?:qwen|deepseek|mcp|offline|an? model)\b)(?:run|execute|install this program)\b/,
       /before (?:i )?(?:run|execut|install)|safe to (?:install|run|execute)/,
       /(?:program|project|script|code|github|low risk).*\bsafe\b/,
       /\btrust\b.*(?:repo|script|code|program)|nothing.*(?:flagged|found|detected)/,
-      /(?:muzu|mohu|mam|smim|verit).*(?:spustit|pustit)|pred (?:spusten|instalac)/,
+      /(?:muzu|mohu|mam|smim|verit).*(?:spustit|pustit)(?! (?:qwen|deepseek|mcp|offline|model)\b)|pred (?:spusten|instalac)/,
       /bezpecn.*(?:instalov|spustit|projekt|program)|(?:projekt|program|kod|riziko|skript).*bezpecn/
     ],
     main:"tab-button-signals",body:[
@@ -115,7 +118,7 @@ export const topics: Topic[] = [
       "Open the file-by-file comparison. Search uses the current filter. Pick All path groups to include identical files, or show the matches hidden by the filter. Same bytes says nothing about permissions or who published a file.",
       "Rozbal podrobnosti porovnání. Hledání respektuje aktivní filtr. Zvol All path groups nebo zobraz skryté shody. Same bytes znamená stejný obsah, o oprávněních ani původu nic neříká."]},
   {group:"compare",title:["Changed lines and Unknown","Změněné řádky a stav Unknown"],
-    match:/diff|changed lines|zmenene radky|nahled|unknown|neznamy vysledek|prohoz|prohod|swap/,
+    match:/\bdiff\b|changed lines|zmenene radky|nahled|unknown|neznamy vysledek|prohoz|prohod|swap/,
     main:"compare-title",body:[
       "Expand Changed lines on a changed text file. Minus shows the older line and plus the newer one. Large or binary changes may lack a preview. Unknown means the bytes or path could not be verified. Swap ZIPs reverses the direction.",
       "U změněného textu rozbal Changed lines. Minus ukazuje původní řádek, plus nový. U velkých nebo binárních změn může náhled chybět. Unknown znamená neověřenou cestu nebo obsah. Swap ZIPs prohodí směr porovnání."]},
