@@ -1,0 +1,147 @@
+name: Review offline guide on iOS Safari and Android Brave
+on:
+  push:
+    branches: [audit/guide-164-mobile-119]
+permissions:
+  contents: read
+jobs:
+  safari:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Build pinned PWA and local test page
+        run: |
+          set -eu
+          npm ci --no-audit --no-fund
+          VITE_APP_BUILD_SHA=22f4fd7ca6895262f28bcff41b3ec57ac8eb94c7 npm run build
+          mkdir -p audit-serve/sentinel-ir-pwa
+          cp -R dist/. audit-serve/sentinel-ir-pwa/
+          cp audit/ios/check.js audit-serve/sentinel-ir-pwa/
+          sed 's|</body>|<script src="./check.js"></script></body>|' dist/index.html > audit-serve/sentinel-ir-pwa/check.html
+      - name: Boot iPhone Simulator
+        run: |
+          set -eu
+          xcodebuild -version
+          xcrun simctl list devices available
+          udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for k,ds in json.load(sys.stdin)["devices"].items() if "iOS-" in k for d in ds if "iPhone" in d["name"]))')
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl spawn "$udid" defaults write com.apple.mobilesafari DidShowSafariWelcomeCard -bool YES
+          xcrun simctl spawn "$udid" defaults write com.apple.mobilesafari DidShowWelcomePage -bool YES
+          sleep 6
+      - name: Safari guide and refusal checks
+        run: |
+          set -eu
+          python3 -u audit/ios/serve.py > ios.log 2>&1 &
+          server=$!
+          sleep 2
+          xcrun simctl openurl "$UDID" http://127.0.0.1:8123/sentinel-ir-pwa/check.html
+          while kill -0 "$server" 2>/dev/null; do
+            sleep 10
+            tail -1 ios.log
+            xcrun simctl io "$UDID" screenshot last.png || true
+          done
+          tail -10 ios.log
+          wait "$server"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: safari-guide
+          path: |
+            ios.log
+            audit-serve/ios.ndjson
+            last.png
+          retention-days: 7
+
+  android-brave:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Brave offline guide and refusal checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          test -c /dev/kvm
+          sudo chmod 666 /dev/kvm
+          echo "KVM available"
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "SDK root: $ANDROID_HOME"
+          ls -la "$ANDROID_HOME" "$ANDROID_HOME/cmdline-tools"
+          tool="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          test -n "$tool"
+          export PATH="$(dirname "$tool"):$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          sdkmanager --install 'platform-tools' 'emulator' 'system-images;android-33;google_apis;x86_64'
+          unset ANDROID_SDK_HOME
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd --force --name sentinel-audit --package 'system-images;android-33;google_apis;x86_64' --device 'pixel_6' --path "$ANDROID_AVD_HOME/sentinel-audit.avd"
+          ls -la "$ANDROID_AVD_HOME"
+          avdmanager list avd
+          emulator -list-avds
+          test -f "$ANDROID_AVD_HOME/sentinel-audit.avd/config.ini"
+          if ! test -f "$ANDROID_AVD_HOME/sentinel-audit.ini"; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-33\n' "$ANDROID_AVD_HOME/sentinel-audit.avd" > "$ANDROID_AVD_HOME/sentinel-audit.ini"
+          fi
+          emulator -avd sentinel-audit -accel on -gpu swiftshader_indirect -no-window -no-audio -no-snapshot -no-boot-anim -cores 2 -memory 3072 > evidence/emulator.log 2>&1 &
+          emu_pid=$!
+          sleep 5
+          if ! kill -0 "$emu_pid"; then cat evidence/emulator.log; exit 1; fi
+          timeout 300 adb wait-for-device || { cat evidence/emulator.log; exit 1; }
+          for i in $(seq 1 120); do
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
+            sleep 3
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          # Boot completion does not mean the home process is responsive.
+          sleep 12
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell input keyevent 82
+          adb shell wm size 1080x2400
+          adb shell wm density 440
+          curl --fail --location --retry 3 'https://github.com/brave/brave-browser/releases/download/v1.101.68/BraveMonox64.apk' --output /tmp/brave.apk
+          echo 'ec376578de4af94e9339bd557d91d3e766a6437d8000a1f16308448e695051ce  /tmp/brave.apk' | sha256sum --check
+          adb install --abi x86_64 /tmp/brave.apk
+          adb shell cmd role add-role-holder --user 0 android.app.role.BROWSER com.brave.browser || echo "Role API unavailable; continue through native UI"
+          adb shell cmd role get-role-holders --user 0 android.app.role.BROWSER || true
+          node --version
+          npm ci --no-audit --no-fund
+          VITE_APP_BUILD_SHA=22f4fd7ca6895262f28bcff41b3ec57ac8eb94c7 npm run build
+          mkdir -p audit-serve
+          ln -s "$PWD/dist" audit-serve/sentinel-ir-pwa
+          python3 -m http.server 8123 --bind 127.0.0.1 --directory audit-serve > evidence/server.log 2>&1 &
+          export AUDIT_SERVER_PID=$!
+          adb reverse tcp:8123 tcp:8123
+          export ANDROID_AUDIT_URL=http://127.0.0.1:8123/sentinel-ir-pwa/
+          export ANDROID_AUDIT_BUILD=22f4fd7c
+          adb shell svc power stayon true
+          adb shell settings put system screen_off_timeout 2147483647
+          python3 audit/android-4h/generate-fixtures.py --out "$RUNNER_TEMP/zip-fixtures"
+          cp "$RUNNER_TEMP/zip-fixtures/manifest.json" evidence/manifest.json
+          node --check audit/android-4h/endurance.mjs
+          node audit/android-4h/endurance.mjs "$RUNNER_TEMP/zip-fixtures" 0 1
+      - name: Save regression evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-guide
+          path: evidence/
+          retention-days: 7
+
