@@ -15,6 +15,7 @@ on:
         type: choice
         options:
           - smoke
+          - two-hours
           - four-hours
         default: smoke
         required: true
@@ -25,7 +26,7 @@ jobs:
   interruptions:
     name: ${{ matrix.profile }} / ${{ inputs.duration || 'smoke' }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.duration == 'four-hours' && 275 || 15 }}
+    timeout-minutes: ${{ inputs.duration == 'four-hours' && 275 || inputs.duration == 'two-hours' && 155 || 15 }}
     strategy:
       fail-fast: false
       matrix:

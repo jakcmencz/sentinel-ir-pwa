@@ -17,7 +17,7 @@ node scripts/interruptions.mjs iphone smoke
 
 The desktop uses Chromium. The Android and iPhone options use Playwright's Pixel 7 Chromium and iPhone 13 WebKit profiles on the host. They exercise touch and small screens. These are browser profiles, without native keyboards, OS task switching or physical radios.
 
-For a sustained run use `four-hours` in place of `smoke`. The timer starts after cache preparation, HTTP server shutdown and browser disconnection. A profile runs for at least 14,400 seconds, finishing the current group of four rounds and a final offline reload. The same browser context stays open. Each reload creates a fresh document. This tests repeated visits and does not measure continuous growth within one document.
+For a sustained run use `two-hours` or `four-hours` in place of `smoke`. The timer starts after cache preparation, HTTP server shutdown and browser disconnection. A profile runs for at least 7,200 or 14,400 seconds, finishing the current group of four rounds and a final offline reload. The same browser context stays open. Each reload creates a fresh document. This tests repeated visits and does not measure continuous growth within one document.
 
 The **Offline interruption checks** workflow runs a short matrix for relevant pull requests. Once the workflow is on the default branch, its manual duration selector can start all three profiles in parallel. Each job has its own checkpoint and a failure does not stop the other profiles.
 
@@ -41,3 +41,5 @@ Continuing must retain the analysis ID and increase the revision. Replacing must
 ## Evidence
 
 Inspect `test-results/interruptions/<profile>/summary.json` or the per-profile artifact. Only `passed` with the requested duration counts. `running`, missing or incomplete output is inconclusive. The runner stops at the first failing step and records the last completed round count. The artifact contains counts, timing and a step name, without ZIP contents or clipboard data. The external request counter covers Playwright-observed HTTP(S) requests outside the local origin. It is not a system-wide network trace.
+
+The final summary records median, p95 and longest round in milliseconds. `firstWindowMs` and `lastWindowMs` compare medians of rounds started during the first and last ten minutes of the selected duration. These windows overlap for smoke checks. They measure whole scripted journeys, including reload and browser automation, not the latency of an individual tap.
