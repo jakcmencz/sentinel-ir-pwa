@@ -1,0 +1,65 @@
+name: Offline interruption checks
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/interruptions.yml"
+      - "scripts/interruptions.mjs"
+      - "src/archiveInventory.ts"
+      - "src/archiveReport.ts"
+      - "src/clipboard.ts"
+      - "src/permission.ts"
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: Test duration per profile
+        type: choice
+        options:
+          - smoke
+          - two-hours
+          - four-hours
+        default: smoke
+        required: true
+permissions:
+  contents: read
+
+jobs:
+  interruptions:
+    name: ${{ matrix.profile }} / ${{ inputs.duration || 'smoke' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.duration == 'four-hours' && 275 || inputs.duration == 'two-hours' && 155 || 15 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: desktop
+            engine: chromium
+          - profile: android
+            engine: chromium
+          - profile: iphone
+            engine: webkit
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+        timeout-minutes: 8
+      - run: npm run build
+        env:
+          VITE_APP_BUILD_SHA: ${{ github.sha }}
+      - name: Replay interruptions offline
+        env:
+          PROFILE: ${{ matrix.profile }}
+          MODE: ${{ inputs.duration || 'smoke' }}
+        run: node scripts/interruptions.mjs "$PROFILE" "$MODE"
+      - name: Keep the last checkpoint even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: interruptions-${{ matrix.profile }}
+          path: test-results/interruptions/${{ matrix.profile }}/summary.json
+          retention-days: 7
+          if-no-files-found: warn
