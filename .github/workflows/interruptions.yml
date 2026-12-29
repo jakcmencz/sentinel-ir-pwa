@@ -1,15 +1,15 @@
-name: Offline interruption checks
+name: Offline reload timing
 on:
   push:
-    branches: [audit/offline-2h-combined-119-120-121]
+    branches: [audit/offline-reload-timing-119-120-121]
 permissions:
   contents: read
 
 jobs:
   interruptions:
-    name: ${{ matrix.profile }} / two-hours
+    name: ${{ matrix.profile }} / reload timing
     runs-on: ubuntu-latest
-    timeout-minutes: 155
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -18,8 +18,6 @@ jobs:
             engine: chromium
           - profile: android
             engine: chromium
-          - profile: iphone
-            engine: webkit
     steps:
       - uses: actions/checkout@v7
         with:
@@ -33,16 +31,7 @@ jobs:
       - run: npm run build
         env:
           VITE_APP_BUILD_SHA: ${{ github.sha }}
-      - name: Replay interruptions offline
+      - name: Compare repeated reloads with a new tab in the same context
         env:
           PROFILE: ${{ matrix.profile }}
-          MODE: two-hours
-        run: node scripts/interruptions.mjs "$PROFILE" "$MODE"
-      - name: Keep the last checkpoint even on failure
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: interruptions-${{ matrix.profile }}
-          path: test-results/interruptions/${{ matrix.profile }}/summary.json
-          retention-days: 7
-          if-no-files-found: warn
+        run: node scripts/reload-timing.mjs "$PROFILE"
