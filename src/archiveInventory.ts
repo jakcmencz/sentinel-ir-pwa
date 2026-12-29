@@ -858,10 +858,20 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     if (permitted("ai")) return true;
     // The dialog can only grant permission. Do not retain or replay an
     // export, even if the user accepts. Replace any previous success now.
-    reportMessage(action === "copy"
+    const message = reportMessage(action === "copy"
       ? "No agent copy made. Your clipboard may still contain private paths. After enabling AI, select Copy path-free agent summary again."
       : "No agent download started. After enabling AI, select Download agent JSON again. Detailed JSON may include private paths.");
+    const width = window.innerWidth, height = window.innerHeight;
     $("enable-ai").click();
+    // Rotation may have moved the underlying controls while the dialog
+    // owned focus. Restore only this receipt, never an old export action.
+    document.getElementById("permission-dialog")?.addEventListener("close", () => {
+      if (width === window.innerWidth && height === window.innerHeight) return;
+      if (message !== messageVersion || reportStatus.hidden || !canExport()) return;
+      if (!document.hidden && !document.querySelector("dialog[open]")) {
+        reportStatus.scrollIntoView({block:"end",behavior:"instant"});
+      }
+    }, {once:true});
     return false;
   }
   function agentJson():string {

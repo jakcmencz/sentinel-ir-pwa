@@ -65,7 +65,13 @@ export async function checkAgentExport(page, url, desktop) {
   await press("#archive-copy-agent");
   await page.waitForSelector("#permission-dialog");
   if (desktop) await page.keyboard.press("Escape");
-  else await press("#permission-decline");
+  else {
+    const {width,height}=page.viewportSize();
+    await page.setViewportSize({width:height,height:width});
+    await press("#permission-decline");
+    await checkReceipt(/No agent copy made.*clipboard.*private paths/);
+    await page.setViewportSize({width,height});
+  }
   await checkReceipt(/No agent copy made.*clipboard.*private paths/);
   assert.equal(await page.getAttribute("#local-ai-status","data-state"),"locked");
 
