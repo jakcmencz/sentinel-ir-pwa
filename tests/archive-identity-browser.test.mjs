@@ -151,3 +151,36 @@ test("offline batch continuation changes revision, restart changes ID, stale cli
     assert.match(await lookup(page,ref(c,1)),/different analysis or revision/);
   } finally {await context.close();}
 });
+
+test("mobile ZIP continuation counts deferred files and keeps the editor result distinct",async()=>{
+  const context=await offlineContext();
+  try {
+    const page=await context.newPage();
+    await page.goto(url);
+    await page.waitForSelector('#offline-status[data-cache="ready"]',{timeout:60000});
+    await context.setOffline(true);
+    await page.reload();
+    assert.equal(await page.evaluate(()=>navigator.onLine),false);
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    const jump=page.locator("#view-results");
+    assert.match(await jump.innerText(), /^Example result/);
+    const files=Array.from({length:100},(_,i)=>({name:i+".js",content:"const n=1;"}));
+    files.push({name:"zzz.js",content:"function unfinished("});
+    await page.locator("#file-input").setInputFiles({name:"end.zip",mimeType:"application/zip",buffer:makeZip(files)});
+    await page.waitForSelector('#archive-panel[data-scan="partial"]',{timeout:60000});
+    assert.match(await page.innerText("#archive-status"), /1 file still needs checking/);
+    assert.match(await page.innerText("#archive-summary"), /1 awaiting checks/);
+    assert.equal(await page.innerText("#archive-resume"),"Continue remaining (1)");
+    await page.tap("#archive-resume");
+    await page.waitForSelector('#archive-panel[data-scan="finished"]');
+    assert.match(await page.innerText("#archive-summary"),/100 complete · 1 incomplete · 0 failed · 0 awaiting checks/);
+    assert.equal(await page.innerText("#result-title"),"Example result");
+    assert.match(await jump.innerText(),/^Example result/);
+    await page.fill("#source","const changed = 2;");
+    await page.tap("#analyze-button");
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    assert.match(await jump.innerText(),/^Editor result/);
+    assert.equal(await page.innerText("#result-title"),"Editor result");
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1));
+  } finally {await context.close();}
+});

@@ -1,31 +1,15 @@
 name: Offline interruption checks
 on:
-  pull_request:
-    paths:
-      - ".github/workflows/interruptions.yml"
-      - "scripts/interruptions.mjs"
-      - "src/archiveInventory.ts"
-      - "src/archiveReport.ts"
-      - "src/clipboard.ts"
-      - "src/permission.ts"
-  workflow_dispatch:
-    inputs:
-      duration:
-        description: Test duration per profile
-        type: choice
-        options:
-          - smoke
-          - four-hours
-        default: smoke
-        required: true
+  push:
+    branches: [audit/offline-2h-combined-119-120-121]
 permissions:
   contents: read
 
 jobs:
   interruptions:
-    name: ${{ matrix.profile }} / ${{ inputs.duration || 'smoke' }}
+    name: ${{ matrix.profile }} / two-hours
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.duration == 'four-hours' && 275 || 15 }}
+    timeout-minutes: 155
     strategy:
       fail-fast: false
       matrix:
@@ -52,7 +36,7 @@ jobs:
       - name: Replay interruptions offline
         env:
           PROFILE: ${{ matrix.profile }}
-          MODE: ${{ inputs.duration || 'smoke' }}
+          MODE: two-hours
         run: node scripts/interruptions.mjs "$PROFILE" "$MODE"
       - name: Keep the last checkpoint even on failure
         if: always()

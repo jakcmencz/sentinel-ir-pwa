@@ -1,3 +1,4 @@
+import { checkQuestions, checkCoverage, checkArchiveTransitions } from "./guide-decisions.mjs";
 import { grant } from "./permissions.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -251,4 +252,31 @@ test("Help shares the logo row and the AI controls start at the left edge", asyn
     }
     await page.close();
   }
+});
+
+test("offline bilingual questions and consent-only ZIP coverage after the server stops", {timeout:150000},async t=>{
+  const server=await serve();
+  const browser=await chromium.launch(launchOptions);
+  t.after(()=>browser.close());
+  const ctx=await browser.newContext({viewport:{width:360,height:740},isMobile:true,hasTouch:true});
+  const page=await ctx.newPage();
+  const errors=[];
+  page.on("pageerror",e=>errors.push(e.message));
+  try {
+    await page.goto(server.url);
+    await ready(page);
+  } finally { await server.stop(); }
+  await ctx.setOffline(true);
+  await page.reload();
+  await done(page);
+  assert.equal(await page.evaluate(()=>navigator.onLine),false);
+  const traffic=[];
+  ctx.on("request",r=>traffic.push(r.url()));
+  const count=await checkQuestions(page);
+  assert.deepEqual(traffic,[]);
+  t.diagnostic(count+" questions with no network requests");
+  await checkCoverage(page);
+  t.diagnostic(await checkArchiveTransitions(page)+" archive transitions");
+  assert.deepEqual(traffic.filter(url=>!url.startsWith(server.url)),[]);
+  assert.deepEqual(errors,[]);
 });

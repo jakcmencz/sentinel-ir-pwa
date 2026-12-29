@@ -1228,6 +1228,8 @@ body.source-editor-mode .editor-panel {
 .archive-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .archive-actions .button { min-height: 44px; }
 .archive-summary { margin: 12px 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+#archive-panel[data-scan="partial"] #archive-status,
+#archive-panel[data-scan="partial"] .archive-summary > strong { color: var(--amber); }
 .archive-summary strong { color: var(--mint); overflow-wrap: anywhere; }
 .archive-summary p { margin: 6px 0 0; }
 #archive-detail summary { color: var(--mint); cursor: pointer; min-height: 44px; padding-block: 10px; }

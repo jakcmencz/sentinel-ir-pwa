@@ -1,3 +1,4 @@
+import { checkQuestions, checkCoverage } from "./guide-decisions.mjs";
 import { grant } from "./permissions.mjs";
 import { checkReviewLock } from "./review-lock.mjs";
 import { checkAgentExport } from "./agent-export-consent.mjs";
@@ -287,4 +288,18 @@ test("one-level gzip/USTAR inspection is local or explicitly unexpanded if nativ
     }
     assert.deepEqual(errors,[]);assert.deepEqual(outside,[]);
   }finally{await context.close();}
+});
+
+test("bilingual guide and ZIP coverage with AI disabled", {skip:!browserSelected,timeout:150000},async t=>{
+  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
+  const issues=[];
+  page.on("pageerror",e=>issues.push(e.message));
+  page.on("request",r=>{if(/^https?:/.test(r.url())&&new URL(r.url()).origin!==origin)issues.push(r.url());});
+  try {
+    await page.goto(appUrl);
+    await page.waitForSelector('#result-panel[data-state="done"]');
+    t.diagnostic(await checkQuestions(page)+" guide questions");
+    await checkCoverage(page);
+    assert.deepEqual(issues,[]);
+  } finally {await page.close();}
 });

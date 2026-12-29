@@ -13,10 +13,10 @@ const profiles = {
   android: [chromium, devices["Pixel 7"]],
   iphone: [webkit, devices["iPhone 13"]]
 };
-if (!Object.hasOwn(profiles,profile) || !["smoke","four-hours"].includes(mode))
-  throw Error("Use desktop, android or iphone, followed by smoke or four-hours");
+if (!Object.hasOwn(profiles,profile) || !["smoke","two-hours","four-hours"].includes(mode))
+  throw Error("Use desktop, android or iphone, followed by smoke, two-hours or four-hours");
 const [engine, options] = profiles[profile];
-const targetMs = mode === "four-hours" ? 14_400_000 : 0;
+const targetMs = mode === "four-hours" ? 14_400_000 : mode === "two-hours" ? 7_200_000 : 0;
 const output = "test-results/interruptions/" + profile;
 await mkdir(output,{recursive:true});
 
@@ -78,12 +78,23 @@ let outside=0, errors=0, downloads=0;
 function healthy() {
   assert.deepEqual({outside,errors,downloads},{outside:0,errors:0,downloads:0});
 }
+// Keep one timing sample per completed round, without recording user content.
+const times=[];
+function timings() {
+  const values = times.map(x=>x.ms).sort((a,b)=>a-b);
+  const median = list=>list.length?list.sort((a,b)=>a-b)[Math.floor(list.length/2)]:null;
+  const period = Math.min(600_000,targetMs || Infinity);
+  const windowEnd = targetMs || 600_000;
+  return {medianMs:median(values),p95Ms:values[Math.ceil(.95*values.length)-1]??null,
+    firstWindowMs:median(times.filter(x=>x.t<period).map(x=>x.ms)),
+    lastWindowMs:median(times.filter(x=>x.t>=windowEnd-period && x.t<windowEnd).map(x=>x.ms))};
+}
 async function record(status) {
   const summary = {profile,mode,status,step,completed,targetMs,
     elapsedMs:started===undefined?0:Math.floor(performance.now()-started),
-    longestMs,outside,errors,downloads,revision:process.env.GITHUB_SHA ?? "local"};
+    longestMs,outside,errors,downloads,...(status==="running"?{}:timings()),revision:process.env.GITHUB_SHA ?? "local"};
   await writeFile(output+"/summary.json",JSON.stringify(summary,null,2)+"\n");
-  if (status!=="running" || completed%10===0) console.log(JSON.stringify(summary));
+  if (status!=="running" || completed%50===0) console.log(JSON.stringify(summary));
 }
 
 try {
@@ -250,7 +261,9 @@ try {
     const t=performance.now();
     await round(completed);
     completed++;
-    longestMs=Math.max(longestMs,Math.round(performance.now()-t));
+    const ms=Math.round(performance.now()-t);
+    times.push({t:Math.floor(t-started),ms});
+    longestMs=Math.max(longestMs,ms);
     await record("running");
   } while (completed%4 || performance.now()-started<targetMs);
   step="verify final reload";
