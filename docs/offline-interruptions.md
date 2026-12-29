@@ -24,9 +24,9 @@ The **Offline interruption checks** workflow runs a short matrix for relevant pu
 ## What must survive
 
 1. Edit a draft. Load a 101-file ZIP and verify that the first batch inspected 100.
-2. Hold a detailed clipboard write. Try an agent download and decline (also exercise Escape on desktop). Resolve or reject the write. The notice must still explain that no download started.
+2. Hold a detailed clipboard write. Try an agent download and decline (also exercise Escape on desktop). On mobile replacement rounds, turn to landscape inside the dialog and back to portrait after closing it. Verify the notice in both orientations. Resolve or reject the write. The notice must still explain that no download started.
 3. Pick a different ZIP with the same name and cancel replacement. Verify the original identity and continuation control. Accept AI permission for a copy. The user must still initiate the copy separately.
-4. Hold that agent copy and change the report. Then finish the old write. Check the visible receipt, fresh report, path omission, analysis identity and reference lookup.
+4. Hold that agent copy and change the report. Then finish the old write. Copy the current summary with the button near the bottom edge. Check that the entire receipt fits on screen without the floating help button covering it. Verify the fresh report, path omission, analysis identity and reference lookup.
 5. Clear the ZIP. Keep the editor draft until the intentional reload. After reload, check that permissions and report state are reset. The test accepts the native unload prompt for its own synthetic draft.
 
 | Round | Report change while agent copy is pending | Agent write | Earlier detailed write |

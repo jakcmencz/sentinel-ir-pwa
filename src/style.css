@@ -1227,6 +1227,7 @@ body.source-editor-mode .editor-panel {
 .archive-note { margin: 0 0 12px; }
 .archive-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .archive-actions .button { min-height: 44px; }
+#archive-report-status { scroll-margin-block-end: calc(10px + env(safe-area-inset-bottom, 0px)); }
 .archive-summary { margin: 12px 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
 .archive-summary strong { color: var(--mint); overflow-wrap: anywhere; }
 .archive-summary p { margin: 6px 0 0; }
