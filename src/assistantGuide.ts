@@ -58,17 +58,23 @@ export const decisionTopics: Topic[] = [
   {group:"zip",title:["Which ZIP report can I share?","Který report ZIPu můžu sdílet?"],
     match:[
       /\b(?:agent json|path free|detailed (?:json|report)|bez cest)\b/,
+      together(report, /\b(?:source code|raw source|zdrojov\w* kod|puvodni kod)/),
+      together(/\b(?:results?|vysledk)/, /\b(?:colleague|share|recipient|koleg|sdil|prijemc)/,
+        /\b(?:names?|files?|paths?|nazv|jmen|cest)/),
       together(report, /\b(?:shar|sdil|download|stahnout|without ai|bez ai|recipient|prijemc)/),
       together(/\b(?:agent|report|export|summary|zprav|shrnuti|souhrn)/,
         /\b(?:paths?\b|file ?names?|names?\b|cest[ayue]|nazv|jmen|slozek)/)
     ],
     main:"archive-review",body:[
-      "Download detailed JSON works without AI and can include file paths and checksums. Download agent JSON omits paths and source code. It requires AI permission because it prepares a handoff. After enabling, select it again. Neither button sends the report to an agent. Check the contents and your permission to share first.",
-      "Download detailed JSON funguje bez AI a může obsahovat cesty k souborům a kontrolní součty. Download agent JSON vynechává cesty i zdrojový kód. Připravuje podklady pro agenta, proto vyžaduje povolení AI. Po povolení klikni znovu. Ani jedno tlačítko report agentovi neodesílá. Před sdílením ověř obsah i oprávnění."]},
+      "Download detailed JSON works without AI and can include file paths and checksums. It omits raw source code. Download agent JSON omits paths and source code. It requires AI permission because it prepares a handoff. After enabling, select it again. Neither button sends the report to an agent. Check the contents and your permission to share first.",
+      "Download detailed JSON funguje bez AI a může obsahovat cesty k souborům a kontrolní součty. Samotný zdrojový kód vynechává. Download agent JSON vynechává cesty i zdrojový kód. Připravuje podklady pro agenta, proto vyžaduje povolení AI. Po povolení klikni znovu. Ani jedno tlačítko report agentovi neodesílá. Před sdílením ověř obsah i oprávnění."]},
   {group:"offline",title:["Does my code leave this device?","Opustí můj kód zařízení?"],
     match:[
+      together(/\b(?:processing|processed|analysis|zpracov|analyza\b)/,
+        /\b(?:local|on my (?:phone|device|computer)|lokal|u me|v telefonu|v mobilu|v zarizeni)/,
+        /\b(?:happen|take place|processed|entirely|all processing|probiha|primo|veskere|zpracovava)/),
       /\bip (?:address|adres)|\bgithub pages\b.*(?:privacy|soukrom)/,
-      together(/\b(?:who|anyone|someone|author|developer|kdo|nekdo|autor|vyvojar)/,
+      together(/\b(?:who|anyone|anybody|someone|somebody|author|developer|kdo|nekdo|autor|vyvojar)/,
         /\b(?:see|view|read|receive|vidi|uvidi|prect|precist|cist|dostane)/,
         /\b(?:code|files?|source|zip|paste|sentinel|kod|soubor|vloz|projekt)/),
       words => !programTransfer(words) && (inputTransfer(words)
@@ -81,9 +87,10 @@ export const decisionTopics: Topic[] = [
   {group:"code",title:["Do I need AI to start?","Potřebuji k analýze AI?"],
     match:[
       /\b(?:without|bez) (?:a |an )?(?:ai\b|model|qwen|deepseek|umele inteligence|stahovani model)/,
-      together(model, /\b(?:refus|declin|skip\b|opt out|say no|said no|don t want|odmit|preskoc|nechci|nedam|nesouhlas|nepovol|zamit|bez souhlasu|without consent)/),
+      together(model, /\b(?:refus|declin|skip\b|opt out|say no|said no|don t (?:want|download|install)|no download|nestahn|nenainstal|odmit|preskoc|nechci|nedam|nesouhlas|nepovol|zamit|bez souhlasu|without consent)/),
       together(model, /\b(?:must i|do i have to|musim|mam povinnost)\b/, /\b(?:install|download|instal|nainstal|stah)/),
-      /\b(?:model|ai|qwen)\b (?:is )?(?:required|necessary|needed|mandatory|nutn[ayoe]|potrebn[ayoe]|povinn[ayoe])\b/,
+      together(model, /\b(?:mandatory|povinn\w*)\b/),
+      /\b(?:model|ai|qwen)\b (?:is )?(?:required|necessary|needed|nutn[ayoe]|potrebn[ayoe])\b/,
       /\b(?:do i need|do i have to|must i) (?:to )?(?:download |install )?(?:an? )?(?:ai\b|qwen|model)/,
       /\b(?:potrebuj[iu]|musim|nutn[aeoy]) (?:stahovat |stahnout |na zip |pro zip |k analyze |k rozboru )?(?:ai\b|qwen|model|umelou inteligenci)/,
       /(?:refus|declin|odmit).*(?:povolen|souhlas)/
@@ -97,8 +104,10 @@ export const decisionTopics: Topic[] = [
       /checked.*(?:fully analy|parsed)|zkontrolovan.*(?:analyzovan|rozebran)|nejsou.*rozebran/,
       /nezkontrol|nejsou zkontrol|nedokazal.*(?:over|zkontrol)/,
       /\b(?:didn t|did not|couldn t|could not|not) (?:you |sentinel )?(?:check|verify)/,
+      together(/\b(?:check|inspect|analyz|scan|prosl|zkontrol|prover|kontrol)/,
+        /\b(?:every (?:single )?file|all files|kazd\w* soubor|vsechn\w* soubor)/),
       together(archive, /\b(?:safe\b|bezpecn|incomplete|neupln|skipped|preskoc|indikator|nalez|trust|verit)/),
-      together(/\b(?:scan|analysis|check|kontrol|analyz|rozbor)/,
+      together(/\b(?:scan|analysis|check|kontrol|zkontrol|analyz|rozbor)/,
         /\b(?:left out|excluded|omitted|not covered|as text|plain text|mimo|vynech|jako text)/)
     ],
     main:"archive-limitations",check:"zip",body:[
@@ -106,8 +115,8 @@ export const decisionTopics: Topic[] = [
       "Ani nula nálezů nezaručuje bezpečnost. U ZIPu zahrnuje files checked i textovou kontrolu a neúplný rozbor. Fully parsed počítá jen úplné rozbory. Odložené soubory zkontroluj přes Continue remaining. Podrobnosti najdeš ve View file results a What Sentinel did not verify. V editoru znamená Incomplete, že část kódu mohla kontrole uniknout."]},
   {group:"code",title:["What should I check before running it?","Co ověřit před spuštěním?"],
     match:[
-      together(/\b(?:green|zelen\w*|low risk|nizk\w* rizik\w*|zero signals|nula nalezu)\b/,
-        /\b(?:safe|ok\b|go ahead|proceed|trust|no risk|risk free|run|v pohode|v poradku|bezpec|bez rizik|nulov|spust|pustit|verit)/),
+      together(/\b(?:green|zelen\w*|low risk|nizk\w* rizik\w*|(?:zero|no) (?:signals|findings)|(?:nula|zadn\w*) nalez\w*)\b/,
+        /\b(?:safe|guarantee|jistot|zaruk|ok\b|go ahead|proceed|trust|no risk|risk free|run|v pohode|v poradku|bezpec|bez rizik|nulov|spust|pustit|verit)/),
       /\b(?:low risk|no warnings|no signals)\b.*\brun\b|\bsafe\b.*(?:no warnings|no signals)|(?:zadn|nejsou|bez).*varovani/,
       /\b(?:can|should|may) i (?:safely )?(?!run (?:qwen|deepseek|mcp|offline|an? model)\b)(?:run|execute|install this program)\b/,
       /before (?:i )?(?:run|execut|install)|safe to (?:install|run|execute)/,
@@ -127,8 +136,8 @@ export const decisionTopics: Topic[] = [
       /\b(?:can|could|will).*\baccess\b/,
       together(program, /\b(?:internet|network|online|remote server|sit\b|siti\b|server)/,
         /\b(?:talk|communicat|connect|contact|send|access|use|reach|pripoj|komunik|odesil|posila|pristup|pouziv)/),
-      together(/\b(?:photos?|pictures?|images?|documents?|contacts?|fotk|fotograf|obrazk|dokument|kontakt)/,
-        /\b(?:read|access|open|delete|change|write|dostane|pristup|cist|precist|cte|smaz|menit|otevr)/),
+      together(/\b(?:camera roll|gallery|galeri|photos?|pictures?|images?|documents?|contacts?|fotk|fotograf|obrazk|dokument|kontakt)/,
+        /\b(?:read|access|open|look through|delete|change|write|dostane|hrabat|prohliz|pristup|cist|precist|cte|smaz|menit|otevr)/),
       /(?:co|cemu).*(?:program|kod|skript|aplikac).*(?:dokaz|dela|umi|pristup)/,
       /\bco\b.*(?:dela|umi|dokaz).*(?:program|kod|skript|aplikac)|k cemu.*pristup|co to (?:dokaze|dela)/,
       /(?:computer|device|script|program).*(?:touch|access)|kam.*(?:skript|program|kod).*(?:sahnout|pristup)/,
