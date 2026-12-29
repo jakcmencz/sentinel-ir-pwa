@@ -1,6 +1,7 @@
 import { checkQuestions, checkCoverage } from "./guide-decisions.mjs";
 import { grant } from "./permissions.mjs";
 import { checkReviewLock } from "./review-lock.mjs";
+import { checkAgentExport } from "./agent-export-consent.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
@@ -47,6 +48,12 @@ if (browserSelected) {
 
 test("browser reviews use an exclusive lock across tabs", { skip: !browserSelected }, async () => {
   await checkReviewLock(browser, appUrl);
+});
+
+test("agent export feedback after consent", {skip:!browserSelected,timeout:120000}, async t=>{
+  const context = await browser.newContext({viewport:{width:360,height:740},hasTouch:true});
+  t.after(() => context.close());
+  await checkAgentExport(await context.newPage(), appUrl, false);
 });
 
 test("cross-browser smoke test", { skip: !browserSelected }, async () => {

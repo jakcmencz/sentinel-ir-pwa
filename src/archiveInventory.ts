@@ -855,7 +855,55 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     detail.scrollIntoView({block:"start"});
     filter.focus({preventScroll:true});
   });
-  function reportMessage(text: string) { reportStatus.textContent = text; reportStatus.hidden = false; }
+  let messageVersion = 0;
+  function reportMessage(text: string, reveal = true) {
+    reportStatus.textContent = text;
+    reportStatus.hidden = false;
+    if (reveal && !document.hidden && !document.querySelector("dialog[open]")) {
+      reportStatus.scrollIntoView({block:"nearest",behavior:"instant"});
+    }
+    return ++messageVersion;
+  }
+  function readyForAgentExport(action: "copy" | "download"): boolean {
+    if (!canExport()) return false;
+    if (permitted("ai")) return true;
+    // The dialog can only grant permission. Do not retain or replay an
+    // export, even if the user accepts. Replace any previous success now.
+    const message = reportMessage(action === "copy"
+      ? "No agent copy made. Your clipboard may still contain private paths. After enabling AI, select Copy path-free agent summary again."
+      : "No agent download started. After enabling AI, select Download agent JSON again. Detailed JSON may include private paths.");
+    const width = window.innerWidth;
+    $("enable-ai").click();
+    // Rotation may have moved the underlying controls while the dialog
+    // owned focus. Restore only this receipt, never an old export action.
+    document.getElementById("permission-dialog")?.addEventListener("close", () => {
+      const rotatedWidth = window.innerWidth;
+      if (width === rotatedWidth) return;
+      const current = () => message === messageVersion && !reportStatus.hidden && canExport()
+        && !document.hidden && !document.querySelector("dialog[open]");
+      if (!current()) return;
+      reportStatus.scrollIntoView({block:"end",behavior:"instant"});
+
+      // WebKit and Firefox can reflow the receipt out of view on rotating
+      // back. Keep it anchored for that turn only, until the reader moves on.
+      const turn = new AbortController();
+      const stop = () => turn.abort();
+      for (const event of ["pointerdown","keydown","wheel","touchstart","pagehide"]) {
+        window.addEventListener(event,stop,{signal:turn.signal,passive:true,capture:true});
+      }
+      window.addEventListener("scroll",()=>{
+        if (window.innerWidth !== rotatedWidth) return;
+        const box = reportStatus.getBoundingClientRect();
+        if (box.bottom <= 0 || box.top >= window.innerHeight) stop();
+      },{signal:turn.signal,passive:true});
+      window.addEventListener("resize",()=>{
+        if (window.innerWidth === rotatedWidth) return;
+        stop();
+        if (current()) reportStatus.scrollIntoView({block:"nearest",behavior:"instant"});
+      },{signal:turn.signal});
+    }, {once:true});
+    return false;
+  }
   function agentJson():string {
     return projectAgentSummary(entries,directories,panel.dataset.scan||"unknown",signalLabels,expandedArchives,analysisIdentity||undefined,integrity.result());
   }
@@ -871,20 +919,25 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     const token = revision, identity = analysisIdentity;
     clipboardBusy = true;
     updateExportControls();
+    const message = reportMessage("Copy in progress. Wait for confirmation before pasting.");
+    // Finishing a slow write must not pull the user back to an old position.
+    const scrollY = window.scrollY;
+    const stayed = () => Math.abs(window.scrollY-scrollY) < 1;
     try {
       await writeClipboardText(json);
-      if(token===revision && identity===analysisIdentity) reportMessage(success);
-      else if(canExport()) reportMessage("An earlier copy finished after the report changed. Copy the current report again.");
+      // A newer download or permission prompt owns the status now.
+      if (message !== messageVersion) return;
+      if(token===revision && identity===analysisIdentity) reportMessage(success,stayed());
+      else if(canExport()) reportMessage("An earlier copy finished after the report changed. Copy the current report again.",false);
     } catch (error) {
-      if(token===revision && identity===analysisIdentity) reportMessage(clipboardFailure(error, failed));
+      if(message===messageVersion && token===revision && identity===analysisIdentity) reportMessage(clipboardFailure(error, failed),stayed());
     } finally {
       clipboardBusy = false;
       updateExportControls();
     }
   }
   $("archive-copy-agent").addEventListener("click",()=>{
-    if (!permitted("ai")) { $("enable-ai").click(); return; }
-    if(!canExport())return;
+    if (!readyForAgentExport("copy")) return;
     void copyReport(agentJson(),"Path-free agent summary copied. Match analysis ID and revision before using entry numbers.","Clipboard unavailable. Use Download agent JSON instead.");
   });
   function downloadJson(json:string, filename:string):void {
@@ -895,8 +948,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     window.setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   $("archive-download-agent").addEventListener("click",()=>{
-    if (!permitted("ai")) { $("enable-ai").click(); return; }
-    if(!canExport())return;
+    if (!readyForAgentExport("download")) return;
     downloadJson(agentJson(),"sentinel-ir-zip-agent-summary.json");
     reportMessage("Path-free agent summary download requested.");
   });
