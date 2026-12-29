@@ -30,13 +30,20 @@ export async function checkAgentExport(page, url, desktop) {
     buffer:makeZip([{name:"private_directory/demo.js",content:"export const ok = true;"}])});
   await page.waitForSelector('#archive-panel[data-scan="finished"]');
   const status = page.locator("#archive-report-status");
+  async function visibleReceipt() {
+    await page.waitForFunction(()=>{
+      const r=document.querySelector("#archive-report-status").getBoundingClientRect();
+      const launcher=document.querySelector(".assistant-launch");
+      const b=launcher.getBoundingClientRect();
+      const covered=b.width && getComputedStyle(launcher).visibility==="visible"
+        && b.top<r.bottom && b.bottom>r.top && b.left<r.right && b.right>r.left;
+      return !covered && r.height>0 && r.top>=-1 && r.bottom<=innerHeight+1;
+    },null,{timeout:5000});
+  }
   async function checkReceipt(pattern) {
     await page.waitForSelector("#permission-dialog",{state:"detached"});
     assert.match(await status.innerText(),pattern);
-    assert.ok(await status.evaluate(el => {
-      const r=el.getBoundingClientRect();
-      return r.height>0 && r.top>=0 && r.bottom<=innerHeight+1;
-    }),"The export receipt should be visible");
+    await visibleReceipt();
     assert.deepEqual(await page.evaluate(() => window.exportsRequested),[]);
     assert.equal(await page.evaluate(() => window.writes.length),1);
   }
@@ -68,6 +75,12 @@ export async function checkAgentExport(page, url, desktop) {
   await press("#permission-accept");
   await checkReceipt(desktop ? /No agent download started/ : /No agent copy made.*again/);
 
+  // Reproduce a tap at the bottom of the screen instead of letting the
+  // automation centre the whole action group.
+  await page.locator(action).evaluate(el=>{
+    el.scrollIntoView({block:"end",behavior:"instant"});
+    window.scrollBy(0,8);
+  });
   await press(action);
   if (desktop) {
     assert.deepEqual(await page.evaluate(() => window.exportsRequested),["sentinel-ir-zip-agent-summary.json"]);
@@ -79,6 +92,16 @@ export async function checkAgentExport(page, url, desktop) {
     assert.doesNotMatch(await page.evaluate(() => window.writes[1]),/private_directory/);
     assert.deepEqual(await page.evaluate(() => window.exportsRequested),[]);
   }
+  await visibleReceipt();
+
+  // An old copy finishing must not pull the reader back from the editor.
+  await page.evaluate(()=>{window.delayWrite=true; window.finishWrite=null;});
+  await press("#archive-copy-report");
+  await page.waitForFunction(()=>!!window.finishWrite);
+  await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));
+  await page.evaluate(()=>window.finishWrite());
+  await page.waitForFunction(()=>document.querySelector("#archive-report-status").textContent.includes("Project report copied"));
+  assert.equal(await page.evaluate(()=>window.scrollY),0);
   page.once("dialog", dialog => dialog.accept());
   await press("#archive-clear");
   assert.ok(await status.isHidden());

@@ -845,9 +845,12 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     filter.focus({preventScroll:true});
   });
   let messageVersion = 0;
-  function reportMessage(text: string) {
+  function reportMessage(text: string, reveal = true) {
     reportStatus.textContent = text;
     reportStatus.hidden = false;
+    if (reveal && !document.hidden && !document.querySelector("dialog[open]")) {
+      reportStatus.scrollIntoView({block:"nearest",behavior:"instant"});
+    }
     return ++messageVersion;
   }
   function readyForAgentExport(action: "copy" | "download"): boolean {
@@ -858,7 +861,6 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     reportMessage(action === "copy"
       ? "No agent copy made. Your clipboard may still contain private paths. After enabling AI, select Copy path-free agent summary again."
       : "No agent download started. After enabling AI, select Download agent JSON again. Detailed JSON may include private paths.");
-    reportStatus.scrollIntoView({block:"nearest", behavior:"instant"});
     $("enable-ai").click();
     return false;
   }
@@ -878,14 +880,17 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     clipboardBusy = true;
     updateExportControls();
     const message = reportMessage("Copy in progress. Wait for confirmation before pasting.");
+    // Finishing a slow write must not pull the user back to an old position.
+    const scrollY = window.scrollY;
+    const stayed = () => Math.abs(window.scrollY-scrollY) < 1;
     try {
       await writeClipboardText(json);
       // A newer download or permission prompt owns the status now.
       if (message !== messageVersion) return;
-      if(token===revision && identity===analysisIdentity) reportMessage(success);
-      else if(canExport()) reportMessage("An earlier copy finished after the report changed. Copy the current report again.");
+      if(token===revision && identity===analysisIdentity) reportMessage(success,stayed());
+      else if(canExport()) reportMessage("An earlier copy finished after the report changed. Copy the current report again.",false);
     } catch (error) {
-      if(message===messageVersion && token===revision && identity===analysisIdentity) reportMessage(clipboardFailure(error, failed));
+      if(message===messageVersion && token===revision && identity===analysisIdentity) reportMessage(clipboardFailure(error, failed),stayed());
     } finally {
       clipboardBusy = false;
       updateExportControls();
