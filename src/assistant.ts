@@ -1,8 +1,8 @@
-import { findTopic, groups, topics, type Category, type Topic } from "./assistantGuide";
+import { decisionTopics, findTopic, groups, topics, type Category, type Topic } from "./assistantGuide";
 
 type ZipSnapshot = {
   state?: string; scan?: string; total: number; candidates: number; inspected: number;
-  complete: number; failed: number; remaining: number;
+  complete: number; incomplete: number; textChecked: number; failed: number; remaining: number;
 };
 type Scope = NonNullable<Topic["check"]>;
 
@@ -139,11 +139,19 @@ export function setupAssistant(zip?: () => ZipSnapshot) {
   function back(){
     option(t("All topics","Všechna témata"),()=>home());
   }
+  function decisionMenu(primary=false){
+    if(main) option(t("Before I run code…","Než něco spustím…"),()=>{
+      page(t("What do you want to check?","Co chceš ověřit?"));
+      for(const topic of decisionTopics) option(text(topic.title),()=>show(topic));
+      back();
+    },primary);
+  }
   function home(unknown=false){
     page(unknown?t("I couldn't match that question.","Této otázce zatím nerozumím."):
       t("What do you need help with?","S čím potřebuješ pomoct?"),
       unknown?t("Pick a topic or try a shorter phrase.","Vyber téma nebo zkus kratší dotaz."):"");
     const order: Category[] = main ? ["code","zip","compare","offline","models","mcp"] : ["models","offline","mcp","code","zip","compare"];
+    decisionMenu(true);
     for(const group of order) option(text(groups[group])+"  ›",()=>category(group));
     option(main?t("Why did my ZIP stop?","Proč se ZIP zastavil?"):t("Which model should I use?","Který model zvolit?"),
       ()=>show(findTopic(main?"zip stopped":"qwen3")!),true);
@@ -165,6 +173,7 @@ export function setupAssistant(zip?: () => ZipSnapshot) {
     if(target) option(t("Show me where","Ukaž mi jak"),()=>guide(target));
     else answer.append(el("small",main?t("Continue on the model page.","Pokračuj na stránce modelu."):
       t("This control is on the main Sentinel page.","Tento ovládací prvek je na hlavní stránce Sentinelu.")));
+    decisionMenu();
     option(text(groups[topic.group]),()=>category(topic.group));
     back();
   }
@@ -195,6 +204,7 @@ export function setupAssistant(zip?: () => ZipSnapshot) {
       else if(s.state!=="done") message=t("No archive is open. Choose Open ZIP.","Žádný archiv není otevřený. Zvol Open ZIP.");
       else {
         message=t("Checked","Zkontrolováno")+" "+s.inspected+"/"+s.total+" · "+t("fully parsed","plně rozebráno")+" "+s.complete+
+          "\n"+t("Incomplete","Neúplný rozbor")+" "+s.incomplete+" · "+t("text only","jen text")+" "+s.textChecked+
           "\n"+t("Failed","Chyby")+" "+s.failed+" · "+t("ineligible","nevhodné ke kontrole")+" "+(s.total-s.candidates)+
           " · "+t("remaining","zbývá")+" "+s.remaining+"\n\n";
         if(!s.candidates) message+=t("No eligible files.","Žádné vhodné soubory.");
@@ -205,7 +215,12 @@ export function setupAssistant(zip?: () => ZipSnapshot) {
           message+=t("Inventory only. Choose Analyze candidates.","Zatím jen seznam. Zvol Analyze candidates.");
           target="archive-analyze";
         } else if(s.scan==="running") message+=t("A batch is running.","Dávka se právě zpracovává.");
-        else message+=t("Check the coverage and file details before drawing conclusions.","Před závěrem zkontroluj pokrytí a podrobnosti souborů.");
+        else if(s.complete<s.total) {
+          message+=t("No files are waiting, but some files were not fully parsed. Review the file results and scan limits.",
+            "Nic nečeká na kontrolu, ale některé soubory nemají úplný rozbor. Projdi výsledky souborů a omezení kontroly.");
+          target="archive-limitations";
+        } else message+=t("All files were parsed. This does not prove that the project is safe.",
+          "Všechny soubory mají úplný rozbor. Bezpečnost projektu to nezaručuje.");
       }
     } else if(scope==="pause"){
       const state=byId("mcp-pause-status")?.dataset.state;

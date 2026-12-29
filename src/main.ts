@@ -290,6 +290,7 @@ function resetOutput(): void {
   delete document.documentElement.dataset.analysis;
   ($("copy-ir") as HTMLButtonElement).disabled = true;
   delete resultsJump.dataset.risk;
+  $("result-title").textContent = "Analysis result";
   $("incomplete-warning").hidden = true;
   $("incomplete-warning").replaceChildren();
   $("review-guide").hidden = true;
@@ -605,7 +606,10 @@ async function runAnalysis(navigate = false): Promise<void> {
         + " · " + signals.length + (signals.length === 1 ? " signal" : " signals");
     $("result-meta").replaceChildren(language.toUpperCase() + " · " + sourceStats(lineCount, bytes),
       element("span", "sr-only", " · " + summary));
-    resultsJump.textContent = "View results · " + summary + " ↓";
+    // The editor and ZIP reports coexist. Keep the scope visible when scrolling back.
+    const scope = hasUserSource ? "Editor" : "Example";
+    $("result-title").textContent = scope + " result";
+    resultsJump.textContent = scope + " result · " + summary + " ↓";
     resultsJump.dataset.risk = incomplete ? "incomplete" : risk;
     resultsJump.disabled = false;
     resultPanel.dataset.state = "done";

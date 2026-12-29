@@ -380,8 +380,14 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     limitations.hidden=false;
   }
 
+  // A deferred file has a worker result ("Skipped") but still needs a check.
+  function remainingChecks(c: ReturnType<typeof counts>) {
+    return c.candidates - c.processed + c.skipped;
+  }
+
   function renderSummary(): void {
     const c = counts();
+    const remaining = remainingChecks(c);
     const analyzed = c.inspected;
     const headline = document.createElement("strong");
     const candidateText = c.candidates + "/" + entries.length + " files are analysis candidates"
@@ -398,7 +404,8 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
       + (expandedArchives ? " · " + expandedArchives + " nested TGZ expanded (coverage counts contained files)" : "");
     const result = document.createElement("p");
     result.textContent = c.complete + " complete · " + c.incomplete + " incomplete · " + c.failed + " failed · "
-      + c.skipped + " skipped by budget · " + (c.candidates - c.processed) + " candidates not processed"
+      + remaining + " awaiting checks"
+      + (c.skipped ? " (" + c.skipped + " deferred by batch limits)" : "")
       + (c.textChecked ? " · " + c.textChecked + (c.textChecked === 1 ? " text-only check" : " text-only checks") : "");
     const excluded = document.createElement("p");
     const reasons = new Map<string, number>();
@@ -489,7 +496,6 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     analyze.disabled = isReloadRequired() || panel.dataset.scan === "running" || integrity.isRunning();
     resume.disabled = isReloadRequired() || integrity.isRunning();
     integrity.setAvailable(!isReloadRequired()&&panel.dataset.state==="done"&&panel.dataset.scan!=="running",panel.dataset.state==="done");
-    const remaining = c.candidates - c.processed + c.skipped;
     resume.hidden = panel.dataset.scan !== "partial" || remaining === 0;
     resume.textContent = "Continue remaining (" + remaining + ")";
     analyze.classList.toggle("button-primary", resume.hidden);
@@ -629,7 +635,12 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     $("archive-detail-title").textContent = "View file results (" + entries.length + ")";
     state.textContent = !interrupted && c.inspected === 0
       ? "No eligible files were inspected successfully. Review the failure or skip reasons in the file inventory."
-      : c.skipped > 0 && !interrupted ? "Batch limit reached. Continue remaining files without losing this report." : message;
+      : message;
+    if (!interrupted && c.skipped && c.inspected) {
+      const remaining = remainingChecks(c);
+      state.textContent = "Batch limit reached. " + remaining + (remaining === 1 ? " file still needs" : " files still need")
+        + " checking. Continue without repeating earlier checks.";
+    }
     clear.textContent = "Clear inventory";
     analyze.textContent = "Analyze again";
     reportChanged(c.processed > 0 || Boolean(integrity.result()));
@@ -917,9 +928,10 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
   previous.addEventListener("click", () => { page--; renderPage(); focusArchivePage(list); });
   next.addEventListener("click", () => { page++; renderPage(); focusArchivePage(list); });
   function snapshot() {
-    const { candidates, inspected, complete, failed, processed, skipped } = counts();
+    const c = counts();
+    const { candidates, inspected, complete, incomplete, textChecked, failed } = c;
     return { state: panel.dataset.state, scan: panel.dataset.scan, total: entries.length,
-      candidates, inspected, complete, failed, remaining: candidates - processed + skipped };
+      candidates, inspected, complete, incomplete, textChecked, failed, remaining: remainingChecks(c) };
   }
   return { openArchive, snapshot };
 }
