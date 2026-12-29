@@ -1,0 +1,46 @@
+name: Post-merge endurance on macos
+on:
+  push:
+    branches: [audit/b9939119-330min-intel-webkit]
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: ${{ matrix.profile }} / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 354
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: macos
+            os: macos-26-intel
+            engine: webkit
+    env:
+      APP_REVISION: b99391190161f86548f0b71a94b07a1f2b62420d
+      VITE_APP_BUILD_SHA: b99391190161f86548f0b71a94b07a1f2b62420d
+      PROFILE: ${{ matrix.profile }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: npm ci --no-audit --no-fund
+        timeout-minutes: 5
+      - run: npm run build
+        timeout-minutes: 4
+      - run: npx playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} ${{ matrix.engine }}
+        timeout-minutes: 8
+      - name: Verify editor, offline guide and interrupted ZIP review
+        run: node scripts/postmerge.mjs ${{ matrix.profile }} endurance session
+      - name: Save per-platform report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: report-${{ matrix.profile }}
+          path: test-results/interruptions/${{ matrix.profile }}/summary.json
+          retention-days: 14
+          if-no-files-found: warn
