@@ -1,7 +1,7 @@
-name: Combined synthetic prototype on three affected platforms
+name: Combined synthetic prototype in Safari
 on:
   push:
-    branches: [audit/122-offline-combined]
+    branches: [audit/122-offline-combined-iphone]
 permissions:
   contents: read
 
@@ -14,12 +14,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - profile: linux
-            os: ubuntu-latest
-            engine: firefox
-          - profile: apple
-            os: macos-latest
-            engine: webkit
           - profile: ios
             os: macos-15
             engine: safari
