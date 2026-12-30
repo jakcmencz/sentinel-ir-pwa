@@ -1,0 +1,74 @@
+name: PR 122 offline tab recovery and Intel WebKit endurance
+on:
+  push:
+    branches: [audit/122-intel-offline-guard-20261230]
+permissions:
+  contents: read
+jobs:
+  audit:
+    name: ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.minutes }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, profile: desktop, engine: chromium, minutes: 15, label: Chromium recovery control}
+          - {os: macos-26-intel, profile: macos, engine: webkit, minutes: 160, label: Intel WebKit 120 active minutes}
+    env:
+      APP_REVISION: 9f1ffe8a915813bd01e3c2fcca70069bc8821b2b
+      VITE_APP_BUILD_SHA: 9f1ffe8a915813bd01e3c2fcca70069bc8821b2b
+      PROFILE: ${{ matrix.profile }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Validate recovery boundaries
+        run: |
+          node --check scripts/switch.mjs
+          node --check scripts/observe-switch.mjs
+          node --test scripts/tab-guard.test.mjs
+      - run: npm ci --no-audit --no-fund
+        timeout-minutes: 5
+      - run: npm run build
+        timeout-minutes: 4
+      - name: Install browser
+        run: npx playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} ${{ matrix.engine }}
+        timeout-minutes: 8
+      - name: Prove timeout capture and draft preservation in an isolated smoke run
+        id: probe
+        continue-on-error: true
+        timeout-minutes: 4
+        env:
+          TAB_GUARD_TEST: '1'
+        run: node scripts/switch.mjs "$PROFILE" smoke
+      - name: Archive forced timeout separately
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guard-selftest-${{ matrix.profile }}
+          path: test-results/interruptions/${{ matrix.profile }}/probe/
+          retention-days: 10
+      - name: Clean Chromium control
+        if: matrix.profile == 'desktop'
+        run: node scripts/switch.mjs "$PROFILE" smoke
+      - name: Two hours of offline archive replacements with checkpoints
+        if: matrix.profile == 'macos'
+        run: node scripts/observe-switch.mjs "$PROFILE"
+        timeout-minutes: 139
+      - name: Save measured evidence even when a check fails
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: measured-${{ matrix.profile }}
+          path: |
+            test-results/interruptions/${{ matrix.profile }}/
+            !test-results/interruptions/${{ matrix.profile }}/probe/
+          if-no-files-found: error
+          retention-days: 10
+      - name: Require independent recovery proof
+        if: always() && steps.probe.outcome != 'success'
+        run: exit 1
