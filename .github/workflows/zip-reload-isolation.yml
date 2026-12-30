@@ -1,0 +1,45 @@
+name: Compare editor and ZIP at 5500 offline iterations
+on:
+  push:
+    branches: [audit/122-webkit-5500]
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: WebKit Intel / ${{ matrix.group }}
+    runs-on: macos-26-intel
+    timeout-minutes: 110
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [matched]
+    env:
+      APP_REVISION: eab12861fec0968ee06d4c121008a226dadfb4e2
+      VITE_APP_BUILD_SHA: eab12861fec0968ee06d4c121008a226dadfb4e2
+      GROUP: ${{ matrix.group }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: npm ci --no-audit --no-fund
+        timeout-minutes: 5
+      - run: npm run build
+        timeout-minutes: 4
+      - run: npx playwright install webkit
+      - name: Compare fixed workloads in fresh WebKit processes
+        run: |
+          set -euo pipefail
+          for scenario in editor native; do
+            EXPECT_BUILD="$APP_REVISION" node scripts/isolate.mjs dist intel "$scenario" 5500 || failed=1
+          done
+          exit "${failed:-0}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: measurements-${{ matrix.group }}
+          path: test-results/zip-performance
+          retention-days: 14
