@@ -1,0 +1,49 @@
+name: Capture worker outcomes for linux
+on:
+  push:
+    branches: [audit/122-firefox-report-details]
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: ${{ matrix.profile }} / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 155
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: linux
+            os: ubuntu-latest
+            engine: firefox
+    env:
+      APP_REVISION: eab12861fec0968ee06d4c121008a226dadfb4e2
+      VITE_APP_BUILD_SHA: eab12861fec0968ee06d4c121008a226dadfb4e2
+      PROFILE: ${{ matrix.profile }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: npm ci --no-audit --no-fund
+        timeout-minutes: 5
+      - run: npm run build
+        timeout-minutes: 4
+      - name: Install desktop browser
+        if: matrix.profile != 'ios' && matrix.profile != 'android'
+        run: npx playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} ${{ matrix.engine }}
+        timeout-minutes: 8
+      - name: Retain the latest draft through two hours of offline archive replacements
+        if: matrix.profile != 'ios' && matrix.profile != 'android'
+        run: node scripts/switch.mjs ${{ matrix.profile }} endurance
+      - name: Save per-platform report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: report-${{ matrix.profile }}
+          path: test-results/interruptions/${{ matrix.profile }}/summary.json
+          retention-days: 14
+          if-no-files-found: warn
