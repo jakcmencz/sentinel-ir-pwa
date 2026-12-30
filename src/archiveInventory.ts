@@ -57,6 +57,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
   let page = 0, directories = 0, expandedArchives = 0;
   let worker: Worker | null = null;
   let progressFrame: number | undefined;
+  let summaryTimer: number | undefined;
   let timer: number | undefined;
   let revision = 0;
   let analysisIdentity: AnalysisIdentity | null = null;
@@ -133,6 +134,8 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
   function stop(): void {
     if (progressFrame !== undefined) cancelAnimationFrame(progressFrame);
     progressFrame = undefined;
+    window.clearTimeout(summaryTimer);
+    summaryTimer = undefined;
     window.clearTimeout(timer);
     if (worker) {
       worker.onmessage = worker.onerror = worker.onmessageerror = null;
@@ -544,7 +547,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     hideIR();
     selectedView = null;
     list.replaceChildren();
-    // The toggle handler materializes the current page on demand.
+    // Build rows on demand when the inventory opens.
     if (!detail.open) return;
     const shown = filteredEntries();
     const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
@@ -693,7 +696,13 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
       search.value = "";
       page = 0;
     }
-    let nextSummary = performance.now() + SUMMARY_INTERVAL_MS;
+    let nextSummary = 0;
+    function refreshSummary(): void {
+      summaryTimer = undefined;
+      if (token !== revision || panel.dataset.scan !== "running") return;
+      renderSummary();
+      nextSummary = performance.now() + SUMMARY_INTERVAL_MS;
+    }
     panel.dataset.scan = "running";
     $("archive-installation").hidden = true;
     analyze.textContent = "Analyzing…";
@@ -740,9 +749,11 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
               progress.value = c.processed - c.skipped;
               // Only throttle the detailed breakdown. finishScan always renders
               // synchronously on completion, cancellation or failure.
-              if (performance.now() >= nextSummary) {
-                renderSummary();
-                nextSummary = performance.now() + SUMMARY_INTERVAL_MS;
+              // Flush the last update even if the worker stops responding.
+              if (summaryTimer === undefined) {
+                const delay = nextSummary - performance.now();
+                if (delay <= 0) refreshSummary();
+                else summaryTimer = window.setTimeout(refreshSummary, delay);
               }
             });
           }
@@ -862,9 +873,11 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     } finally { clipboardBusy = false; updateExportControls(); }
     status.hidden = false;
   });
-  detail.addEventListener("toggle", () => {
-    if (!detail.open || $("archive-ir-detail").hidden) renderPage();
-  });
+  // The native toggle event runs in a later task. Populate before the next
+  // paint, without replacing an already opened priority entry or its list.
+  new MutationObserver(() => {
+    if (!detail.open || (!list.hasChildNodes() && $("archive-ir-detail").hidden)) renderPage();
+  }).observe(detail, {attributes:true, attributeFilter:["open"]});
   for (const control of [filter,search]) {
     control.addEventListener(control === filter ? "change" : "input", () => { page = 0; renderPage(); });
   }
