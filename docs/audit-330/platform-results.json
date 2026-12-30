@@ -1,0 +1,1428 @@
+{
+  "revision": "b99391190161f86548f0b71a94b07a1f2b62420d",
+  "targetMs": 19800000,
+  "profiles": [
+    {
+      "name": "PC · Chromium / Ubuntu",
+      "job": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52530591064/job/162522725441",
+      "summary": {
+        "profile": "desktop",
+        "phase": "session",
+        "app": "b99391190161f86548f0b71a94b07a1f2b62420d",
+        "mode": "endurance",
+        "status": "passed",
+        "step": "verify final reload",
+        "completed": 22668,
+        "startedUTC": "2026-12-29T13:27:47.283Z",
+        "endedUTC": "2026-12-29T18:57:48.039Z",
+        "targetMs": 19800000,
+        "elapsedMs": 19800756,
+        "longestMs": 3384,
+        "outside": 0,
+        "errors": 0,
+        "downloads": 0,
+        "medianMs": 765,
+        "p95Ms": 2384,
+        "firstWindowMs": 757,
+        "lastWindowMs": 765,
+        "segments": {
+          "analyze": [
+            53,
+            53
+          ],
+          "reload": [
+            43,
+            52
+          ],
+          "loadToReady": [
+            156,
+            157
+          ],
+          "scan100": [
+            287,
+            289
+          ],
+          "scan101": [
+            398,
+            397
+          ],
+          "scan2": [
+            80,
+            81
+          ]
+        },
+        "samples": [
+          {
+            "completed": 1,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 1000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 1500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 2000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 2500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 3000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 3500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 4000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 4500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 5000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 5500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 6000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 6500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 7000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 7500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 8000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 8500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 9000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 9500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 10000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 10500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 11000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 11500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 12000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 12500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 13000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 13500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 14000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 14500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 15000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 15500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 16000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 16500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 17000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 17500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 18000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 18500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 19000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 19500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 20000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 20500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 21000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 21500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 22000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 22500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          }
+        ],
+        "revision": "652834e7822014c04f7df44d426270afd0bb7160"
+      }
+    },
+    {
+      "name": "Windows · Chromium",
+      "job": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52530591064/job/162522724911",
+      "summary": {
+        "profile": "windows",
+        "phase": "session",
+        "app": "b99391190161f86548f0b71a94b07a1f2b62420d",
+        "mode": "endurance",
+        "status": "passed",
+        "step": "verify final reload",
+        "completed": 16288,
+        "startedUTC": "2026-12-29T13:28:19.885Z",
+        "endedUTC": "2026-12-29T18:58:25.135Z",
+        "targetMs": 19800000,
+        "elapsedMs": 19805360,
+        "longestMs": 6080,
+        "outside": 0,
+        "errors": 0,
+        "downloads": 0,
+        "medianMs": 1036,
+        "p95Ms": 3980,
+        "firstWindowMs": 1052,
+        "lastWindowMs": 1037,
+        "segments": {
+          "analyze": [
+            74,
+            72
+          ],
+          "reload": [
+            92,
+            95
+          ],
+          "loadToReady": [
+            307,
+            309
+          ],
+          "scan100": [
+            808,
+            805
+          ],
+          "scan101": [
+            910,
+            907
+          ],
+          "scan2": [
+            189,
+            189
+          ]
+        },
+        "samples": [
+          {
+            "completed": 1,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 1000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 1500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 2000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 2500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 3000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 3500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 4000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 4500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 5000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 5500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 6000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 6500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 7000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 7500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 8000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 8500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 9000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 9500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 10000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 10500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 11000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 11500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 12000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 12500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 13000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 13500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 14000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 14500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 15000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 15500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 16000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          }
+        ],
+        "revision": "652834e7822014c04f7df44d426270afd0bb7160"
+      }
+    },
+    {
+      "name": "Linux · Firefox / Ubuntu",
+      "job": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52530591064/job/162522725209",
+      "summary": {
+        "profile": "linux",
+        "phase": "session",
+        "app": "b99391190161f86548f0b71a94b07a1f2b62420d",
+        "mode": "endurance",
+        "status": "passed",
+        "step": "verify final reload",
+        "completed": 19576,
+        "startedUTC": "2026-12-29T13:27:45.031Z",
+        "endedUTC": "2026-12-29T18:57:51.133Z",
+        "targetMs": 19800000,
+        "elapsedMs": 19806102,
+        "longestMs": 4563,
+        "outside": 0,
+        "errors": 0,
+        "downloads": 0,
+        "medianMs": 765,
+        "p95Ms": 3247,
+        "firstWindowMs": 735,
+        "lastWindowMs": 762,
+        "segments": {
+          "analyze": [
+            61,
+            61
+          ],
+          "reload": [
+            74,
+            75
+          ],
+          "loadToReady": [
+            158,
+            161
+          ],
+          "scan100": [
+            293,
+            295
+          ],
+          "scan101": [
+            515,
+            531
+          ],
+          "scan2": [
+            186,
+            187
+          ]
+        },
+        "samples": [
+          {
+            "completed": 1,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 1000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 1500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 2000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 2500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 3000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 3500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 4000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 4500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 5000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 5500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 6000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 6500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 7000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 7500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 8000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 8500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 9000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 9500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 10000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 10500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 11000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 11500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 12000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 12500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 13000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 13500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 14000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 14500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 15000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 15500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 16000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 16500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 17000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 17500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 18000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 18500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 19000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          },
+          {
+            "completed": 19500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true
+          }
+        ],
+        "revision": "652834e7822014c04f7df44d426270afd0bb7160"
+      }
+    },
+    {
+      "name": "Android · Chrome / API 35 emulator",
+      "job": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52532314187/job/162528655626",
+      "summary": {
+        "profile": "android",
+        "status": "passed",
+        "app": "b99391190161f86548f0b71a94b07a1f2b62420d",
+        "step": "completed",
+        "completed": 18048,
+        "elapsedMs": 19801266,
+        "targetMs": 19800000,
+        "errors": 0,
+        "overflows": 0,
+        "hidden": 0,
+        "width": 384,
+        "height": 688,
+        "segments": {
+          "ms": [
+            965,
+            1005
+          ],
+          "analyzeMs": [
+            52,
+            53
+          ],
+          "scanMs": [
+            424,
+            474
+          ]
+        },
+        "medianMs": 954,
+        "p95Ms": 1822,
+        "longestMs": 6994,
+        "elapsedHost": 19801265,
+        "blocked": 1
+      }
+    },
+    {
+      "name": "iOS · Safari / simulated iPhone 16, iOS 18.5",
+      "job": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52531650857/job/162526370240",
+      "summary": {
+        "profile": "ios",
+        "status": "passed",
+        "app": "b99391190161f86548f0b71a94b07a1f2b62420d",
+        "step": "completed",
+        "completed": 19576,
+        "elapsedMs": 19803087,
+        "targetMs": 19800000,
+        "errors": 0,
+        "overflows": 0,
+        "hidden": 0,
+        "width": 393,
+        "height": 659,
+        "segments": {
+          "ms": [
+            1028,
+            831
+          ],
+          "analyzeMs": [
+            45,
+            44
+          ],
+          "scanMs": [
+            552,
+            374
+          ]
+        },
+        "medianMs": 853,
+        "p95Ms": 1939,
+        "longestMs": 6353,
+        "elapsedHost": 19802674,
+        "blocked": 1
+      }
+    },
+    {
+      "name": "macOS 26 Intel · WebKit",
+      "job": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52592190930/job/162736276421",
+      "summary": {
+        "profile": "macos",
+        "phase": "session",
+        "app": "b99391190161f86548f0b71a94b07a1f2b62420d",
+        "mode": "endurance",
+        "status": "failed",
+        "step": "verify final reload",
+        "completed": 5116,
+        "startedUTC": "2026-12-29T19:06:04.491Z",
+        "endedUTC": "2026-12-30T00:37:03.187Z",
+        "targetMs": 19800000,
+        "elapsedMs": 19858697,
+        "longestMs": 29345,
+        "outside": 0,
+        "errors": 0,
+        "downloads": 0,
+        "incidents": [],
+        "medianMs": 2397,
+        "p95Ms": 11804,
+        "firstWindowMs": 2474,
+        "lastWindowMs": 3427,
+        "segments": {
+          "analyze": [
+            81,
+            83
+          ],
+          "reload": [
+            153,
+            156
+          ],
+          "loadToReady": [
+            305,
+            310
+          ],
+          "scan100": [
+            1856,
+            1887
+          ],
+          "scan101": [
+            2231,
+            12074
+          ],
+          "scan2": [
+            826,
+            950
+          ]
+        },
+        "samples": [
+          {
+            "completed": 1,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true,
+            "nodeRSS": 121,
+            "nodeHeap": 44,
+            "webkitCount": 4,
+            "webkitRSS": 432,
+            "maxWebRSS": 218,
+            "pages": 1,
+            "elapsedMs": 5121
+          },
+          {
+            "completed": 250,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true,
+            "nodeRSS": 307,
+            "nodeHeap": 197,
+            "webkitCount": 4,
+            "webkitRSS": 1093,
+            "maxWebRSS": 782,
+            "pages": 1,
+            "elapsedMs": 769408
+          },
+          {
+            "completed": 500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true,
+            "nodeRSS": 323,
+            "nodeHeap": 197,
+            "webkitCount": 4,
+            "webkitRSS": 1298,
+            "maxWebRSS": 917,
+            "pages": 1,
+            "elapsedMs": 1420925
+          },
+          {
+            "completed": 750,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true,
+            "nodeRSS": 326,
+            "nodeHeap": 177,
+            "webkitCount": 4,
+            "webkitRSS": 1512,
+            "maxWebRSS": 1041,
+            "pages": 1,
+            "elapsedMs": 2121291
+          },
+          {
+            "completed": 1000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true,
+            "nodeRSS": 328,
+            "nodeHeap": 215,
+            "webkitCount": 4,
+            "webkitRSS": 1713,
+            "maxWebRSS": 1183,
+            "pages": 1,
+            "elapsedMs": 2845765
+          },
+          {
+            "completed": 1250,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true,
+            "nodeRSS": 336,
+            "nodeHeap": 243,
+            "webkitCount": 4,
+            "webkitRSS": 1950,
+            "maxWebRSS": 1315,
+            "pages": 1,
+            "elapsedMs": 3496210
+          },
+          {
+            "completed": 1500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true,
+            "nodeRSS": 343,
+            "nodeHeap": 190,
+            "webkitCount": 4,
+            "webkitRSS": 2130,
+            "maxWebRSS": 1435,
+            "pages": 1,
+            "elapsedMs": 4222806
+          },
+          {
+            "completed": 1750,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true,
+            "nodeRSS": 342,
+            "nodeHeap": 209,
+            "webkitCount": 4,
+            "webkitRSS": 2313,
+            "maxWebRSS": 1553,
+            "pages": 1,
+            "elapsedMs": 4927314
+          },
+          {
+            "completed": 2000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true,
+            "nodeRSS": 337,
+            "nodeHeap": 226,
+            "webkitCount": 4,
+            "webkitRSS": 2537,
+            "maxWebRSS": 1727,
+            "pages": 1,
+            "elapsedMs": 5625194
+          },
+          {
+            "completed": 2250,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true,
+            "nodeRSS": 347,
+            "nodeHeap": 203,
+            "webkitCount": 4,
+            "webkitRSS": 2793,
+            "maxWebRSS": 1848,
+            "pages": 1,
+            "elapsedMs": 6525106
+          },
+          {
+            "completed": 2500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true,
+            "nodeRSS": 349,
+            "nodeHeap": 219,
+            "webkitCount": 4,
+            "webkitRSS": 2956,
+            "maxWebRSS": 1959,
+            "pages": 1,
+            "elapsedMs": 7489498
+          },
+          {
+            "completed": 2750,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true,
+            "nodeRSS": 354,
+            "nodeHeap": 208,
+            "webkitCount": 4,
+            "webkitRSS": 3130,
+            "maxWebRSS": 2079,
+            "pages": 1,
+            "elapsedMs": 8500625
+          },
+          {
+            "completed": 3000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true,
+            "nodeRSS": 354,
+            "nodeHeap": 208,
+            "webkitCount": 4,
+            "webkitRSS": 3282,
+            "maxWebRSS": 2191,
+            "pages": 1,
+            "elapsedMs": 9570172
+          },
+          {
+            "completed": 3250,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true,
+            "nodeRSS": 356,
+            "nodeHeap": 216,
+            "webkitCount": 4,
+            "webkitRSS": 3453,
+            "maxWebRSS": 2309,
+            "pages": 1,
+            "elapsedMs": 10540857
+          },
+          {
+            "completed": 3500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true,
+            "nodeRSS": 356,
+            "nodeHeap": 209,
+            "webkitCount": 6,
+            "webkitRSS": 3628,
+            "maxWebRSS": 2424,
+            "pages": 1,
+            "elapsedMs": 11649035
+          },
+          {
+            "completed": 3750,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true,
+            "nodeRSS": 356,
+            "nodeHeap": 198,
+            "webkitCount": 4,
+            "webkitRSS": 3787,
+            "maxWebRSS": 2544,
+            "pages": 1,
+            "elapsedMs": 12711344
+          },
+          {
+            "completed": 4000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true,
+            "nodeRSS": 359,
+            "nodeHeap": 216,
+            "webkitCount": 4,
+            "webkitRSS": 3942,
+            "maxWebRSS": 2662,
+            "pages": 1,
+            "elapsedMs": 13849238
+          },
+          {
+            "completed": 4250,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true,
+            "nodeRSS": 359,
+            "nodeHeap": 221,
+            "webkitCount": 4,
+            "webkitRSS": 4303,
+            "maxWebRSS": 2812,
+            "pages": 1,
+            "elapsedMs": 15100770
+          },
+          {
+            "completed": 4500,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true,
+            "nodeRSS": 360,
+            "nodeHeap": 215,
+            "webkitCount": 4,
+            "webkitRSS": 4455,
+            "maxWebRSS": 2929,
+            "pages": 1,
+            "elapsedMs": 16463144
+          },
+          {
+            "completed": 4750,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true,
+            "nodeRSS": 359,
+            "nodeHeap": 204,
+            "webkitCount": 4,
+            "webkitRSS": 4625,
+            "maxWebRSS": 3046,
+            "pages": 1,
+            "elapsedMs": 17889733
+          },
+          {
+            "completed": 5000,
+            "nodes": 547,
+            "overflow": 0,
+            "workers": true,
+            "nodeRSS": 360,
+            "nodeHeap": 220,
+            "webkitCount": 4,
+            "webkitRSS": 4773,
+            "maxWebRSS": 3151,
+            "pages": 1,
+            "elapsedMs": 19157877
+          }
+        ],
+        "revision": "645ee32c24d368fb8a4c45df9d7af2cd7be1cd26"
+      }
+    }
+  ],
+  "earlierMac": {
+    "summary": {
+      "profile": "macos",
+      "phase": "session",
+      "app": "b99391190161f86548f0b71a94b07a1f2b62420d",
+      "mode": "endurance",
+      "status": "failed",
+      "step": "edit and scan first batch",
+      "completed": 7191,
+      "startedUTC": "2026-12-29T13:55:42.802Z",
+      "endedUTC": "2026-12-29T18:13:14.538Z",
+      "targetMs": 19800000,
+      "elapsedMs": 15451317,
+      "longestMs": 12984,
+      "outside": 0,
+      "errors": 0,
+      "downloads": 0,
+      "medianMs": 1332,
+      "p95Ms": 6672,
+      "firstWindowMs": 1028,
+      "lastWindowMs": null,
+      "segments": {
+        "analyze": [
+          45,
+          null
+        ],
+        "reload": [
+          54,
+          null
+        ],
+        "loadToReady": [
+          121,
+          null
+        ],
+        "scan100": [
+          813,
+          null
+        ],
+        "scan101": [
+          1006,
+          null
+        ],
+        "scan2": [
+          191,
+          null
+        ]
+      },
+      "samples": [
+        {
+          "completed": 1,
+          "nodes": 547,
+          "overflow": 0,
+          "workers": true
+        },
+        {
+          "completed": 500,
+          "nodes": 547,
+          "overflow": 0,
+          "workers": true
+        },
+        {
+          "completed": 1000,
+          "nodes": 547,
+          "overflow": 0,
+          "workers": true
+        },
+        {
+          "completed": 1500,
+          "nodes": 547,
+          "overflow": 0,
+          "workers": true
+        },
+        {
+          "completed": 2000,
+          "nodes": 547,
+          "overflow": 0,
+          "workers": true
+        },
+        {
+          "completed": 2500,
+          "nodes": 547,
+          "overflow": 0,
+          "workers": true
+        },
+        {
+          "completed": 3000,
+          "nodes": 547,
+          "overflow": 0,
+          "workers": true
+        },
+        {
+          "completed": 3500,
+          "nodes": 547,
+          "overflow": 0,
+          "workers": true
+        },
+        {
+          "completed": 4000,
+          "nodes": 547,
+          "overflow": 0,
+          "workers": true
+        },
+        {
+          "completed": 4500,
+          "nodes": 547,
+          "overflow": 0,
+          "workers": true
+        },
+        {
+          "completed": 5000,
+          "nodes": 547,
+          "overflow": 0,
+          "workers": true
+        },
+        {
+          "completed": 5500,
+          "nodes": 547,
+          "overflow": 0,
+          "workers": true
+        },
+        {
+          "completed": 6000,
+          "nodes": 547,
+          "overflow": 0,
+          "workers": true
+        },
+        {
+          "completed": 6500,
+          "nodes": 547,
+          "overflow": 0,
+          "workers": true
+        },
+        {
+          "completed": 7000,
+          "nodes": 547,
+          "overflow": 0,
+          "workers": true
+        }
+      ],
+      "revision": "df9ff7594e6418c8307377b0c84cfd838ebdf81d"
+    },
+    "job": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52533711564/job/162533438971",
+    "failure": "Secondary page crashed while waiting for partial ZIP results"
+  }
+}
