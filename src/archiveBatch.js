@@ -84,7 +84,7 @@ export async function runArchiveBatch(file, analyze, send, limits = DEFAULT_LIMI
   let zip;
   let terminal = {type: "batch-done"};
   try {
-    const directory = await readDirectory(file);
+    const directory = await readDirectory(file, {bufferSmallArchive:true});
     zip = directory.zip;
     const files = directory.files;
     const states = files.map(classify);
