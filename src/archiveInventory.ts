@@ -96,6 +96,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
   let selectedView: HTMLButtonElement | null = null;
   let selectedEntry: Entry | null = null;
   let readWorker: Worker | null = null;
+  let scheduledRead: number | undefined;
   let readTimer: number | undefined;
   let readToken = 0;
   let previewSource: string | null = null;
@@ -120,12 +121,14 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
   function stopRead(): void {
     readToken++;
     window.clearTimeout(readTimer);
+    window.clearTimeout(scheduledRead);
+    scheduledRead = undefined;
     readWorker?.terminate();
     readWorker = null;
     panel.dataset.preview = "idle";
     openSource.disabled = isReloadRequired();
   }
-  document.addEventListener("sentinel-archive-operation", () => { if (readWorker) stopRead(); });
+  document.addEventListener("sentinel-archive-operation", () => { if (readWorker || scheduledRead !== undefined) stopRead(); });
   function sourceMessage(text: string): void {
     sourceStatus.textContent = text;
     sourceStatus.hidden = false;
@@ -814,7 +817,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     if (isReloadRequired()) { sourceMessage(RELOAD_REQUIRED_MESSAGE); return; }
     const entry = selectedEntry;
     const file = selectedFile;
-    if (!entry || !file || !entry.result || readWorker || openSource.hidden) return;
+    if (!entry || !file || !entry.result || readWorker || scheduledRead !== undefined || openSource.hidden) return;
     if (integrity.isRunning() || panel.dataset.scan === "running") { sourceMessage("Wait for the current archive operation to finish before opening source."); return; }
     const isText = entry.result.status === "Failed" || (entry.kind || entry.result.kind || "source") !== "source";
     if (isText && previewSource !== null) { showTextPreview(previewSource); return; }
@@ -832,24 +835,30 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
       sourceMessage("Could not read this source file safely. Your editor and ZIP report are unchanged.");
       verifyReadyAfterFailure();
     };
-    try {
-      const instance = readWorker = new Worker(new URL(baseUrl + "archive-analysis-worker.js",window.location.origin),{name:"sentinel-ir-archive-source"});
-      readTimer = window.setTimeout(fail, INVENTORY_TIMEOUT_MS);
-      instance.onmessage = event => {
-        if (token !== readToken || selectedEntry !== entry) return;
-        const message = event.data;
-        if (message?.type !== "source" || message.name !== entry.name || typeof message.source !== "string"
-          || new TextEncoder().encode(message.source).length > 2 * 1024 * 1024) { fail(); return; }
-        stopRead();
-        if (isText) { previewSource = message.source; showTextPreview(message.source); sourceMessage("Local text preview opened. No source was sent or executed."); }
-        else if (openEditor(entry.name,message.source,expectedEditorRevision))
-          sourceMessage("Opened in source editor. The ZIP report is unchanged.");
-        else sourceMessage("Editor unchanged. Open the source again if you want to replace the current code.");
-      };
-      instance.onerror = event => { event.preventDefault(); fail(); };
-      instance.onmessageerror = fail;
-      instance.postMessage({type:"read-source",file,index,name:entry.name});
-    } catch { fail(); }
+    // A replacement may already be queued. Give it a chance to cancel
+    // this selection before starting a worker or sending the previous ZIP.
+    readTimer = window.setTimeout(fail, INVENTORY_TIMEOUT_MS);
+    scheduledRead = window.setTimeout(() => {
+      scheduledRead = undefined;
+      if (token !== readToken || selectedEntry !== entry || selectedFile !== file) return;
+      try {
+        const instance = readWorker = new Worker(new URL(baseUrl + "archive-analysis-worker.js",window.location.origin),{name:"sentinel-ir-archive-source"});
+        instance.onmessage = event => {
+          if (token !== readToken || selectedEntry !== entry) return;
+          const message = event.data;
+          if (message?.type !== "source" || message.name !== entry.name || typeof message.source !== "string"
+            || new TextEncoder().encode(message.source).length > 2 * 1024 * 1024) { fail(); return; }
+          stopRead();
+          if (isText) { previewSource = message.source; showTextPreview(message.source); sourceMessage("Local text preview opened. No source was sent or executed."); }
+          else if (openEditor(entry.name,message.source,expectedEditorRevision))
+            sourceMessage("Opened in source editor. The ZIP report is unchanged.");
+          else sourceMessage("Editor unchanged. Open the source again if you want to replace the current code.");
+        };
+        instance.onerror = event => { event.preventDefault(); fail(); };
+        instance.onmessageerror = fail;
+        instance.postMessage({type:"read-source",file,index,name:entry.name});
+      } catch { fail(); }
+    }, 0);
   });
   $("archive-back-to-list").addEventListener("click", () => {
     hideIR();
