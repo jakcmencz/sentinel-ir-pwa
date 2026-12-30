@@ -131,7 +131,30 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     sourceStatus.hidden = false;
   }
 
-  function stop(): void {
+  // Experimental, synthetic inputs only. Keep at most one initialized batch
+  // worker. Inventory and source reads remain independent and single-use.
+  let idleBatch: Worker | null = null;
+  let idleTimer: number | undefined;
+  let uses = 0;
+  function dropIdle(): void {
+    window.clearTimeout(idleTimer);
+    idleBatch?.terminate();
+    idleBatch = null;
+  }
+  window.addEventListener("pagehide", dropIdle);
+  document.addEventListener(RELOAD_REQUIRED_EVENT, dropIdle);
+  function takeBatch(): Worker {
+    window.clearTimeout(idleTimer);
+    if (idleBatch) {
+      const current = idleBatch;
+      idleBatch = null;
+      uses++;
+      return current;
+    }
+    uses = 1;
+    return new Worker(new URL(baseUrl + "archive-analysis-worker.js", window.location.origin), { name: "sentinel-ir-archive-analysis" });
+  }
+  function stop(completeBatch=false): void {
     if (progressFrame !== undefined) cancelAnimationFrame(progressFrame);
     progressFrame = undefined;
     window.clearTimeout(summaryTimer);
@@ -139,7 +162,10 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     window.clearTimeout(timer);
     if (worker) {
       worker.onmessage = worker.onerror = worker.onmessageerror = null;
-      worker.terminate();
+      if (completeBatch && uses < 64 && !isReloadRequired()) {
+        idleBatch = worker;
+        idleTimer = window.setTimeout(dropIdle, 30_000);
+      } else worker.terminate();
       worker = null;
     }
   }
@@ -643,8 +669,8 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
 
   function finishScan(message: string, interrupted = false): void {
     revision++;
-    stop();
     const c = counts();
+    stop(!interrupted && !c.failed && c.processed === c.candidates);
     panel.dataset.scan = interrupted || c.processed !== c.candidates || c.skipped > 0 ? "partial" : "finished";
     $("archive-detail-title").textContent = "View file results (" + entries.length + ")";
     state.textContent = !interrupted && c.inspected === 0
@@ -715,7 +741,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     renderSummary();
     renderPage();
     try {
-      const instance = worker = new Worker(new URL(baseUrl + "archive-analysis-worker.js", window.location.origin), { name: "sentinel-ir-archive-analysis" });
+      const instance = worker = takeBatch();
       timer = window.setTimeout(() => {
         if (token === revision) scanFailure("Analysis timed out. Completed results are kept; remaining files were not analyzed.");
       }, BATCH_TIMEOUT_MS);
