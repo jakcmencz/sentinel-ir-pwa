@@ -1,0 +1,5508 @@
+{
+  "revision": "eab12861fec0968ee06d4c121008a226dadfb4e2",
+  "date": "2026-12-30",
+  "roundIndexing": "The mobile incident field n starts at zero. The reconstructed ordinal starts at one.",
+  "estimatedBatchPositions": [
+    {
+      "i": 2218,
+      "ordinal": 2219,
+      "k": "B",
+      "batches": 4993,
+      "previous": 64,
+      "ts": 2228575
+    },
+    {
+      "i": 2219,
+      "ordinal": 2220,
+      "k": "A",
+      "batches": 4994,
+      "previous": 0,
+      "ts": 2229130
+    },
+    {
+      "i": 2220,
+      "ordinal": 2221,
+      "k": "A",
+      "batches": 4995,
+      "previous": 0,
+      "ts": 2231679
+    },
+    {
+      "i": 2249,
+      "ordinal": 2250,
+      "k": "B",
+      "batches": 5060,
+      "previous": 64,
+      "ts": 2264027
+    },
+    {
+      "i": 2250,
+      "ordinal": 2251,
+      "k": "A",
+      "batches": 5061,
+      "previous": 0,
+      "ts": 2264467
+    },
+    {
+      "i": 2251,
+      "ordinal": 2252,
+      "k": "A",
+      "batches": 5062,
+      "previous": 0,
+      "ts": 2264938
+    },
+    {
+      "i": 2252,
+      "ordinal": 2253,
+      "k": "A",
+      "batches": 5063,
+      "previous": 0,
+      "ts": 2268670
+    }
+  ],
+  "jobs": [
+    {
+      "label": "diagTag",
+      "branch": "audit/122-offline-reload-isolation",
+      "ref": "75a5dcd6f730de441583884789520987b3e4c12b",
+      "job": "WebKit Intel / selection",
+      "jobId": 163160345067,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52719182174/job/163160345067",
+      "conclusion": "success",
+      "engine": "INFO intel native eab12861 27.2",
+      "host": "Image: macos-26",
+      "results": [
+        {
+          "mode": "native",
+          "n": 500,
+          "mem": [
+            151,
+            169,
+            379,
+            434,
+            440,
+            444,
+            449,
+            449
+          ],
+          "nav": {
+            "stage-beforeunload": 5,
+            "request": 5,
+            "response": 6,
+            "stage-pagehide": 8,
+            "dom": 89,
+            "load": 97,
+            "ready": 175
+          },
+          "errors": 0,
+          "outside": 0,
+          "first": 207,
+          "last": 302
+        },
+        {
+          "mode": "direct",
+          "n": 500,
+          "mem": [
+            156,
+            173,
+            382,
+            435,
+            440,
+            443,
+            447,
+            447
+          ],
+          "nav": {
+            "stage-beforeunload": 5,
+            "request": 5,
+            "response": 7,
+            "stage-pagehide": 8,
+            "dom": 110,
+            "load": 134,
+            "ready": 251
+          },
+          "errors": 0,
+          "outside": 0,
+          "first": 197,
+          "last": 295
+        }
+      ],
+      "incidents": [],
+      "errors": []
+    },
+    {
+      "label": "diagTag",
+      "branch": "audit/122-offline-reload-isolation",
+      "ref": "75a5dcd6f730de441583884789520987b3e4c12b",
+      "job": "WebKit Intel / reader",
+      "jobId": 163160345373,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52719182174/job/163160345373",
+      "conclusion": "success",
+      "engine": "INFO intel inventory eab12861 27.2",
+      "host": "Image: macos-26",
+      "results": [
+        {
+          "mode": "inventory",
+          "n": 500,
+          "mem": [
+            151,
+            157,
+            180,
+            199,
+            217,
+            236,
+            256,
+            256
+          ],
+          "nav": {
+            "stage-beforeunload": 21,
+            "request": 22,
+            "response": 24,
+            "stage-pagehide": 26,
+            "dom": 157,
+            "load": 499,
+            "ready": 908
+          },
+          "errors": 0,
+          "outside": 0,
+          "first": 93,
+          "last": 97
+        },
+        {
+          "mode": "inventoryReuse",
+          "n": 500,
+          "mem": [
+            150,
+            158,
+            163,
+            166,
+            166,
+            174,
+            175,
+            175
+          ],
+          "nav": {
+            "stage-beforeunload": 11,
+            "request": 12,
+            "response": 25,
+            "stage-pagehide": 27,
+            "dom": 202,
+            "load": 203,
+            "ready": 364
+          },
+          "errors": 0,
+          "outside": 0,
+          "first": 14,
+          "last": 10
+        }
+      ],
+      "incidents": [],
+      "errors": []
+    },
+    {
+      "label": "diagTag",
+      "branch": "audit/122-offline-reload-isolation",
+      "ref": "75a5dcd6f730de441583884789520987b3e4c12b",
+      "job": "WebKit Intel / workload",
+      "jobId": 163160345661,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52719182174/job/163160345661",
+      "conclusion": "success",
+      "engine": "INFO intel editor eab12861 27.2",
+      "host": "Image: macos-26",
+      "results": [
+        {
+          "mode": "editor",
+          "n": 500,
+          "mem": [
+            150,
+            154,
+            188,
+            198,
+            205,
+            227,
+            230,
+            230
+          ],
+          "nav": {
+            "stage-beforeunload": 7,
+            "request": 13,
+            "response": 16,
+            "stage-pagehide": 18,
+            "dom": 133,
+            "load": 173,
+            "ready": 333
+          },
+          "errors": 0,
+          "outside": 0,
+          "first": 136,
+          "last": 102
+        },
+        {
+          "mode": "chooser",
+          "n": 500,
+          "mem": [
+            155,
+            156,
+            171,
+            182,
+            183,
+            184,
+            184,
+            184
+          ],
+          "nav": {
+            "stage-beforeunload": 9,
+            "request": 10,
+            "response": 12,
+            "stage-pagehide": 15,
+            "dom": 130,
+            "load": 164,
+            "ready": 337
+          },
+          "errors": 0,
+          "outside": 0,
+          "first": 17,
+          "last": 13
+        },
+        {
+          "mode": "analysis",
+          "n": 500,
+          "mem": [
+            153,
+            169,
+            330,
+            395,
+            399,
+            404,
+            408,
+            408
+          ],
+          "nav": {
+            "stage-beforeunload": 9,
+            "request": 10,
+            "response": 12,
+            "stage-pagehide": 15,
+            "dom": 123,
+            "load": 171,
+            "ready": 325
+          },
+          "errors": 0,
+          "outside": 0,
+          "first": 245,
+          "last": 222
+        }
+      ],
+      "incidents": [],
+      "errors": []
+    },
+    {
+      "label": "probeTag",
+      "branch": "audit/122-worker-lifetime",
+      "ref": "fb3a1a9e5df52d79815f95b1764b48ce351f0c58",
+      "job": "WebKit Intel / lifetime",
+      "jobId": 163164054741,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52720287082/job/163164054741",
+      "conclusion": "success",
+      "engine": "INFO intel sixteen eab12861 27.2",
+      "host": "Image: macos-26",
+      "results": [
+        {
+          "mode": "sixteen",
+          "n": 1200,
+          "mem": [
+            153,
+            180,
+            218,
+            236,
+            251,
+            269,
+            287,
+            305,
+            321,
+            337,
+            356,
+            372,
+            390,
+            406,
+            406
+          ],
+          "nav": {
+            "stage-beforeunload": 16,
+            "request": 16,
+            "response": 18,
+            "stage-pagehide": 22,
+            "dom": 218,
+            "load": 241,
+            "ready": 425
+          },
+          "errors": 0,
+          "outside": 0,
+          "first": 43,
+          "last": 41
+        },
+        {
+          "mode": "fresh",
+          "n": 1200,
+          "mem": [
+            158,
+            186,
+            399,
+            417,
+            423,
+            430,
+            438,
+            443,
+            450,
+            457,
+            462,
+            468,
+            474,
+            482,
+            482
+          ],
+          "nav": {
+            "stage-beforeunload": 9,
+            "request": 10,
+            "response": 13,
+            "stage-pagehide": 15,
+            "dom": 160,
+            "load": 176,
+            "ready": 293
+          },
+          "errors": 0,
+          "outside": 0,
+          "first": 418,
+          "last": 287
+        }
+      ],
+      "incidents": [],
+      "errors": []
+    },
+    {
+      "label": "testTag",
+      "branch": "audit/122-offline-switch-120min",
+      "ref": "f8c9e08ef0c06fec99479a6e476de421e94fe506",
+      "job": "ios / macos-15",
+      "jobId": 163163436588,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52720100784/job/163163436588",
+      "conclusion": "cancelled",
+      "incidents": [],
+      "errors": []
+    },
+    {
+      "label": "testTag",
+      "branch": "audit/122-offline-switch-120min",
+      "ref": "f8c9e08ef0c06fec99479a6e476de421e94fe506",
+      "job": "linux / ubuntu-latest",
+      "jobId": 163163436992,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52720100784/job/163163436992",
+      "conclusion": "failure",
+      "engine": "ENGINE linux linux 162.0.1",
+      "host": "Image: ubuntu-26.04",
+      "summary": {
+        "profile": "linux",
+        "status": "failed",
+        "app": "eab12861fec0968ee06d4c121008a226dadfb4e2",
+        "step": "same name, pending read and editor refusal",
+        "completed": 3985,
+        "elapsedMs": 2063515,
+        "targetMs": 7200000,
+        "errors": 0,
+        "outside": 0,
+        "downloads": 0,
+        "overflows": 0,
+        "secondary": 250,
+        "big": 997,
+        "boundary": 499,
+        "nav": {},
+        "segments": {
+          "ms": [
+            437,
+            null
+          ],
+          "scanMs": [
+            130,
+            null
+          ],
+          "replaceMs": [
+            102,
+            null
+          ]
+        },
+        "medianMs": 439,
+        "p95Ms": 1048,
+        "startUTC": "2026-12-30T09:21:21.246Z",
+        "endUTC": "2026-12-30T09:55:44.762Z"
+      },
+      "samples": [
+        {
+          "completed": 1,
+          "sec": 1,
+          "nodeHeap": 61,
+          "nodes": 551
+        },
+        {
+          "completed": 250,
+          "sec": 124,
+          "nodeHeap": 96,
+          "nodes": 551
+        },
+        {
+          "completed": 500,
+          "sec": 250,
+          "nodeHeap": 139,
+          "nodes": 551
+        },
+        {
+          "completed": 750,
+          "sec": 375,
+          "nodeHeap": 191,
+          "nodes": 551
+        },
+        {
+          "completed": 1000,
+          "sec": 500,
+          "nodeHeap": 208,
+          "nodes": 551
+        },
+        {
+          "completed": 1250,
+          "sec": 625,
+          "nodeHeap": 231,
+          "nodes": 551
+        },
+        {
+          "completed": 1500,
+          "sec": 751,
+          "nodeHeap": 209,
+          "nodes": 551
+        },
+        {
+          "completed": 1750,
+          "sec": 877,
+          "nodeHeap": 230,
+          "nodes": 551
+        },
+        {
+          "completed": 2000,
+          "sec": 1002,
+          "nodeHeap": 222,
+          "nodes": 551
+        },
+        {
+          "completed": 2250,
+          "sec": 1128,
+          "nodeHeap": 234,
+          "nodes": 551
+        },
+        {
+          "completed": 2500,
+          "sec": 1253,
+          "nodeHeap": 226,
+          "nodes": 551
+        },
+        {
+          "completed": 2750,
+          "sec": 1379,
+          "nodeHeap": 223,
+          "nodes": 551
+        },
+        {
+          "completed": 3000,
+          "sec": 1505,
+          "nodeHeap": 202,
+          "nodes": 551
+        },
+        {
+          "completed": 3250,
+          "sec": 1631,
+          "nodeHeap": 231,
+          "nodes": 551
+        },
+        {
+          "completed": 3500,
+          "sec": 1757,
+          "nodeHeap": 229,
+          "nodes": 551
+        },
+        {
+          "completed": 3750,
+          "sec": 1884,
+          "nodeHeap": 221,
+          "nodes": 551
+        }
+      ],
+      "incidents": [],
+      "errors": [
+        "page.evaluate: replace A with B during pending read / scan finished"
+      ]
+    },
+    {
+      "label": "testTag",
+      "branch": "audit/122-offline-switch-120min",
+      "ref": "f8c9e08ef0c06fec99479a6e476de421e94fe506",
+      "job": "android / ubuntu-latest",
+      "jobId": 163163437000,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52720100784/job/163163437000",
+      "conclusion": "success",
+      "engine": "INFO Browser Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+      "host": "Image: ubuntu-26.04",
+      "summary": {
+        "profile": "android",
+        "status": "passed",
+        "app": "eab12861fec0968ee06d4c121008a226dadfb4e2",
+        "step": "completed",
+        "completed": 3816,
+        "elapsedMs": 7205474,
+        "targetMs": 7200000,
+        "errors": 0,
+        "overflows": 0,
+        "hidden": 0,
+        "width": 384,
+        "height": 688,
+        "reloadMs": 829,
+        "large": 954,
+        "boundary": 478,
+        "segments": {
+          "ms": [
+            1703,
+            1811
+          ],
+          "replaceMs": [
+            466,
+            503
+          ],
+          "scanMs": [
+            512,
+            539
+          ]
+        },
+        "medianMs": 1727,
+        "p95Ms": 2691,
+        "longestMs": 9843,
+        "elapsedHost": 7205097,
+        "blocked": 1
+      },
+      "incidents": [],
+      "errors": []
+    },
+    {
+      "label": "testTag",
+      "branch": "audit/122-offline-switch-120min",
+      "ref": "f8c9e08ef0c06fec99479a6e476de421e94fe506",
+      "job": "macos / macos-26-intel",
+      "jobId": 163163437112,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52720100784/job/163163437112",
+      "conclusion": "success",
+      "engine": "ENGINE macos darwin 27.2",
+      "host": "Image: macos-26",
+      "summary": {
+        "profile": "macos",
+        "status": "passed",
+        "app": "eab12861fec0968ee06d4c121008a226dadfb4e2",
+        "step": "final reload",
+        "completed": 5776,
+        "elapsedMs": 7205448,
+        "targetMs": 7200000,
+        "errors": 0,
+        "outside": 0,
+        "downloads": 0,
+        "overflows": 0,
+        "secondary": 361,
+        "big": 1444,
+        "boundary": 722,
+        "nav": {
+          "stage-beforeunload": 41,
+          "request": 42,
+          "response": 44,
+          "stage-pagehide": 53,
+          "dom": 2785,
+          "load": 2890,
+          "ready": 3663
+        },
+        "segments": {
+          "ms": [
+            1208,
+            1290
+          ],
+          "scanMs": [
+            363,
+            356
+          ],
+          "replaceMs": [
+            315,
+            317
+          ]
+        },
+        "medianMs": 1095,
+        "p95Ms": 2456,
+        "startUTC": "2026-12-30T09:22:21.160Z",
+        "endUTC": "2026-12-30T11:22:27.159Z"
+      },
+      "samples": [
+        {
+          "completed": 1,
+          "sec": 6,
+          "nodeHeap": 70,
+          "pid": 2590,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 315,
+          "nodes": 551
+        },
+        {
+          "completed": 250,
+          "sec": 391,
+          "nodeHeap": 175,
+          "pid": 2590,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 534,
+          "nodes": 551
+        },
+        {
+          "completed": 500,
+          "sec": 724,
+          "nodeHeap": 191,
+          "pid": 2590,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 596,
+          "nodes": 551
+        },
+        {
+          "completed": 750,
+          "sec": 1025,
+          "nodeHeap": 189,
+          "pid": 2590,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 641,
+          "nodes": 551
+        },
+        {
+          "completed": 1000,
+          "sec": 1304,
+          "nodeHeap": 187,
+          "pid": 2590,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 711,
+          "nodes": 551
+        },
+        {
+          "completed": 1250,
+          "sec": 1569,
+          "nodeHeap": 177,
+          "pid": 2590,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 753,
+          "nodes": 551
+        },
+        {
+          "completed": 1500,
+          "sec": 1880,
+          "nodeHeap": 186,
+          "pid": 2590,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 798,
+          "nodes": 551
+        },
+        {
+          "completed": 1750,
+          "sec": 2187,
+          "nodeHeap": 185,
+          "pid": 2590,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 834,
+          "nodes": 551
+        },
+        {
+          "completed": 2000,
+          "sec": 2516,
+          "nodeHeap": 176,
+          "pid": 2590,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 872,
+          "nodes": 551
+        },
+        {
+          "completed": 2250,
+          "sec": 2823,
+          "nodeHeap": 180,
+          "pid": 2590,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 912,
+          "nodes": 551
+        },
+        {
+          "completed": 2500,
+          "sec": 3097,
+          "nodeHeap": 206,
+          "pid": 2590,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 946,
+          "nodes": 551
+        },
+        {
+          "completed": 2750,
+          "sec": 3363,
+          "nodeHeap": 202,
+          "pid": 2590,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 983,
+          "nodes": 551
+        },
+        {
+          "completed": 3000,
+          "sec": 3658,
+          "nodeHeap": 195,
+          "pid": 2590,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 988,
+          "nodes": 551
+        },
+        {
+          "completed": 3250,
+          "sec": 3969,
+          "nodeHeap": 185,
+          "pid": 2590,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 993,
+          "nodes": 551
+        },
+        {
+          "completed": 3500,
+          "sec": 4296,
+          "nodeHeap": 185,
+          "pid": 2590,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1002,
+          "nodes": 551
+        },
+        {
+          "completed": 3750,
+          "sec": 4598,
+          "nodeHeap": 197,
+          "pid": 2590,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1011,
+          "nodes": 551
+        },
+        {
+          "completed": 4000,
+          "sec": 4888,
+          "nodeHeap": 191,
+          "pid": 2590,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1023,
+          "nodes": 551
+        },
+        {
+          "completed": 4250,
+          "sec": 5170,
+          "nodeHeap": 198,
+          "pid": 2590,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1036,
+          "nodes": 551
+        },
+        {
+          "completed": 4500,
+          "sec": 5461,
+          "nodeHeap": 200,
+          "pid": 2590,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1056,
+          "nodes": 551
+        },
+        {
+          "completed": 4750,
+          "sec": 5781,
+          "nodeHeap": 195,
+          "pid": 2590,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1068,
+          "nodes": 551
+        },
+        {
+          "completed": 5000,
+          "sec": 6110,
+          "nodeHeap": 184,
+          "pid": 2590,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1082,
+          "nodes": 551
+        },
+        {
+          "completed": 5250,
+          "sec": 6453,
+          "nodeHeap": 177,
+          "pid": 2590,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1102,
+          "nodes": 551
+        },
+        {
+          "completed": 5500,
+          "sec": 6792,
+          "nodeHeap": 192,
+          "pid": 2590,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1114,
+          "nodes": 551
+        },
+        {
+          "completed": 5750,
+          "sec": 7163,
+          "nodeHeap": 199,
+          "pid": 2590,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1126,
+          "nodes": 551
+        }
+      ],
+      "incidents": [],
+      "errors": []
+    },
+    {
+      "label": "testTag",
+      "branch": "audit/122-offline-switch-120min",
+      "ref": "f8c9e08ef0c06fec99479a6e476de421e94fe506",
+      "job": "desktop / ubuntu-latest",
+      "jobId": 163163437169,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52720100784/job/163163437169",
+      "conclusion": "success",
+      "engine": "ENGINE desktop linux 161.0.8219.4",
+      "host": "Image: ubuntu-26.04",
+      "summary": {
+        "profile": "desktop",
+        "status": "passed",
+        "app": "eab12861fec0968ee06d4c121008a226dadfb4e2",
+        "step": "final reload",
+        "completed": 10132,
+        "elapsedMs": 7201197,
+        "targetMs": 7200000,
+        "errors": 0,
+        "outside": 0,
+        "downloads": 0,
+        "overflows": 0,
+        "secondary": 634,
+        "big": 2533,
+        "boundary": 1268,
+        "nav": {
+          "stage-beforeunload": 6,
+          "request": 6,
+          "response": 14,
+          "dom": 165,
+          "load": 252,
+          "ready": 356
+        },
+        "segments": {
+          "ms": [
+            655,
+            663
+          ],
+          "scanMs": [
+            190,
+            192
+          ],
+          "replaceMs": [
+            102,
+            117
+          ]
+        },
+        "medianMs": 659,
+        "p95Ms": 1090,
+        "startUTC": "2026-12-30T09:21:34.196Z",
+        "endUTC": "2026-12-30T11:21:35.398Z"
+      },
+      "samples": [
+        {
+          "completed": 1,
+          "sec": 1,
+          "nodeHeap": 62,
+          "nodes": 551
+        },
+        {
+          "completed": 250,
+          "sec": 177,
+          "nodeHeap": 81,
+          "nodes": 551
+        },
+        {
+          "completed": 500,
+          "sec": 352,
+          "nodeHeap": 130,
+          "nodes": 551
+        },
+        {
+          "completed": 750,
+          "sec": 526,
+          "nodeHeap": 178,
+          "nodes": 551
+        },
+        {
+          "completed": 1000,
+          "sec": 702,
+          "nodeHeap": 182,
+          "nodes": 551
+        },
+        {
+          "completed": 1250,
+          "sec": 879,
+          "nodeHeap": 187,
+          "nodes": 551
+        },
+        {
+          "completed": 1500,
+          "sec": 1056,
+          "nodeHeap": 170,
+          "nodes": 551
+        },
+        {
+          "completed": 1750,
+          "sec": 1232,
+          "nodeHeap": 179,
+          "nodes": 551
+        },
+        {
+          "completed": 2000,
+          "sec": 1408,
+          "nodeHeap": 173,
+          "nodes": 551
+        },
+        {
+          "completed": 2250,
+          "sec": 1583,
+          "nodeHeap": 181,
+          "nodes": 551
+        },
+        {
+          "completed": 2500,
+          "sec": 1760,
+          "nodeHeap": 189,
+          "nodes": 551
+        },
+        {
+          "completed": 2750,
+          "sec": 1936,
+          "nodeHeap": 191,
+          "nodes": 551
+        },
+        {
+          "completed": 3000,
+          "sec": 2112,
+          "nodeHeap": 172,
+          "nodes": 551
+        },
+        {
+          "completed": 3250,
+          "sec": 2291,
+          "nodeHeap": 180,
+          "nodes": 551
+        },
+        {
+          "completed": 3500,
+          "sec": 2471,
+          "nodeHeap": 187,
+          "nodes": 551
+        },
+        {
+          "completed": 3750,
+          "sec": 2649,
+          "nodeHeap": 187,
+          "nodes": 551
+        },
+        {
+          "completed": 4000,
+          "sec": 2829,
+          "nodeHeap": 199,
+          "nodes": 551
+        },
+        {
+          "completed": 4250,
+          "sec": 3009,
+          "nodeHeap": 200,
+          "nodes": 551
+        },
+        {
+          "completed": 4500,
+          "sec": 3188,
+          "nodeHeap": 188,
+          "nodes": 551
+        },
+        {
+          "completed": 4750,
+          "sec": 3365,
+          "nodeHeap": 190,
+          "nodes": 551
+        },
+        {
+          "completed": 5000,
+          "sec": 3541,
+          "nodeHeap": 189,
+          "nodes": 551
+        },
+        {
+          "completed": 5250,
+          "sec": 3720,
+          "nodeHeap": 198,
+          "nodes": 551
+        },
+        {
+          "completed": 5500,
+          "sec": 3898,
+          "nodeHeap": 177,
+          "nodes": 551
+        },
+        {
+          "completed": 5750,
+          "sec": 4076,
+          "nodeHeap": 187,
+          "nodes": 551
+        },
+        {
+          "completed": 6000,
+          "sec": 4257,
+          "nodeHeap": 183,
+          "nodes": 551
+        },
+        {
+          "completed": 6250,
+          "sec": 4439,
+          "nodeHeap": 186,
+          "nodes": 551
+        },
+        {
+          "completed": 6500,
+          "sec": 4621,
+          "nodeHeap": 198,
+          "nodes": 551
+        },
+        {
+          "completed": 6750,
+          "sec": 4800,
+          "nodeHeap": 199,
+          "nodes": 551
+        },
+        {
+          "completed": 7000,
+          "sec": 4977,
+          "nodeHeap": 201,
+          "nodes": 551
+        },
+        {
+          "completed": 7250,
+          "sec": 5152,
+          "nodeHeap": 203,
+          "nodes": 551
+        },
+        {
+          "completed": 7500,
+          "sec": 5329,
+          "nodeHeap": 209,
+          "nodes": 551
+        },
+        {
+          "completed": 7750,
+          "sec": 5506,
+          "nodeHeap": 195,
+          "nodes": 551
+        },
+        {
+          "completed": 8000,
+          "sec": 5682,
+          "nodeHeap": 202,
+          "nodes": 551
+        },
+        {
+          "completed": 8250,
+          "sec": 5860,
+          "nodeHeap": 208,
+          "nodes": 551
+        },
+        {
+          "completed": 8500,
+          "sec": 6036,
+          "nodeHeap": 202,
+          "nodes": 551
+        },
+        {
+          "completed": 8750,
+          "sec": 6215,
+          "nodeHeap": 208,
+          "nodes": 551
+        },
+        {
+          "completed": 9000,
+          "sec": 6393,
+          "nodeHeap": 214,
+          "nodes": 551
+        },
+        {
+          "completed": 9250,
+          "sec": 6570,
+          "nodeHeap": 208,
+          "nodes": 551
+        },
+        {
+          "completed": 9500,
+          "sec": 6748,
+          "nodeHeap": 202,
+          "nodes": 551
+        },
+        {
+          "completed": 9750,
+          "sec": 6927,
+          "nodeHeap": 212,
+          "nodes": 551
+        },
+        {
+          "completed": 10000,
+          "sec": 7107,
+          "nodeHeap": 215,
+          "nodes": 551
+        }
+      ],
+      "incidents": [],
+      "errors": []
+    },
+    {
+      "label": "testTag",
+      "branch": "audit/122-offline-switch-120min",
+      "ref": "f8c9e08ef0c06fec99479a6e476de421e94fe506",
+      "job": "apple / macos-latest",
+      "jobId": 163163437185,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52720100784/job/163163437185",
+      "conclusion": "cancelled",
+      "incidents": [],
+      "errors": []
+    },
+    {
+      "label": "testTag",
+      "branch": "audit/122-offline-switch-120min",
+      "ref": "f8c9e08ef0c06fec99479a6e476de421e94fe506",
+      "job": "windows / windows-latest",
+      "jobId": 163163437662,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52720100784/job/163163437662",
+      "conclusion": "success",
+      "engine": "ENGINE windows win32 161.0.8219.4",
+      "host": "Image: windows-2025-vs2026",
+      "summary": {
+        "profile": "windows",
+        "status": "passed",
+        "app": "eab12861fec0968ee06d4c121008a226dadfb4e2",
+        "step": "final reload",
+        "completed": 9644,
+        "elapsedMs": 7203383,
+        "targetMs": 7200000,
+        "errors": 0,
+        "outside": 0,
+        "downloads": 0,
+        "overflows": 0,
+        "secondary": 603,
+        "big": 2411,
+        "boundary": 1206,
+        "nav": {
+          "stage-beforeunload": 12,
+          "request": 16,
+          "response": 17,
+          "dom": 127,
+          "load": 127,
+          "ready": 1251
+        },
+        "segments": {
+          "ms": [
+            661,
+            662
+          ],
+          "scanMs": [
+            222,
+            223
+          ],
+          "replaceMs": [
+            131,
+            131
+          ]
+        },
+        "medianMs": 653,
+        "p95Ms": 1341,
+        "startUTC": "2026-12-30T09:22:04.367Z",
+        "endUTC": "2026-12-30T11:22:07.690Z"
+      },
+      "samples": [
+        {
+          "completed": 1,
+          "sec": 1,
+          "nodeHeap": 63,
+          "nodes": 551
+        },
+        {
+          "completed": 250,
+          "sec": 189,
+          "nodeHeap": 82,
+          "nodes": 551
+        },
+        {
+          "completed": 500,
+          "sec": 373,
+          "nodeHeap": 131,
+          "nodes": 551
+        },
+        {
+          "completed": 750,
+          "sec": 576,
+          "nodeHeap": 174,
+          "nodes": 551
+        },
+        {
+          "completed": 1000,
+          "sec": 762,
+          "nodeHeap": 183,
+          "nodes": 551
+        },
+        {
+          "completed": 1250,
+          "sec": 948,
+          "nodeHeap": 181,
+          "nodes": 551
+        },
+        {
+          "completed": 1500,
+          "sec": 1133,
+          "nodeHeap": 188,
+          "nodes": 551
+        },
+        {
+          "completed": 1750,
+          "sec": 1319,
+          "nodeHeap": 170,
+          "nodes": 551
+        },
+        {
+          "completed": 2000,
+          "sec": 1503,
+          "nodeHeap": 184,
+          "nodes": 551
+        },
+        {
+          "completed": 2250,
+          "sec": 1687,
+          "nodeHeap": 184,
+          "nodes": 551
+        },
+        {
+          "completed": 2500,
+          "sec": 1873,
+          "nodeHeap": 182,
+          "nodes": 551
+        },
+        {
+          "completed": 2750,
+          "sec": 2056,
+          "nodeHeap": 190,
+          "nodes": 551
+        },
+        {
+          "completed": 3000,
+          "sec": 2240,
+          "nodeHeap": 180,
+          "nodes": 551
+        },
+        {
+          "completed": 3250,
+          "sec": 2425,
+          "nodeHeap": 177,
+          "nodes": 551
+        },
+        {
+          "completed": 3500,
+          "sec": 2608,
+          "nodeHeap": 181,
+          "nodes": 551
+        },
+        {
+          "completed": 3750,
+          "sec": 2793,
+          "nodeHeap": 191,
+          "nodes": 551
+        },
+        {
+          "completed": 4000,
+          "sec": 2978,
+          "nodeHeap": 195,
+          "nodes": 551
+        },
+        {
+          "completed": 4250,
+          "sec": 3164,
+          "nodeHeap": 200,
+          "nodes": 551
+        },
+        {
+          "completed": 4500,
+          "sec": 3349,
+          "nodeHeap": 205,
+          "nodes": 551
+        },
+        {
+          "completed": 4750,
+          "sec": 3556,
+          "nodeHeap": 190,
+          "nodes": 551
+        },
+        {
+          "completed": 5000,
+          "sec": 3739,
+          "nodeHeap": 183,
+          "nodes": 551
+        },
+        {
+          "completed": 5250,
+          "sec": 3928,
+          "nodeHeap": 193,
+          "nodes": 551
+        },
+        {
+          "completed": 5500,
+          "sec": 4112,
+          "nodeHeap": 194,
+          "nodes": 551
+        },
+        {
+          "completed": 5750,
+          "sec": 4297,
+          "nodeHeap": 201,
+          "nodes": 551
+        },
+        {
+          "completed": 6000,
+          "sec": 4480,
+          "nodeHeap": 205,
+          "nodes": 551
+        },
+        {
+          "completed": 6250,
+          "sec": 4663,
+          "nodeHeap": 210,
+          "nodes": 551
+        },
+        {
+          "completed": 6500,
+          "sec": 4848,
+          "nodeHeap": 188,
+          "nodes": 551
+        },
+        {
+          "completed": 6750,
+          "sec": 5032,
+          "nodeHeap": 209,
+          "nodes": 551
+        },
+        {
+          "completed": 7000,
+          "sec": 5215,
+          "nodeHeap": 202,
+          "nodes": 551
+        },
+        {
+          "completed": 7250,
+          "sec": 5400,
+          "nodeHeap": 200,
+          "nodes": 551
+        },
+        {
+          "completed": 7500,
+          "sec": 5584,
+          "nodeHeap": 210,
+          "nodes": 551
+        },
+        {
+          "completed": 7750,
+          "sec": 5769,
+          "nodeHeap": 195,
+          "nodes": 551
+        },
+        {
+          "completed": 8000,
+          "sec": 5954,
+          "nodeHeap": 193,
+          "nodes": 551
+        },
+        {
+          "completed": 8250,
+          "sec": 6138,
+          "nodeHeap": 213,
+          "nodes": 551
+        },
+        {
+          "completed": 8500,
+          "sec": 6322,
+          "nodeHeap": 205,
+          "nodes": 551
+        },
+        {
+          "completed": 8750,
+          "sec": 6507,
+          "nodeHeap": 211,
+          "nodes": 551
+        },
+        {
+          "completed": 9000,
+          "sec": 6692,
+          "nodeHeap": 212,
+          "nodes": 551
+        },
+        {
+          "completed": 9250,
+          "sec": 6878,
+          "nodeHeap": 202,
+          "nodes": 551
+        },
+        {
+          "completed": 9500,
+          "sec": 7093,
+          "nodeHeap": 206,
+          "nodes": 551
+        }
+      ],
+      "incidents": [],
+      "errors": []
+    },
+    {
+      "label": "appleTag",
+      "branch": "audit/122-switch-apple",
+      "ref": "419954dd88e91db4899126f661bbd020bde53bd1",
+      "job": "apple / macos-latest",
+      "jobId": 163171906572,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52722620441/job/163171906572",
+      "conclusion": "failure",
+      "engine": "ENGINE apple darwin 27.2",
+      "host": "Image: macos-26-arm64",
+      "summary": {
+        "profile": "apple",
+        "status": "failed",
+        "app": "eab12861fec0968ee06d4c121008a226dadfb4e2",
+        "step": "same name, pending read and editor refusal",
+        "completed": 7598,
+        "elapsedMs": 6199069,
+        "targetMs": 7200000,
+        "errors": 1,
+        "outside": 0,
+        "downloads": 0,
+        "overflows": 0,
+        "secondary": 475,
+        "big": 1900,
+        "boundary": 950,
+        "nav": {},
+        "segments": {
+          "ms": [
+            728,
+            null
+          ],
+          "scanMs": [
+            219,
+            null
+          ],
+          "replaceMs": [
+            172,
+            null
+          ]
+        },
+        "medianMs": 725,
+        "p95Ms": 1535,
+        "startUTC": "2026-12-30T09:47:07.584Z",
+        "endUTC": "2026-12-30T11:30:26.738Z"
+      },
+      "samples": [
+        {
+          "completed": 1,
+          "sec": 2,
+          "nodeHeap": 70,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 345,
+          "nodes": 551
+        },
+        {
+          "completed": 250,
+          "sec": 208,
+          "nodeHeap": 212,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 552,
+          "nodes": 551
+        },
+        {
+          "completed": 500,
+          "sec": 407,
+          "nodeHeap": 198,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 603,
+          "nodes": 551
+        },
+        {
+          "completed": 750,
+          "sec": 623,
+          "nodeHeap": 208,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 646,
+          "nodes": 551
+        },
+        {
+          "completed": 1000,
+          "sec": 818,
+          "nodeHeap": 185,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 737,
+          "nodes": 551
+        },
+        {
+          "completed": 1250,
+          "sec": 1003,
+          "nodeHeap": 217,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 774,
+          "nodes": 551
+        },
+        {
+          "completed": 1500,
+          "sec": 1168,
+          "nodeHeap": 189,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 817,
+          "nodes": 551
+        },
+        {
+          "completed": 1750,
+          "sec": 1354,
+          "nodeHeap": 222,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 855,
+          "nodes": 551
+        },
+        {
+          "completed": 2000,
+          "sec": 1538,
+          "nodeHeap": 178,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 890,
+          "nodes": 551
+        },
+        {
+          "completed": 2250,
+          "sec": 1731,
+          "nodeHeap": 223,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 927,
+          "nodes": 551
+        },
+        {
+          "completed": 2500,
+          "sec": 1934,
+          "nodeHeap": 204,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 924,
+          "nodes": 551
+        },
+        {
+          "completed": 2750,
+          "sec": 2149,
+          "nodeHeap": 183,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 963,
+          "nodes": 551
+        },
+        {
+          "completed": 3000,
+          "sec": 2347,
+          "nodeHeap": 214,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 962,
+          "nodes": 551
+        },
+        {
+          "completed": 3250,
+          "sec": 2546,
+          "nodeHeap": 222,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 971,
+          "nodes": 551
+        },
+        {
+          "completed": 3500,
+          "sec": 2745,
+          "nodeHeap": 198,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 977,
+          "nodes": 551
+        },
+        {
+          "completed": 3750,
+          "sec": 2941,
+          "nodeHeap": 218,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 987,
+          "nodes": 551
+        },
+        {
+          "completed": 4000,
+          "sec": 3127,
+          "nodeHeap": 224,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 987,
+          "nodes": 551
+        },
+        {
+          "completed": 4250,
+          "sec": 3334,
+          "nodeHeap": 188,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 988,
+          "nodes": 551
+        },
+        {
+          "completed": 4500,
+          "sec": 3535,
+          "nodeHeap": 227,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 987,
+          "nodes": 551
+        },
+        {
+          "completed": 4750,
+          "sec": 3743,
+          "nodeHeap": 183,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 994,
+          "nodes": 551
+        },
+        {
+          "completed": 5000,
+          "sec": 3918,
+          "nodeHeap": 215,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1009,
+          "nodes": 551
+        },
+        {
+          "completed": 5250,
+          "sec": 4116,
+          "nodeHeap": 213,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1042,
+          "nodes": 551
+        },
+        {
+          "completed": 5500,
+          "sec": 4330,
+          "nodeHeap": 190,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1050,
+          "nodes": 551
+        },
+        {
+          "completed": 5750,
+          "sec": 4550,
+          "nodeHeap": 188,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1079,
+          "nodes": 551
+        },
+        {
+          "completed": 6000,
+          "sec": 4761,
+          "nodeHeap": 200,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1106,
+          "nodes": 551
+        },
+        {
+          "completed": 6250,
+          "sec": 4958,
+          "nodeHeap": 210,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1147,
+          "nodes": 551
+        },
+        {
+          "completed": 6500,
+          "sec": 5185,
+          "nodeHeap": 190,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1172,
+          "nodes": 551
+        },
+        {
+          "completed": 6750,
+          "sec": 5416,
+          "nodeHeap": 217,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1165,
+          "nodes": 551
+        },
+        {
+          "completed": 7000,
+          "sec": 5639,
+          "nodeHeap": 225,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1175,
+          "nodes": 551
+        },
+        {
+          "completed": 7250,
+          "sec": 5865,
+          "nodeHeap": 189,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1184,
+          "nodes": 551
+        },
+        {
+          "completed": 7500,
+          "sec": 6109,
+          "nodeHeap": 181,
+          "pid": 1679,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1193,
+          "nodes": 551
+        }
+      ],
+      "incidents": [],
+      "errors": [
+        "CRASH 7598",
+        "page.evaluate: Target page, context or browser has been closed"
+      ]
+    },
+    {
+      "label": "appleTag",
+      "branch": "audit/122-switch-apple",
+      "ref": "419954dd88e91db4899126f661bbd020bde53bd1",
+      "job": "ios / macos-15",
+      "jobId": 163171906922,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52722620441/job/163171906922",
+      "conclusion": "failure",
+      "engine": "INFO Browser Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1",
+      "host": "Image: macos-15-arm64",
+      "summary": {
+        "profile": "ios",
+        "status": "failed",
+        "app": "eab12861fec0968ee06d4c121008a226dadfb4e2",
+        "step": "replace A with B during pending read",
+        "completed": 58,
+        "elapsedMs": 114752,
+        "targetMs": 7200000,
+        "errors": 0,
+        "overflows": 0,
+        "hidden": 0,
+        "width": 393,
+        "height": 659,
+        "error": "Error: replace A with B during pending read / coverage B",
+        "elapsedHost": 114795,
+        "blocked": 1
+      },
+      "incidents": [],
+      "errors": []
+    },
+    {
+      "label": "longTag",
+      "branch": "audit/122-webkit-5500",
+      "ref": "933a60c5d370afb3d18e44653277ea4e5df0f604",
+      "job": "WebKit Intel / matched",
+      "jobId": 163172152157,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52722691924/job/163172152157",
+      "conclusion": "success",
+      "engine": "INFO intel editor eab12861 27.2",
+      "host": "Image: macos-26",
+      "results": [
+        {
+          "mode": "editor",
+          "n": 5500,
+          "mem": [
+            154,
+            157,
+            192,
+            202,
+            206,
+            224,
+            227,
+            238,
+            241,
+            244,
+            248,
+            252,
+            289,
+            292,
+            296,
+            299,
+            302,
+            312,
+            315,
+            319,
+            322,
+            325,
+            328,
+            329,
+            329,
+            330,
+            330,
+            331,
+            332,
+            333,
+            333,
+            334,
+            335,
+            335,
+            335,
+            336,
+            336,
+            337,
+            337,
+            339,
+            339,
+            339,
+            339,
+            340,
+            340,
+            341,
+            341,
+            342,
+            342,
+            343,
+            343,
+            344,
+            345,
+            345,
+            346,
+            347,
+            347,
+            347
+          ],
+          "nav": {
+            "stage-beforeunload": 10,
+            "request": 15,
+            "response": 23,
+            "stage-pagehide": 25,
+            "dom": 184,
+            "load": 204,
+            "ready": 333
+          },
+          "errors": 0,
+          "outside": 0,
+          "first": 104,
+          "last": 100
+        },
+        {
+          "mode": "native",
+          "n": 5500,
+          "mem": [
+            149,
+            166,
+            375,
+            428,
+            434,
+            442,
+            445,
+            450,
+            453,
+            458,
+            461,
+            464,
+            467,
+            471,
+            475,
+            478,
+            483,
+            485,
+            488,
+            492,
+            495,
+            499,
+            503,
+            506,
+            510,
+            513,
+            517,
+            520,
+            523,
+            527,
+            543,
+            546,
+            549,
+            553,
+            555,
+            558,
+            562,
+            566,
+            570,
+            573,
+            576,
+            580,
+            583,
+            586,
+            590,
+            594,
+            598,
+            601,
+            604,
+            608,
+            612,
+            615,
+            618,
+            621,
+            625,
+            628,
+            632,
+            632
+          ],
+          "nav": {
+            "stage-beforeunload": 516,
+            "request": 533,
+            "response": 742,
+            "stage-pagehide": 845,
+            "dom": 4175,
+            "load": 4390,
+            "ready": 4632
+          },
+          "errors": 0,
+          "outside": 0,
+          "first": 323,
+          "last": 322
+        }
+      ],
+      "incidents": [],
+      "errors": []
+    },
+    {
+      "label": "iosTag",
+      "branch": "audit/122-ios-report-details",
+      "ref": "407f5e7bd0be49fd9af375a6e49023fbb973f06c",
+      "job": "ios / macos-15",
+      "jobId": 163182699547,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52725810410/job/163182699547",
+      "conclusion": "failure",
+      "engine": "INFO Browser Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1",
+      "host": "Image: macos-15-arm64",
+      "summary": {
+        "profile": "ios",
+        "status": "failed",
+        "app": "eab12861fec0968ee06d4c121008a226dadfb4e2",
+        "step": "reload from cache with app server disabled",
+        "completed": 0,
+        "elapsedMs": 1324,
+        "targetMs": 7200000,
+        "errors": 0,
+        "overflows": 0,
+        "hidden": 0,
+        "width": 393,
+        "height": 659,
+        "error": "TypeError: Load failed",
+        "elapsedHost": 0,
+        "blocked": 1
+      },
+      "incidents": [],
+      "errors": []
+    },
+    {
+      "label": "linuxTag",
+      "branch": "audit/122-firefox-report-details",
+      "ref": "7b79bd44b4dcf062848c0056832cea0a4013d0c9",
+      "job": "linux / ubuntu-latest",
+      "jobId": 163184649208,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52726387346/job/163184649208",
+      "conclusion": "failure",
+      "engine": "ENGINE linux linux 162.0.1",
+      "host": "Image: ubuntu-26.04",
+      "summary": {
+        "profile": "linux",
+        "status": "failed",
+        "app": "eab12861fec0968ee06d4c121008a226dadfb4e2",
+        "step": "same name, pending read and editor refusal",
+        "incidents": 2,
+        "successful": 3936,
+        "completed": 3937,
+        "elapsedMs": 2335682,
+        "targetMs": 7200000,
+        "errors": 0,
+        "outside": 0,
+        "downloads": 0,
+        "overflows": 0,
+        "secondary": 247,
+        "big": 984,
+        "boundary": 492,
+        "nav": {},
+        "segments": {
+          "ms": [
+            496,
+            null
+          ],
+          "scanMs": [
+            156,
+            null
+          ],
+          "replaceMs": [
+            127,
+            null
+          ]
+        },
+        "medianMs": 494,
+        "p95Ms": 1181,
+        "startUTC": "2026-12-30T10:01:16.690Z",
+        "endUTC": "2026-12-30T10:40:12.374Z"
+      },
+      "samples": [
+        {
+          "completed": 1,
+          "sec": 1,
+          "nodeHeap": 61,
+          "nodes": 551
+        },
+        {
+          "completed": 250,
+          "sec": 136,
+          "nodeHeap": 87,
+          "nodes": 551
+        },
+        {
+          "completed": 500,
+          "sec": 277,
+          "nodeHeap": 140,
+          "nodes": 551
+        },
+        {
+          "completed": 750,
+          "sec": 421,
+          "nodeHeap": 195,
+          "nodes": 551
+        },
+        {
+          "completed": 1000,
+          "sec": 568,
+          "nodeHeap": 210,
+          "nodes": 551
+        },
+        {
+          "completed": 1250,
+          "sec": 718,
+          "nodeHeap": 216,
+          "nodes": 551
+        },
+        {
+          "completed": 1500,
+          "sec": 856,
+          "nodeHeap": 235,
+          "nodes": 551
+        },
+        {
+          "completed": 1750,
+          "sec": 996,
+          "nodeHeap": 209,
+          "nodes": 551
+        },
+        {
+          "completed": 2000,
+          "sec": 1135,
+          "nodeHeap": 228,
+          "nodes": 551
+        },
+        {
+          "completed": 2250,
+          "sec": 1274,
+          "nodeHeap": 231,
+          "nodes": 551
+        },
+        {
+          "completed": 2500,
+          "sec": 1419,
+          "nodeHeap": 231,
+          "nodes": 551
+        },
+        {
+          "completed": 2750,
+          "sec": 1557,
+          "nodeHeap": 204,
+          "nodes": 551
+        },
+        {
+          "completed": 3000,
+          "sec": 1706,
+          "nodeHeap": 225,
+          "nodes": 551
+        },
+        {
+          "completed": 3250,
+          "sec": 1853,
+          "nodeHeap": 226,
+          "nodes": 551
+        },
+        {
+          "completed": 3500,
+          "sec": 1985,
+          "nodeHeap": 202,
+          "nodes": 551
+        },
+        {
+          "completed": 3750,
+          "sec": 2116,
+          "nodeHeap": 222,
+          "nodes": 551
+        }
+      ],
+      "incidents": [
+        {
+          "completed": 3936,
+          "why": "Error: page.evaluate: replace A with B during pending read / scan finished\ncheck@debugger eval code line 377 > eval:6:37\nwait@debugger eval code line 377 > eval:10:23\nasync*scan@debugger eval code line 377 > eval:27:21\nc",
+          "snapshot": {
+            "stage": "replace A with B during pending read",
+            "state": "error",
+            "scan": "idle",
+            "preview": "idle",
+            "status": "ZIP inventory timed out. Try a smaller archive.",
+            "sourceStatus": "",
+            "summary": "",
+            "cache": "ready",
+            "hasEdit": true,
+            "history": [
+              {
+                "n": 3935,
+                "job": "sentinel-ir-archive",
+                "type": "inventory"
+              },
+              {
+                "n": 3935,
+                "job": "sentinel-ir-archive-analysis",
+                "type": "batch-done",
+                "complete": 2
+              },
+              {
+                "n": 3935,
+                "job": "sentinel-ir-archive-source",
+                "type": "source"
+              },
+              {
+                "n": 3935,
+                "job": "sentinel-ir-archive-source",
+                "type": "source"
+              },
+              {
+                "n": 3936,
+                "job": "sentinel-ir-archive",
+                "type": "inventory"
+              },
+              {
+                "n": 3936,
+                "job": "sentinel-ir-archive-analysis",
+                "type": "batch-done",
+                "complete": 100,
+                "notes": [
+                  [
+                    100,
+                    "Skipped",
+                    "File or time budget reached",
+                    null
+                  ]
+                ]
+              },
+              {
+                "n": 3936,
+                "job": "sentinel-ir-archive-analysis",
+                "type": "batch-done",
+                "complete": 1
+              },
+              {
+                "n": 3936,
+                "job": "sentinel-ir-archive-source",
+                "type": "source"
+              },
+              {
+                "n": 3936,
+                "job": "sentinel-ir-archive-source"
+              },
+              {
+                "n": 3936,
+                "job": "sentinel-ir-archive"
+              }
+            ]
+          }
+        },
+        {
+          "completed": 3937,
+          "why": "Error: page.evaluate: choose A / scan finished\ncheck@debugger eval code line 377 > eval:6:37\nwait@debugger eval code line 377 > eval:10:23\nasync*scan@debugger eval code line 377 > eval:27:21\ncycle@debugger eval code line",
+          "snapshot": {
+            "stage": "choose A",
+            "state": "error",
+            "scan": "idle",
+            "preview": "idle",
+            "status": "ZIP inventory timed out. Try a smaller archive.",
+            "sourceStatus": "",
+            "summary": "",
+            "cache": "checking",
+            "hasEdit": false,
+            "history": [
+              {
+                "n": 3935,
+                "job": "sentinel-ir-archive-analysis",
+                "type": "batch-done",
+                "complete": 2
+              },
+              {
+                "n": 3935,
+                "job": "sentinel-ir-archive-source",
+                "type": "source"
+              },
+              {
+                "n": 3935,
+                "job": "sentinel-ir-archive-source",
+                "type": "source"
+              },
+              {
+                "n": 3936,
+                "job": "sentinel-ir-archive",
+                "type": "inventory"
+              },
+              {
+                "n": 3936,
+                "job": "sentinel-ir-archive-analysis",
+                "type": "batch-done",
+                "complete": 100,
+                "notes": [
+                  [
+                    100,
+                    "Skipped",
+                    "File or time budget reached",
+                    null
+                  ]
+                ]
+              },
+              {
+                "n": 3936,
+                "job": "sentinel-ir-archive-analysis",
+                "type": "batch-done",
+                "complete": 1
+              },
+              {
+                "n": 3936,
+                "job": "sentinel-ir-archive-source",
+                "type": "source"
+              },
+              {
+                "n": 3936,
+                "job": "sentinel-ir-archive-source"
+              },
+              {
+                "n": 3936,
+                "job": "sentinel-ir-archive"
+              },
+              {
+                "n": 3937,
+                "job": "sentinel-ir-archive"
+              }
+            ]
+          }
+        }
+      ],
+      "errors": [
+        "page.evaluate: choose A / scan finished"
+      ]
+    },
+    {
+      "label": "iosFinalTag",
+      "branch": "audit/122-ios-checkpoint",
+      "ref": "b49a8b919aed98e6b05b020ae03c151054fdcd79",
+      "job": "ios / macos-15",
+      "jobId": 163204489032,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52727029015/job/163204489032",
+      "conclusion": "failure",
+      "engine": "INFO Browser Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1",
+      "host": "Image: macos-15-arm64",
+      "summary": {
+        "profile": "ios",
+        "status": "failed",
+        "app": "eab12861fec0968ee06d4c121008a226dadfb4e2",
+        "step": "type during pending read",
+        "completed": 15,
+        "elapsedMs": 48589,
+        "targetMs": 7200000,
+        "errors": 0,
+        "overflows": 0,
+        "hidden": 0,
+        "width": 393,
+        "height": 659,
+        "error": "Error: type during pending read / stale read",
+        "deliveryAttempt": 1,
+        "elapsedHost": 48681,
+        "blocked": 1
+      },
+      "incidents": [
+        {
+          "n": 15,
+          "stage": "type during pending read",
+          "reason": "Error: type during pending read / stale read",
+          "status": "No eligible files were inspected successfully. Review the failure or skip reasons in the file inventory.",
+          "summary": "0/2 files fully parsedReview first: 2 files ↓ · Failed0 files checked (0%) across all check types · 2/2 files are analysis candidates (100%) · 0 not eligible · 0 folders0 complete · 0 incomplete · 2 failed · 0 awaiting checksFiles with indicators0Engine signals0 in 0 filesFlagged line locations0 across 2 inspected linesPossible prompt injection0 files · 0 text-pattern matches · 0 engine instruction-name signalsEngine fallback warnings0 files · 0 ",
+          "scan": "finished",
+          "history": [
+            {
+              "n": 14,
+              "job": "sentinel-ir-archive-analysis",
+              "type": "batch-done",
+              "complete": 2
+            },
+            {
+              "n": 14,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 14,
+              "job": "sentinel-ir-archive-source"
+            },
+            {
+              "n": 14,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 14,
+              "job": "sentinel-ir-archive-analysis",
+              "type": "batch-done",
+              "complete": 2
+            },
+            {
+              "n": 14,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 14,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 15,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 15,
+              "job": "sentinel-ir-archive-analysis",
+              "type": "batch-done",
+              "notes": [
+                [
+                  0,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null
+                ],
+                [
+                  1,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null
+                ]
+              ]
+            },
+            {
+              "n": 15,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            }
+          ]
+        }
+      ],
+      "errors": []
+    },
+    {
+      "label": "mixedTag",
+      "branch": "audit/122-mixed-zip-control",
+      "ref": "1c9102e5170e68c7ff4cec0e63ba733294f3e0a9",
+      "job": "WebKit Intel / matched",
+      "jobId": 163191069109,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52728296018/job/163191069109",
+      "conclusion": "success",
+      "engine": "INFO intel native eab12861 27.2",
+      "host": "Image: macos-26",
+      "results": [
+        {
+          "mode": "native",
+          "n": 5500,
+          "mem": [
+            149,
+            166,
+            456,
+            470,
+            478,
+            486,
+            502,
+            508,
+            514,
+            522,
+            528,
+            534,
+            540,
+            548,
+            553,
+            559,
+            565,
+            572,
+            578,
+            585,
+            591,
+            599,
+            605,
+            612,
+            618,
+            626,
+            631,
+            639,
+            645,
+            651,
+            657,
+            664,
+            671,
+            678,
+            684,
+            690,
+            696,
+            702,
+            709,
+            716,
+            721,
+            729,
+            742,
+            747,
+            754,
+            760,
+            767,
+            772,
+            779,
+            785,
+            792,
+            799,
+            805,
+            812,
+            819,
+            826,
+            832,
+            832
+          ],
+          "nav": {
+            "stage-beforeunload": 101,
+            "request": 104,
+            "response": 124,
+            "stage-pagehide": 134,
+            "dom": 1172,
+            "load": 1308,
+            "ready": 1478
+          },
+          "errors": 0,
+          "outside": 0,
+          "first": 889,
+          "last": 343
+        }
+      ],
+      "incidents": [],
+      "errors": []
+    },
+    {
+      "label": "ffTag",
+      "branch": "audit/122-firefox-isolate",
+      "ref": "2147c245434a109683f898333ff36063fdbdcbd2",
+      "job": "Firefox / sessions",
+      "jobId": 163207532329,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52733162131/job/163207532329",
+      "conclusion": "failure",
+      "engine": "ENGINE linux linux 162.0.1",
+      "host": "Image: ubuntu-26.04",
+      "summary": {
+        "profile": "linux",
+        "variant": "sessions",
+        "status": "failed",
+        "app": "eab12861fec0968ee06d4c121008a226dadfb4e2",
+        "step": "same name, pending read and editor refusal",
+        "incidents": 2,
+        "successful": 3872,
+        "completed": 3873,
+        "elapsedMs": 2687549,
+        "targetMs": 7200000,
+        "errors": 0,
+        "outside": 0,
+        "downloads": 0,
+        "overflows": 0,
+        "secondary": 243,
+        "big": 968,
+        "boundary": 484,
+        "nav": {},
+        "segments": {
+          "ms": [
+            547,
+            null
+          ],
+          "scanMs": [
+            156,
+            null
+          ],
+          "replaceMs": [
+            127,
+            null
+          ]
+        },
+        "medianMs": 571,
+        "p95Ms": 1379,
+        "startUTC": "2026-12-30T10:42:51.633Z",
+        "endUTC": "2026-12-30T11:27:39.184Z"
+      },
+      "samples": [
+        {
+          "completed": 1,
+          "maxRSS": 498,
+          "diskMiB": 87092,
+          "sec": 1,
+          "nodeHeap": 61,
+          "nodes": 551
+        },
+        {
+          "completed": 250,
+          "maxRSS": 613,
+          "diskMiB": 87077,
+          "sec": 159,
+          "nodeHeap": 88,
+          "nodes": 551
+        },
+        {
+          "completed": 500,
+          "maxRSS": 619,
+          "diskMiB": 87077,
+          "sec": 319,
+          "nodeHeap": 139,
+          "nodes": 551
+        },
+        {
+          "completed": 750,
+          "maxRSS": 620,
+          "diskMiB": 87077,
+          "sec": 483,
+          "nodeHeap": 190,
+          "nodes": 551
+        },
+        {
+          "completed": 1000,
+          "maxRSS": 642,
+          "diskMiB": 87077,
+          "sec": 646,
+          "nodeHeap": 227,
+          "nodes": 551
+        },
+        {
+          "completed": 1250,
+          "maxRSS": 654,
+          "diskMiB": 87077,
+          "sec": 814,
+          "nodeHeap": 216,
+          "nodes": 551
+        },
+        {
+          "completed": 1500,
+          "maxRSS": 629,
+          "diskMiB": 87077,
+          "sec": 978,
+          "nodeHeap": 236,
+          "nodes": 551
+        },
+        {
+          "completed": 1750,
+          "maxRSS": 658,
+          "diskMiB": 87077,
+          "sec": 1147,
+          "nodeHeap": 215,
+          "nodes": 551
+        },
+        {
+          "completed": 2000,
+          "maxRSS": 613,
+          "diskMiB": 87077,
+          "sec": 1316,
+          "nodeHeap": 207,
+          "nodes": 551
+        },
+        {
+          "completed": 2250,
+          "maxRSS": 617,
+          "diskMiB": 87077,
+          "sec": 1485,
+          "nodeHeap": 231,
+          "nodes": 551
+        },
+        {
+          "completed": 2500,
+          "maxRSS": 627,
+          "diskMiB": 87077,
+          "sec": 1654,
+          "nodeHeap": 227,
+          "nodes": 551
+        },
+        {
+          "completed": 2750,
+          "maxRSS": 635,
+          "diskMiB": 87077,
+          "sec": 1823,
+          "nodeHeap": 228,
+          "nodes": 551
+        },
+        {
+          "completed": 3000,
+          "maxRSS": 644,
+          "diskMiB": 87077,
+          "sec": 1991,
+          "nodeHeap": 224,
+          "nodes": 551
+        },
+        {
+          "completed": 3250,
+          "maxRSS": 694,
+          "diskMiB": 87077,
+          "sec": 2156,
+          "nodeHeap": 229,
+          "nodes": 551
+        },
+        {
+          "completed": 3500,
+          "maxRSS": 705,
+          "diskMiB": 87077,
+          "sec": 2320,
+          "nodeHeap": 205,
+          "nodes": 551
+        },
+        {
+          "completed": 3750,
+          "maxRSS": 745,
+          "diskMiB": 87077,
+          "sec": 2486,
+          "nodeHeap": 224,
+          "nodes": 551
+        }
+      ],
+      "incidents": [
+        {
+          "completed": 3872,
+          "why": "Error: page.evaluate: replace A with B during pending read / scan finished\ncheck@debugger eval code line 377 > eval:6:37\nwait@debugger eval code line 377 > eval:10:23\nasync*scan@debugger eval code line 377 > eval:27:21\nc",
+          "snapshot": {
+            "stage": "replace A with B during pending read",
+            "state": "error",
+            "scan": "idle",
+            "preview": "idle",
+            "status": "ZIP inventory timed out. Try a smaller archive.",
+            "sourceStatus": "",
+            "summary": "",
+            "cache": "ready",
+            "hasEdit": true,
+            "history": [
+              {
+                "n": 3871,
+                "job": "sentinel-ir-archive",
+                "type": "inventory"
+              },
+              {
+                "n": 3871,
+                "job": "sentinel-ir-archive-analysis",
+                "type": "batch-done",
+                "complete": 2
+              },
+              {
+                "n": 3871,
+                "job": "sentinel-ir-archive-source",
+                "type": "source"
+              },
+              {
+                "n": 3871,
+                "job": "sentinel-ir-archive-source",
+                "type": "source"
+              },
+              {
+                "n": 3872,
+                "job": "sentinel-ir-archive",
+                "type": "inventory"
+              },
+              {
+                "n": 3872,
+                "job": "sentinel-ir-archive-analysis",
+                "type": "batch-done",
+                "complete": 100,
+                "notes": [
+                  [
+                    100,
+                    "Skipped",
+                    "File or time budget reached",
+                    null
+                  ]
+                ]
+              },
+              {
+                "n": 3872,
+                "job": "sentinel-ir-archive-analysis",
+                "type": "batch-done",
+                "complete": 1
+              },
+              {
+                "n": 3872,
+                "job": "sentinel-ir-archive-source",
+                "type": "source"
+              },
+              {
+                "n": 3872,
+                "job": "sentinel-ir-archive-source"
+              },
+              {
+                "n": 3872,
+                "job": "sentinel-ir-archive"
+              }
+            ]
+          }
+        },
+        {
+          "completed": 3873,
+          "why": "Error: page.evaluate: choose A / scan finished\ncheck@debugger eval code line 377 > eval:6:37\nwait@debugger eval code line 377 > eval:10:23\nasync*scan@debugger eval code line 377 > eval:27:21\ncycle@debugger eval code line",
+          "snapshot": {
+            "stage": "choose A",
+            "state": "error",
+            "scan": "idle",
+            "preview": "idle",
+            "status": "ZIP inventory timed out. Try a smaller archive.",
+            "sourceStatus": "",
+            "summary": "",
+            "cache": "checking",
+            "hasEdit": false,
+            "history": [
+              {
+                "n": 3871,
+                "job": "sentinel-ir-archive-analysis",
+                "type": "batch-done",
+                "complete": 2
+              },
+              {
+                "n": 3871,
+                "job": "sentinel-ir-archive-source",
+                "type": "source"
+              },
+              {
+                "n": 3871,
+                "job": "sentinel-ir-archive-source",
+                "type": "source"
+              },
+              {
+                "n": 3872,
+                "job": "sentinel-ir-archive",
+                "type": "inventory"
+              },
+              {
+                "n": 3872,
+                "job": "sentinel-ir-archive-analysis",
+                "type": "batch-done",
+                "complete": 100,
+                "notes": [
+                  [
+                    100,
+                    "Skipped",
+                    "File or time budget reached",
+                    null
+                  ]
+                ]
+              },
+              {
+                "n": 3872,
+                "job": "sentinel-ir-archive-analysis",
+                "type": "batch-done",
+                "complete": 1
+              },
+              {
+                "n": 3872,
+                "job": "sentinel-ir-archive-source",
+                "type": "source"
+              },
+              {
+                "n": 3872,
+                "job": "sentinel-ir-archive-source"
+              },
+              {
+                "n": 3872,
+                "job": "sentinel-ir-archive"
+              },
+              {
+                "n": 3873,
+                "job": "sentinel-ir-archive"
+              }
+            ]
+          }
+        }
+      ],
+      "errors": [
+        "page.evaluate: choose A / scan finished"
+      ]
+    },
+    {
+      "label": "ffTag",
+      "branch": "audit/122-firefox-isolate",
+      "ref": "2147c245434a109683f898333ff36063fdbdcbd2",
+      "job": "Firefox / sequential",
+      "jobId": 163207533111,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52733162131/job/163207533111",
+      "conclusion": "success",
+      "engine": "ENGINE linux linux 162.0.1",
+      "host": "Image: ubuntu-26.04",
+      "summary": {
+        "profile": "linux",
+        "variant": "sequential",
+        "status": "passed",
+        "app": "eab12861fec0968ee06d4c121008a226dadfb4e2",
+        "step": "final reload",
+        "incidents": 0,
+        "successful": 9480,
+        "completed": 9480,
+        "elapsedMs": 7201349,
+        "targetMs": 7200000,
+        "errors": 0,
+        "outside": 0,
+        "downloads": 0,
+        "overflows": 0,
+        "secondary": 593,
+        "big": 2370,
+        "boundary": 1186,
+        "nav": {
+          "stage-beforeunload": 4,
+          "request": 12,
+          "response": 13,
+          "stage-pagehide": 17,
+          "dom": 67,
+          "load": 110,
+          "ready": 207
+        },
+        "segments": {
+          "ms": [
+            647,
+            646
+          ],
+          "scanMs": [
+            160,
+            159
+          ],
+          "replaceMs": [
+            128,
+            128
+          ]
+        },
+        "medianMs": 647,
+        "p95Ms": 1475,
+        "startUTC": "2026-12-30T10:42:59.953Z",
+        "endUTC": "2026-12-30T12:43:01.306Z"
+      },
+      "samples": [
+        {
+          "completed": 1,
+          "maxRSS": 494,
+          "diskMiB": 87062,
+          "sec": 1,
+          "nodeHeap": 61,
+          "nodes": 551
+        },
+        {
+          "completed": 250,
+          "maxRSS": 617,
+          "diskMiB": 87061,
+          "sec": 192,
+          "nodeHeap": 93,
+          "nodes": 551
+        },
+        {
+          "completed": 500,
+          "maxRSS": 609,
+          "diskMiB": 87061,
+          "sec": 383,
+          "nodeHeap": 149,
+          "nodes": 551
+        },
+        {
+          "completed": 750,
+          "maxRSS": 615,
+          "diskMiB": 87061,
+          "sec": 567,
+          "nodeHeap": 212,
+          "nodes": 551
+        },
+        {
+          "completed": 1000,
+          "maxRSS": 611,
+          "diskMiB": 87061,
+          "sec": 755,
+          "nodeHeap": 208,
+          "nodes": 551
+        },
+        {
+          "completed": 1250,
+          "maxRSS": 626,
+          "diskMiB": 87061,
+          "sec": 944,
+          "nodeHeap": 220,
+          "nodes": 551
+        },
+        {
+          "completed": 1500,
+          "maxRSS": 648,
+          "diskMiB": 87061,
+          "sec": 1131,
+          "nodeHeap": 222,
+          "nodes": 551
+        },
+        {
+          "completed": 1750,
+          "maxRSS": 625,
+          "diskMiB": 87061,
+          "sec": 1322,
+          "nodeHeap": 231,
+          "nodes": 551
+        },
+        {
+          "completed": 2000,
+          "maxRSS": 560,
+          "diskMiB": 87061,
+          "sec": 1512,
+          "nodeHeap": 229,
+          "nodes": 551
+        },
+        {
+          "completed": 2250,
+          "maxRSS": 627,
+          "diskMiB": 87061,
+          "sec": 1705,
+          "nodeHeap": 218,
+          "nodes": 551
+        },
+        {
+          "completed": 2500,
+          "maxRSS": 630,
+          "diskMiB": 87061,
+          "sec": 1896,
+          "nodeHeap": 220,
+          "nodes": 551
+        },
+        {
+          "completed": 2750,
+          "maxRSS": 615,
+          "diskMiB": 87061,
+          "sec": 2085,
+          "nodeHeap": 246,
+          "nodes": 551
+        },
+        {
+          "completed": 3000,
+          "maxRSS": 607,
+          "diskMiB": 87061,
+          "sec": 2277,
+          "nodeHeap": 225,
+          "nodes": 551
+        },
+        {
+          "completed": 3250,
+          "maxRSS": 619,
+          "diskMiB": 87061,
+          "sec": 2469,
+          "nodeHeap": 235,
+          "nodes": 551
+        },
+        {
+          "completed": 3500,
+          "maxRSS": 569,
+          "diskMiB": 87061,
+          "sec": 2671,
+          "nodeHeap": 211,
+          "nodes": 551
+        },
+        {
+          "completed": 3750,
+          "maxRSS": 629,
+          "diskMiB": 87061,
+          "sec": 2865,
+          "nodeHeap": 218,
+          "nodes": 551
+        },
+        {
+          "completed": 4000,
+          "maxRSS": 625,
+          "diskMiB": 87061,
+          "sec": 3057,
+          "nodeHeap": 244,
+          "nodes": 551
+        },
+        {
+          "completed": 4250,
+          "maxRSS": 575,
+          "diskMiB": 87061,
+          "sec": 3246,
+          "nodeHeap": 224,
+          "nodes": 551
+        },
+        {
+          "completed": 4500,
+          "maxRSS": 628,
+          "diskMiB": 87061,
+          "sec": 3435,
+          "nodeHeap": 232,
+          "nodes": 551
+        },
+        {
+          "completed": 4750,
+          "maxRSS": 627,
+          "diskMiB": 87061,
+          "sec": 3625,
+          "nodeHeap": 214,
+          "nodes": 551
+        },
+        {
+          "completed": 5000,
+          "maxRSS": 638,
+          "diskMiB": 87061,
+          "sec": 3812,
+          "nodeHeap": 222,
+          "nodes": 551
+        },
+        {
+          "completed": 5250,
+          "maxRSS": 591,
+          "diskMiB": 87061,
+          "sec": 3997,
+          "nodeHeap": 221,
+          "nodes": 551
+        },
+        {
+          "completed": 5500,
+          "maxRSS": 635,
+          "diskMiB": 87061,
+          "sec": 4189,
+          "nodeHeap": 227,
+          "nodes": 551
+        },
+        {
+          "completed": 5750,
+          "maxRSS": 649,
+          "diskMiB": 87061,
+          "sec": 4378,
+          "nodeHeap": 228,
+          "nodes": 551
+        },
+        {
+          "completed": 6000,
+          "maxRSS": 606,
+          "diskMiB": 87060,
+          "sec": 4572,
+          "nodeHeap": 212,
+          "nodes": 551
+        },
+        {
+          "completed": 6250,
+          "maxRSS": 637,
+          "diskMiB": 87060,
+          "sec": 4761,
+          "nodeHeap": 219,
+          "nodes": 551
+        },
+        {
+          "completed": 6500,
+          "maxRSS": 644,
+          "diskMiB": 87060,
+          "sec": 4949,
+          "nodeHeap": 217,
+          "nodes": 551
+        },
+        {
+          "completed": 6750,
+          "maxRSS": 605,
+          "diskMiB": 87060,
+          "sec": 5137,
+          "nodeHeap": 220,
+          "nodes": 551
+        },
+        {
+          "completed": 7000,
+          "maxRSS": 642,
+          "diskMiB": 87061,
+          "sec": 5326,
+          "nodeHeap": 204,
+          "nodes": 551
+        },
+        {
+          "completed": 7250,
+          "maxRSS": 656,
+          "diskMiB": 87060,
+          "sec": 5515,
+          "nodeHeap": 232,
+          "nodes": 551
+        },
+        {
+          "completed": 7500,
+          "maxRSS": 646,
+          "diskMiB": 87060,
+          "sec": 5703,
+          "nodeHeap": 234,
+          "nodes": 551
+        },
+        {
+          "completed": 7750,
+          "maxRSS": 644,
+          "diskMiB": 87060,
+          "sec": 5895,
+          "nodeHeap": 217,
+          "nodes": 551
+        },
+        {
+          "completed": 8000,
+          "maxRSS": 615,
+          "diskMiB": 87060,
+          "sec": 6085,
+          "nodeHeap": 223,
+          "nodes": 551
+        },
+        {
+          "completed": 8250,
+          "maxRSS": 589,
+          "diskMiB": 87060,
+          "sec": 6274,
+          "nodeHeap": 202,
+          "nodes": 551
+        },
+        {
+          "completed": 8500,
+          "maxRSS": 637,
+          "diskMiB": 87060,
+          "sec": 6461,
+          "nodeHeap": 230,
+          "nodes": 551
+        },
+        {
+          "completed": 8750,
+          "maxRSS": 637,
+          "diskMiB": 87060,
+          "sec": 6645,
+          "nodeHeap": 233,
+          "nodes": 551
+        },
+        {
+          "completed": 9000,
+          "maxRSS": 654,
+          "diskMiB": 87060,
+          "sec": 6834,
+          "nodeHeap": 214,
+          "nodes": 551
+        },
+        {
+          "completed": 9250,
+          "maxRSS": 652,
+          "diskMiB": 87060,
+          "sec": 7029,
+          "nodeHeap": 224,
+          "nodes": 551
+        }
+      ],
+      "incidents": [],
+      "errors": []
+    },
+    {
+      "label": "iosStrictTag",
+      "branch": "audit/122-ios-both-archives",
+      "ref": "a8c6ded0c361a8c77e8f271b7801001dac6d74e2",
+      "job": "ios / macos-15",
+      "jobId": 163229745252,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52734688824/job/163229745252",
+      "conclusion": "cancelled",
+      "incidents": [],
+      "errors": []
+    },
+    {
+      "label": "trialTag",
+      "branch": "audit/122-cancel-queued-source",
+      "ref": "46e703b62c5e57ac9fc7180d9c19f3277379e1ec",
+      "job": "linux / ubuntu-latest",
+      "jobId": 163235299968,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52741413789/job/163235299968",
+      "conclusion": "success",
+      "engine": "ENGINE linux linux 162.0.1",
+      "host": "Image: ubuntu-26.04",
+      "summary": {
+        "profile": "linux",
+        "status": "passed",
+        "app": "46e703b62c5e57ac9fc7180d9c19f3277379e1ec",
+        "step": "final reload",
+        "incidents": 0,
+        "successful": 9044,
+        "completed": 9044,
+        "elapsedMs": 7203927,
+        "targetMs": 7200000,
+        "errors": 0,
+        "outside": 0,
+        "downloads": 0,
+        "overflows": 0,
+        "secondary": 566,
+        "big": 2261,
+        "boundary": 1132,
+        "nav": {
+          "stage-beforeunload": 4,
+          "request": 13,
+          "response": 14,
+          "stage-pagehide": 16,
+          "dom": 91,
+          "load": 140,
+          "ready": 317
+        },
+        "segments": {
+          "ms": [
+            655,
+            700
+          ],
+          "scanMs": [
+            206,
+            208
+          ],
+          "replaceMs": [
+            154,
+            178
+          ]
+        },
+        "medianMs": 676,
+        "p95Ms": 1712,
+        "startUTC": "2026-12-30T11:34:49.409Z",
+        "endUTC": "2026-12-30T13:34:53.342Z"
+      },
+      "samples": [
+        {
+          "completed": 1,
+          "sec": 1,
+          "nodeHeap": 61,
+          "nodes": 551
+        },
+        {
+          "completed": 250,
+          "sec": 194,
+          "nodeHeap": 90,
+          "nodes": 551
+        },
+        {
+          "completed": 500,
+          "sec": 391,
+          "nodeHeap": 141,
+          "nodes": 551
+        },
+        {
+          "completed": 750,
+          "sec": 584,
+          "nodeHeap": 192,
+          "nodes": 551
+        },
+        {
+          "completed": 1000,
+          "sec": 777,
+          "nodeHeap": 209,
+          "nodes": 551
+        },
+        {
+          "completed": 1250,
+          "sec": 982,
+          "nodeHeap": 215,
+          "nodes": 551
+        },
+        {
+          "completed": 1500,
+          "sec": 1187,
+          "nodeHeap": 215,
+          "nodes": 551
+        },
+        {
+          "completed": 1750,
+          "sec": 1393,
+          "nodeHeap": 230,
+          "nodes": 551
+        },
+        {
+          "completed": 2000,
+          "sec": 1597,
+          "nodeHeap": 227,
+          "nodes": 551
+        },
+        {
+          "completed": 2250,
+          "sec": 1806,
+          "nodeHeap": 229,
+          "nodes": 551
+        },
+        {
+          "completed": 2500,
+          "sec": 2010,
+          "nodeHeap": 230,
+          "nodes": 551
+        },
+        {
+          "completed": 2750,
+          "sec": 2208,
+          "nodeHeap": 210,
+          "nodes": 551
+        },
+        {
+          "completed": 3000,
+          "sec": 2406,
+          "nodeHeap": 225,
+          "nodes": 551
+        },
+        {
+          "completed": 3250,
+          "sec": 2603,
+          "nodeHeap": 228,
+          "nodes": 551
+        },
+        {
+          "completed": 3500,
+          "sec": 2799,
+          "nodeHeap": 222,
+          "nodes": 551
+        },
+        {
+          "completed": 3750,
+          "sec": 2992,
+          "nodeHeap": 220,
+          "nodes": 551
+        },
+        {
+          "completed": 4000,
+          "sec": 3183,
+          "nodeHeap": 199,
+          "nodes": 551
+        },
+        {
+          "completed": 4250,
+          "sec": 3377,
+          "nodeHeap": 218,
+          "nodes": 551
+        },
+        {
+          "completed": 4500,
+          "sec": 3576,
+          "nodeHeap": 221,
+          "nodes": 551
+        },
+        {
+          "completed": 4750,
+          "sec": 3774,
+          "nodeHeap": 212,
+          "nodes": 551
+        },
+        {
+          "completed": 5000,
+          "sec": 3971,
+          "nodeHeap": 217,
+          "nodes": 551
+        },
+        {
+          "completed": 5250,
+          "sec": 4170,
+          "nodeHeap": 230,
+          "nodes": 551
+        },
+        {
+          "completed": 5500,
+          "sec": 4366,
+          "nodeHeap": 216,
+          "nodes": 551
+        },
+        {
+          "completed": 5750,
+          "sec": 4560,
+          "nodeHeap": 212,
+          "nodes": 551
+        },
+        {
+          "completed": 6000,
+          "sec": 4751,
+          "nodeHeap": 232,
+          "nodes": 551
+        },
+        {
+          "completed": 6250,
+          "sec": 4949,
+          "nodeHeap": 207,
+          "nodes": 551
+        },
+        {
+          "completed": 6500,
+          "sec": 5143,
+          "nodeHeap": 229,
+          "nodes": 551
+        },
+        {
+          "completed": 6750,
+          "sec": 5336,
+          "nodeHeap": 227,
+          "nodes": 551
+        },
+        {
+          "completed": 7000,
+          "sec": 5537,
+          "nodeHeap": 224,
+          "nodes": 551
+        },
+        {
+          "completed": 7250,
+          "sec": 5739,
+          "nodeHeap": 230,
+          "nodes": 551
+        },
+        {
+          "completed": 7500,
+          "sec": 5941,
+          "nodeHeap": 229,
+          "nodes": 551
+        },
+        {
+          "completed": 7750,
+          "sec": 6141,
+          "nodeHeap": 223,
+          "nodes": 551
+        },
+        {
+          "completed": 8000,
+          "sec": 6343,
+          "nodeHeap": 221,
+          "nodes": 551
+        },
+        {
+          "completed": 8250,
+          "sec": 6549,
+          "nodeHeap": 221,
+          "nodes": 551
+        },
+        {
+          "completed": 8500,
+          "sec": 6754,
+          "nodeHeap": 216,
+          "nodes": 551
+        },
+        {
+          "completed": 8750,
+          "sec": 6960,
+          "nodeHeap": 215,
+          "nodes": 551
+        },
+        {
+          "completed": 9000,
+          "sec": 7166,
+          "nodeHeap": 217,
+          "nodes": 551
+        }
+      ],
+      "incidents": [],
+      "errors": []
+    },
+    {
+      "label": "trialTag",
+      "branch": "audit/122-cancel-queued-source",
+      "ref": "46e703b62c5e57ac9fc7180d9c19f3277379e1ec",
+      "job": "apple / macos-latest",
+      "jobId": 163235300707,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52741413789/job/163235300707",
+      "conclusion": "cancelled",
+      "incidents": [],
+      "errors": []
+    },
+    {
+      "label": "iosAltTag",
+      "branch": "audit/122-ios-simulator-intel",
+      "ref": "03d500c252d0b808d32e26f6531c73df744541e9",
+      "job": "ios / macos-26-intel",
+      "jobId": 163238021173,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52742218111/job/163238021173",
+      "conclusion": "failure",
+      "engine": "INFO Browser Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.4 Mobile/15E148 Safari/604.1",
+      "host": "Image: macos-26",
+      "summary": {
+        "profile": "ios",
+        "status": "failed",
+        "app": "eab12861fec0968ee06d4c121008a226dadfb4e2",
+        "step": "choose A",
+        "completed": 6,
+        "elapsedMs": 76453,
+        "targetMs": 7200000,
+        "errors": 0,
+        "overflows": 0,
+        "hidden": 0,
+        "width": 402,
+        "height": 714,
+        "error": "Error: choose A / scan finished",
+        "deliveryAttempt": 1,
+        "elapsedHost": 76531,
+        "blocked": 1
+      },
+      "incidents": [
+        {
+          "n": 6,
+          "stage": "choose A",
+          "reason": "Error: choose A / scan finished",
+          "status": "Analyzing ZIP locally…",
+          "summary": "0/2 files fully parsed0 files checked (0%) across all check types · 2/2 files are analysis candidates (100%) · 0 not eligible · 0 folders0 complete · 0 incomplete · 0 failed · 2 awaiting checksFiles with indicators0Engine signals0 in 0 filesFlagged line locations0 across 0 inspected linesPossible prompt injection0 files · 0 text-pattern matches · 0 engine instruction-name signalsEngine fallback warnings0 files · 0 capability flagsIndicators are n",
+          "scan": "running",
+          "history": [
+            {
+              "n": 5,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 5,
+              "job": "sentinel-ir-archive-analysis",
+              "type": "batch-done",
+              "complete": 2
+            },
+            {
+              "n": 5,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 5,
+              "job": "sentinel-ir-archive-source"
+            },
+            {
+              "n": 5,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 5,
+              "job": "sentinel-ir-archive-analysis",
+              "type": "batch-done",
+              "complete": 2
+            },
+            {
+              "n": 5,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 5,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 6,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 6,
+              "job": "sentinel-ir-archive-analysis",
+              "type": "batch-start"
+            }
+          ],
+          "intact": false
+        }
+      ],
+      "errors": []
+    },
+    {
+      "label": "engineTag",
+      "branch": "audit/122-ios-engine-check",
+      "ref": "f49514168c81cfa83d58a00455493a20ab2954f3",
+      "job": "ios / macos-15",
+      "jobId": 163238392550,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52742325385/job/163238392550",
+      "conclusion": "failure",
+      "engine": "INFO Browser Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1",
+      "host": "Image: macos-15-arm64",
+      "summary": {
+        "profile": "ios",
+        "status": "failed",
+        "app": "f49514168c81cfa83d58a00455493a20ab2954f3",
+        "step": "choose A",
+        "completed": 12,
+        "elapsedMs": 28885,
+        "targetMs": 480000,
+        "errors": 0,
+        "overflows": 0,
+        "hidden": 0,
+        "width": 393,
+        "height": 659,
+        "error": "Error: choose A / #archive-next missing or disabled",
+        "deliveryAttempt": 1,
+        "elapsedHost": 29045,
+        "blocked": 1
+      },
+      "incidents": [
+        {
+          "n": 11,
+          "stage": "choose A",
+          "reason": "Error: choose A / coverage A",
+          "status": "No eligible files were inspected successfully. Review the failure or skip reasons in the file inventory.",
+          "summary": "0/2 files fully parsedReview first: 2 files ↓ · Failed0 files checked (0%) across all check types · 2/2 files are analysis candidates (100%) · 0 not eligible · 0 folders0 complete · 0 incomplete · 2 failed · 0 awaiting checksFiles with indicators0Engine signals0 in 0 filesFlagged line locations0 across 2 inspected linesPossible prompt injection0 files · 0 text-pattern matches · 0 engine instruction-name signalsEngine fallback warnings0 files · 0 ",
+          "scan": "finished",
+          "history": [
+            {
+              "n": 10,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 10,
+              "job": "sentinel-ir-archive-analysis",
+              "type": "batch-done",
+              "complete": 2
+            },
+            {
+              "n": 10,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 10,
+              "job": "sentinel-ir-archive-source"
+            },
+            {
+              "n": 10,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 10,
+              "job": "sentinel-ir-archive-analysis",
+              "type": "batch-done",
+              "complete": 2
+            },
+            {
+              "n": 10,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 10,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 11,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 11,
+              "job": "sentinel-ir-archive-analysis",
+              "type": "batch-done",
+              "notes": [
+                [
+                  0,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null,
+                  [
+                    [
+                      "engine-error",
+                      "RangeError",
+                      [
+                        "memory"
+                      ]
+                    ]
+                  ]
+                ],
+                [
+                  1,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null,
+                  [
+                    [
+                      "engine-error",
+                      "RangeError",
+                      [
+                        "memory"
+                      ]
+                    ],
+                    [
+                      "engine-error",
+                      "RangeError",
+                      [
+                        "memory"
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            }
+          ],
+          "intact": true
+        },
+        {
+          "n": 12,
+          "stage": "choose A",
+          "reason": "Error: choose A / #archive-next missing or disabled",
+          "status": "No eligible files were inspected successfully. Review the failure or skip reasons in the file inventory.",
+          "summary": "0/101 files fully parsedReview first: 100 files ↓ · Failed0 files checked (0%) across all check types · 101/101 files are analysis candidates (100%) · 0 not eligible · 0 folders0 complete · 0 incomplete · 100 failed · 1 awaiting checks (1 deferred by batch limits)Files with indicators0Engine signals0 in 0 filesFlagged line locations0 across 100 inspected linesPossible prompt injection0 files · 0 text-pattern matches · 0 engine instruction-name si",
+          "scan": "partial",
+          "history": [
+            {
+              "n": 10,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 10,
+              "job": "sentinel-ir-archive-source"
+            },
+            {
+              "n": 10,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 10,
+              "job": "sentinel-ir-archive-analysis",
+              "type": "batch-done",
+              "complete": 2
+            },
+            {
+              "n": 10,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 10,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 11,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 11,
+              "job": "sentinel-ir-archive-analysis",
+              "type": "batch-done",
+              "notes": [
+                [
+                  0,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null,
+                  [
+                    [
+                      "engine-error",
+                      "RangeError",
+                      [
+                        "memory"
+                      ]
+                    ]
+                  ]
+                ],
+                [
+                  1,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null,
+                  [
+                    [
+                      "engine-error",
+                      "RangeError",
+                      [
+                        "memory"
+                      ]
+                    ],
+                    [
+                      "engine-error",
+                      "RangeError",
+                      [
+                        "memory"
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            },
+            {
+              "n": 12,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 12,
+              "job": "sentinel-ir-archive-analysis",
+              "type": "batch-done",
+              "notes": [
+                [
+                  0,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null,
+                  [
+                    [
+                      "engine-error",
+                      "RangeError",
+                      [
+                        "memory"
+                      ]
+                    ]
+                  ]
+                ],
+                [
+                  1,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null,
+                  [
+                    [
+                      "engine-error",
+                      "RangeError",
+                      [
+                        "memory"
+                      ]
+                    ],
+                    [
+                      "engine-error",
+                      "RangeError",
+                      [
+                        "memory"
+                      ]
+                    ]
+                  ]
+                ],
+                [
+                  2,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null,
+                  [
+                    [
+                      "engine-error",
+                      "RangeError",
+                      [
+                        "memory"
+                      ]
+                    ],
+                    [
+                      "engine-error",
+                      "RangeError",
+                      [
+                        "memory"
+                      ]
+                    ],
+                    [
+                      "engine-error",
+                      "RangeError",
+                      [
+                        "memory"
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              "complete": 98
+            }
+          ],
+          "intact": false
+        }
+      ],
+      "errors": []
+    },
+    {
+      "label": "trialApple",
+      "branch": "audit/122-cancel-apple",
+      "ref": "a81df5cea5c268a50f4fea00eb34df9438272789",
+      "job": "apple / macos-latest",
+      "jobId": 163270469388,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52744068340/job/163270469388",
+      "conclusion": "cancelled",
+      "incidents": [],
+      "errors": []
+    },
+    {
+      "label": "iosWarmTag",
+      "branch": "audit/122-ios-warm-parser",
+      "ref": "0099eea5984f2c777f14aafed4f2e0418b6a5c11",
+      "job": "ios / macos-15",
+      "jobId": 163246091120,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52744610791/job/163246091120",
+      "conclusion": "success",
+      "engine": "INFO Browser Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1",
+      "host": "Image: macos-15-arm64",
+      "summary": {
+        "profile": "ios",
+        "status": "passed",
+        "app": "0099eea5984f2c777f14aafed4f2e0418b6a5c11",
+        "step": "completed",
+        "completed": 8860,
+        "elapsedMs": 7202781,
+        "targetMs": 7200000,
+        "errors": 0,
+        "overflows": 0,
+        "hidden": 0,
+        "width": 393,
+        "height": 659,
+        "incidents": 0,
+        "successful": 8860,
+        "reloadMs": 1009,
+        "large": 2215,
+        "boundary": 1108,
+        "segments": {
+          "ms": [
+            757,
+            792
+          ],
+          "replaceMs": [
+            107,
+            116
+          ],
+          "scanMs": [
+            143,
+            166
+          ]
+        },
+        "medianMs": 762,
+        "p95Ms": 1211,
+        "longestMs": 2468,
+        "deliveryAttempt": 1,
+        "elapsedHost": 7202822,
+        "blocked": 1
+      },
+      "incidents": [],
+      "errors": []
+    },
+    {
+      "label": "lastApple",
+      "branch": "audit/122-cancel-apple-15",
+      "ref": "71e1ccfe6bfeb4c0abe3d8e679851345a8670e2a",
+      "job": "apple / macos-15",
+      "jobId": 163288036401,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52754465369/job/163288036401",
+      "conclusion": "failure",
+      "engine": "ENGINE apple darwin 27.2",
+      "host": "Image: macos-15-arm64",
+      "summary": {
+        "profile": "apple",
+        "status": "failed",
+        "app": "71e1ccfe6bfeb4c0abe3d8e679851345a8670e2a",
+        "step": "same name, pending read and editor refusal",
+        "incidents": 1,
+        "successful": 592,
+        "completed": 592,
+        "elapsedMs": 482511,
+        "targetMs": 7200000,
+        "errors": 1,
+        "outside": 0,
+        "downloads": 0,
+        "overflows": 0,
+        "secondary": 38,
+        "big": 148,
+        "boundary": 74,
+        "nav": {},
+        "segments": {
+          "ms": [
+            695,
+            null
+          ],
+          "scanMs": [
+            213,
+            null
+          ],
+          "replaceMs": [
+            168,
+            null
+          ]
+        },
+        "medianMs": 695,
+        "p95Ms": 1722,
+        "startUTC": "2026-12-30T13:17:16.452Z",
+        "endUTC": "2026-12-30T13:25:18.964Z"
+      },
+      "samples": [
+        {
+          "completed": 1,
+          "sec": 2,
+          "nodeHeap": 70,
+          "pid": 1642,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 356,
+          "nodes": 551
+        },
+        {
+          "completed": 250,
+          "sec": 209,
+          "nodeHeap": 187,
+          "pid": 1642,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 542,
+          "nodes": 551
+        },
+        {
+          "completed": 500,
+          "sec": 411,
+          "nodeHeap": 203,
+          "pid": 1642,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 599,
+          "nodes": 551
+        }
+      ],
+      "incidents": [
+        {
+          "completed": 592,
+          "why": "Error: page.evaluate: Target page, context or browser has been closed",
+          "snapshot": null
+        }
+      ],
+      "errors": [
+        "CRASH 592",
+        "page.evaluate: Target page, context or browser has been closed"
+      ]
+    },
+    {
+      "label": "comboTag",
+      "branch": "audit/122-offline-combined",
+      "ref": "79b33e0d1a99cd04771d8bd7bb59f11d4f95cb32",
+      "job": "ios / macos-15",
+      "jobId": 163319155459,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52766219464/job/163319155459",
+      "conclusion": "cancelled",
+      "incidents": [],
+      "errors": []
+    },
+    {
+      "label": "comboTag",
+      "branch": "audit/122-offline-combined",
+      "ref": "79b33e0d1a99cd04771d8bd7bb59f11d4f95cb32",
+      "job": "apple / macos-latest",
+      "jobId": 163319155758,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52766219464/job/163319155758",
+      "conclusion": "success",
+      "engine": "ENGINE apple darwin 27.2",
+      "host": "Image: macos-26-arm64",
+      "summary": {
+        "profile": "apple",
+        "status": "passed",
+        "app": "79b33e0d1a99cd04771d8bd7bb59f11d4f95cb32",
+        "step": "final reload",
+        "incidents": 0,
+        "successful": 10716,
+        "completed": 10716,
+        "elapsedMs": 7201199,
+        "targetMs": 7200000,
+        "errors": 0,
+        "outside": 0,
+        "downloads": 0,
+        "overflows": 0,
+        "secondary": 670,
+        "big": 2679,
+        "boundary": 1340,
+        "nav": {
+          "stage-beforeunload": 5,
+          "request": 6,
+          "response": 6,
+          "stage-pagehide": 18,
+          "dom": 445,
+          "load": 451,
+          "ready": 536
+        },
+        "segments": {
+          "ms": [
+            522,
+            689
+          ],
+          "scanMs": [
+            112,
+            160
+          ],
+          "replaceMs": [
+            81,
+            121
+          ]
+        },
+        "medianMs": 597,
+        "p95Ms": 1395,
+        "startUTC": "2026-12-30T14:06:49.425Z",
+        "endUTC": "2026-12-30T16:06:50.633Z"
+      },
+      "samples": [
+        {
+          "completed": 1,
+          "sec": 2,
+          "nodeHeap": 58,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 364,
+          "nodes": 551
+        },
+        {
+          "completed": 250,
+          "sec": 153,
+          "nodeHeap": 175,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 632,
+          "nodes": 551
+        },
+        {
+          "completed": 500,
+          "sec": 315,
+          "nodeHeap": 229,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 671,
+          "nodes": 551
+        },
+        {
+          "completed": 750,
+          "sec": 465,
+          "nodeHeap": 191,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 704,
+          "nodes": 551
+        },
+        {
+          "completed": 1000,
+          "sec": 615,
+          "nodeHeap": 222,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 763,
+          "nodes": 551
+        },
+        {
+          "completed": 1250,
+          "sec": 771,
+          "nodeHeap": 220,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 779,
+          "nodes": 551
+        },
+        {
+          "completed": 1500,
+          "sec": 918,
+          "nodeHeap": 217,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 819,
+          "nodes": 551
+        },
+        {
+          "completed": 1750,
+          "sec": 1062,
+          "nodeHeap": 225,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 842,
+          "nodes": 551
+        },
+        {
+          "completed": 2000,
+          "sec": 1208,
+          "nodeHeap": 223,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 862,
+          "nodes": 551
+        },
+        {
+          "completed": 2250,
+          "sec": 1355,
+          "nodeHeap": 219,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 891,
+          "nodes": 551
+        },
+        {
+          "completed": 2500,
+          "sec": 1514,
+          "nodeHeap": 215,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 916,
+          "nodes": 551
+        },
+        {
+          "completed": 2750,
+          "sec": 1677,
+          "nodeHeap": 208,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 933,
+          "nodes": 551
+        },
+        {
+          "completed": 3000,
+          "sec": 1833,
+          "nodeHeap": 219,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 927,
+          "nodes": 551
+        },
+        {
+          "completed": 3250,
+          "sec": 2015,
+          "nodeHeap": 221,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 933,
+          "nodes": 551
+        },
+        {
+          "completed": 3500,
+          "sec": 2183,
+          "nodeHeap": 214,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 926,
+          "nodes": 551
+        },
+        {
+          "completed": 3750,
+          "sec": 2355,
+          "nodeHeap": 218,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 923,
+          "nodes": 551
+        },
+        {
+          "completed": 4000,
+          "sec": 2525,
+          "nodeHeap": 177,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 944,
+          "nodes": 551
+        },
+        {
+          "completed": 4250,
+          "sec": 2687,
+          "nodeHeap": 171,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 959,
+          "nodes": 551
+        },
+        {
+          "completed": 4500,
+          "sec": 2852,
+          "nodeHeap": 187,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 979,
+          "nodes": 551
+        },
+        {
+          "completed": 4750,
+          "sec": 3016,
+          "nodeHeap": 199,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 988,
+          "nodes": 551
+        },
+        {
+          "completed": 5000,
+          "sec": 3171,
+          "nodeHeap": 191,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1001,
+          "nodes": 551
+        },
+        {
+          "completed": 5250,
+          "sec": 3333,
+          "nodeHeap": 187,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1010,
+          "nodes": 551
+        },
+        {
+          "completed": 5500,
+          "sec": 3498,
+          "nodeHeap": 189,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1003,
+          "nodes": 551
+        },
+        {
+          "completed": 5750,
+          "sec": 3653,
+          "nodeHeap": 180,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1008,
+          "nodes": 551
+        },
+        {
+          "completed": 6000,
+          "sec": 3814,
+          "nodeHeap": 195,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1013,
+          "nodes": 551
+        },
+        {
+          "completed": 6250,
+          "sec": 3981,
+          "nodeHeap": 175,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1032,
+          "nodes": 551
+        },
+        {
+          "completed": 6500,
+          "sec": 4153,
+          "nodeHeap": 206,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1041,
+          "nodes": 551
+        },
+        {
+          "completed": 6750,
+          "sec": 4329,
+          "nodeHeap": 199,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1052,
+          "nodes": 551
+        },
+        {
+          "completed": 7000,
+          "sec": 4496,
+          "nodeHeap": 195,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1064,
+          "nodes": 551
+        },
+        {
+          "completed": 7250,
+          "sec": 4649,
+          "nodeHeap": 192,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1074,
+          "nodes": 551
+        },
+        {
+          "completed": 7500,
+          "sec": 4795,
+          "nodeHeap": 189,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1087,
+          "nodes": 551
+        },
+        {
+          "completed": 7750,
+          "sec": 4945,
+          "nodeHeap": 201,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1097,
+          "nodes": 551
+        },
+        {
+          "completed": 8000,
+          "sec": 5129,
+          "nodeHeap": 215,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1101,
+          "nodes": 551
+        },
+        {
+          "completed": 8250,
+          "sec": 5315,
+          "nodeHeap": 208,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1095,
+          "nodes": 551
+        },
+        {
+          "completed": 8500,
+          "sec": 5493,
+          "nodeHeap": 208,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1082,
+          "nodes": 551
+        },
+        {
+          "completed": 8750,
+          "sec": 5677,
+          "nodeHeap": 201,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1094,
+          "nodes": 551
+        },
+        {
+          "completed": 9000,
+          "sec": 5862,
+          "nodeHeap": 202,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1102,
+          "nodes": 551
+        },
+        {
+          "completed": 9250,
+          "sec": 6043,
+          "nodeHeap": 203,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1110,
+          "nodes": 551
+        },
+        {
+          "completed": 9500,
+          "sec": 6241,
+          "nodeHeap": 190,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1117,
+          "nodes": 551
+        },
+        {
+          "completed": 9750,
+          "sec": 6442,
+          "nodeHeap": 206,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1129,
+          "nodes": 551
+        },
+        {
+          "completed": 10000,
+          "sec": 6640,
+          "nodeHeap": 217,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1151,
+          "nodes": 551
+        },
+        {
+          "completed": 10250,
+          "sec": 6834,
+          "nodeHeap": 211,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1160,
+          "nodes": 551
+        },
+        {
+          "completed": 10500,
+          "sec": 7032,
+          "nodeHeap": 208,
+          "pid": 1578,
+          "name": "com.apple.WebKit.WebContent.Development",
+          "rss": 1166,
+          "nodes": 551
+        }
+      ],
+      "incidents": [],
+      "errors": []
+    },
+    {
+      "label": "comboTag",
+      "branch": "audit/122-offline-combined",
+      "ref": "79b33e0d1a99cd04771d8bd7bb59f11d4f95cb32",
+      "job": "linux / ubuntu-latest",
+      "jobId": 163319155799,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52766219464/job/163319155799",
+      "conclusion": "success",
+      "engine": "ENGINE linux linux 162.0.1",
+      "host": "Image: ubuntu-26.04",
+      "summary": {
+        "profile": "linux",
+        "status": "passed",
+        "app": "79b33e0d1a99cd04771d8bd7bb59f11d4f95cb32",
+        "step": "final reload",
+        "incidents": 0,
+        "successful": 14136,
+        "completed": 14136,
+        "elapsedMs": 7200972,
+        "targetMs": 7200000,
+        "errors": 0,
+        "outside": 0,
+        "downloads": 0,
+        "overflows": 0,
+        "secondary": 884,
+        "big": 3534,
+        "boundary": 1768,
+        "nav": {
+          "stage-beforeunload": 4,
+          "request": 13,
+          "response": 14,
+          "stage-pagehide": 17,
+          "dom": 87,
+          "load": 134,
+          "ready": 237
+        },
+        "segments": {
+          "ms": [
+            425,
+            402
+          ],
+          "scanMs": [
+            82,
+            81
+          ],
+          "replaceMs": [
+            52,
+            52
+          ]
+        },
+        "medianMs": 420,
+        "p95Ms": 1254,
+        "startUTC": "2026-12-30T14:07:00.057Z",
+        "endUTC": "2026-12-30T16:07:01.036Z"
+      },
+      "samples": [
+        {
+          "completed": 1,
+          "sec": 1,
+          "nodeHeap": 61,
+          "nodes": 551
+        },
+        {
+          "completed": 250,
+          "sec": 129,
+          "nodeHeap": 59,
+          "nodes": 551
+        },
+        {
+          "completed": 500,
+          "sec": 260,
+          "nodeHeap": 80,
+          "nodes": 551
+        },
+        {
+          "completed": 750,
+          "sec": 391,
+          "nodeHeap": 109,
+          "nodes": 551
+        },
+        {
+          "completed": 1000,
+          "sec": 524,
+          "nodeHeap": 132,
+          "nodes": 551
+        },
+        {
+          "completed": 1250,
+          "sec": 653,
+          "nodeHeap": 154,
+          "nodes": 551
+        },
+        {
+          "completed": 1500,
+          "sec": 784,
+          "nodeHeap": 179,
+          "nodes": 551
+        },
+        {
+          "completed": 1750,
+          "sec": 914,
+          "nodeHeap": 197,
+          "nodes": 551
+        },
+        {
+          "completed": 2000,
+          "sec": 1045,
+          "nodeHeap": 224,
+          "nodes": 551
+        },
+        {
+          "completed": 2250,
+          "sec": 1175,
+          "nodeHeap": 210,
+          "nodes": 551
+        },
+        {
+          "completed": 2500,
+          "sec": 1305,
+          "nodeHeap": 214,
+          "nodes": 551
+        },
+        {
+          "completed": 2750,
+          "sec": 1435,
+          "nodeHeap": 207,
+          "nodes": 551
+        },
+        {
+          "completed": 3000,
+          "sec": 1566,
+          "nodeHeap": 230,
+          "nodes": 551
+        },
+        {
+          "completed": 3250,
+          "sec": 1695,
+          "nodeHeap": 218,
+          "nodes": 551
+        },
+        {
+          "completed": 3500,
+          "sec": 1823,
+          "nodeHeap": 222,
+          "nodes": 551
+        },
+        {
+          "completed": 3750,
+          "sec": 1951,
+          "nodeHeap": 202,
+          "nodes": 551
+        },
+        {
+          "completed": 4000,
+          "sec": 2078,
+          "nodeHeap": 208,
+          "nodes": 551
+        },
+        {
+          "completed": 4250,
+          "sec": 2205,
+          "nodeHeap": 222,
+          "nodes": 551
+        },
+        {
+          "completed": 4500,
+          "sec": 2331,
+          "nodeHeap": 216,
+          "nodes": 551
+        },
+        {
+          "completed": 4750,
+          "sec": 2456,
+          "nodeHeap": 205,
+          "nodes": 551
+        },
+        {
+          "completed": 5000,
+          "sec": 2582,
+          "nodeHeap": 233,
+          "nodes": 551
+        },
+        {
+          "completed": 5250,
+          "sec": 2709,
+          "nodeHeap": 226,
+          "nodes": 551
+        },
+        {
+          "completed": 5500,
+          "sec": 2835,
+          "nodeHeap": 219,
+          "nodes": 551
+        },
+        {
+          "completed": 5750,
+          "sec": 2963,
+          "nodeHeap": 235,
+          "nodes": 551
+        },
+        {
+          "completed": 6000,
+          "sec": 3090,
+          "nodeHeap": 218,
+          "nodes": 551
+        },
+        {
+          "completed": 6250,
+          "sec": 3215,
+          "nodeHeap": 218,
+          "nodes": 551
+        },
+        {
+          "completed": 6500,
+          "sec": 3344,
+          "nodeHeap": 230,
+          "nodes": 551
+        },
+        {
+          "completed": 6750,
+          "sec": 3471,
+          "nodeHeap": 235,
+          "nodes": 551
+        },
+        {
+          "completed": 7000,
+          "sec": 3599,
+          "nodeHeap": 223,
+          "nodes": 551
+        },
+        {
+          "completed": 7250,
+          "sec": 3727,
+          "nodeHeap": 224,
+          "nodes": 551
+        },
+        {
+          "completed": 7500,
+          "sec": 3854,
+          "nodeHeap": 229,
+          "nodes": 551
+        },
+        {
+          "completed": 7750,
+          "sec": 3982,
+          "nodeHeap": 239,
+          "nodes": 551
+        },
+        {
+          "completed": 8000,
+          "sec": 4108,
+          "nodeHeap": 219,
+          "nodes": 551
+        },
+        {
+          "completed": 8250,
+          "sec": 4235,
+          "nodeHeap": 230,
+          "nodes": 551
+        },
+        {
+          "completed": 8500,
+          "sec": 4361,
+          "nodeHeap": 229,
+          "nodes": 551
+        },
+        {
+          "completed": 8750,
+          "sec": 4487,
+          "nodeHeap": 220,
+          "nodes": 551
+        },
+        {
+          "completed": 9000,
+          "sec": 4614,
+          "nodeHeap": 220,
+          "nodes": 551
+        },
+        {
+          "completed": 9250,
+          "sec": 4739,
+          "nodeHeap": 208,
+          "nodes": 551
+        },
+        {
+          "completed": 9500,
+          "sec": 4864,
+          "nodeHeap": 212,
+          "nodes": 551
+        },
+        {
+          "completed": 9750,
+          "sec": 4990,
+          "nodeHeap": 222,
+          "nodes": 551
+        },
+        {
+          "completed": 10000,
+          "sec": 5116,
+          "nodeHeap": 208,
+          "nodes": 551
+        },
+        {
+          "completed": 10250,
+          "sec": 5243,
+          "nodeHeap": 207,
+          "nodes": 551
+        },
+        {
+          "completed": 10500,
+          "sec": 5367,
+          "nodeHeap": 217,
+          "nodes": 551
+        },
+        {
+          "completed": 10750,
+          "sec": 5493,
+          "nodeHeap": 227,
+          "nodes": 551
+        },
+        {
+          "completed": 11000,
+          "sec": 5620,
+          "nodeHeap": 202,
+          "nodes": 551
+        },
+        {
+          "completed": 11250,
+          "sec": 5746,
+          "nodeHeap": 232,
+          "nodes": 551
+        },
+        {
+          "completed": 11500,
+          "sec": 5873,
+          "nodeHeap": 222,
+          "nodes": 551
+        },
+        {
+          "completed": 11750,
+          "sec": 6002,
+          "nodeHeap": 222,
+          "nodes": 551
+        },
+        {
+          "completed": 12000,
+          "sec": 6129,
+          "nodeHeap": 210,
+          "nodes": 551
+        },
+        {
+          "completed": 12250,
+          "sec": 6257,
+          "nodeHeap": 210,
+          "nodes": 551
+        },
+        {
+          "completed": 12500,
+          "sec": 6383,
+          "nodeHeap": 220,
+          "nodes": 551
+        },
+        {
+          "completed": 12750,
+          "sec": 6508,
+          "nodeHeap": 227,
+          "nodes": 551
+        },
+        {
+          "completed": 13000,
+          "sec": 6633,
+          "nodeHeap": 237,
+          "nodes": 551
+        },
+        {
+          "completed": 13250,
+          "sec": 6759,
+          "nodeHeap": 213,
+          "nodes": 551
+        },
+        {
+          "completed": 13500,
+          "sec": 6883,
+          "nodeHeap": 224,
+          "nodes": 551
+        },
+        {
+          "completed": 13750,
+          "sec": 7008,
+          "nodeHeap": 234,
+          "nodes": 551
+        },
+        {
+          "completed": 14000,
+          "sec": 7133,
+          "nodeHeap": 216,
+          "nodes": 551
+        }
+      ],
+      "incidents": [],
+      "errors": []
+    },
+    {
+      "label": "comboIos",
+      "branch": "audit/122-offline-combined-iphone",
+      "ref": "a535e5ac1de99a38d26e7cfdfa1a6e5152879a2d",
+      "job": "ios / macos-15",
+      "jobId": 163328738028,
+      "link": "https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/52769028989/job/163328738028",
+      "conclusion": "failure",
+      "engine": "INFO Browser Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1",
+      "host": "Image: macos-15-arm64",
+      "summary": {
+        "profile": "ios",
+        "status": "failed",
+        "app": "a535e5ac1de99a38d26e7cfdfa1a6e5152879a2d",
+        "step": "completed",
+        "completed": 7628,
+        "elapsedMs": 7202557,
+        "targetMs": 7200000,
+        "errors": 0,
+        "overflows": 0,
+        "hidden": 0,
+        "width": 393,
+        "height": 659,
+        "incidents": 7,
+        "successful": 7621,
+        "reloadMs": 1321,
+        "large": 1905,
+        "boundary": 954,
+        "segments": {
+          "ms": [
+            923,
+            807
+          ],
+          "replaceMs": [
+            116,
+            113
+          ],
+          "scanMs": [
+            168,
+            167
+          ]
+        },
+        "medianMs": 857,
+        "p95Ms": 1507,
+        "longestMs": 2506,
+        "deliveryAttempt": 1,
+        "elapsedHost": 7202917,
+        "blocked": 2
+      },
+      "incidents": [
+        {
+          "n": 2218,
+          "stage": "replace A with B during pending read",
+          "reason": "Error: replace A with B during pending read / coverage B",
+          "status": "No eligible files were inspected successfully. Review the failure or skip reasons in the file inventory.",
+          "summary": "0/2 files fully parsedReview first: 2 files ↓ · Failed0 files checked (0%) across all check types · 2/2 files are analysis candidates (100%) · 0 not eligible · 0 folders0 complete · 0 incomplete · 2 failed · 0 awaiting checksFiles with indicators0Engine signals0 in 0 filesFlagged line locations0 across 2 inspected linesPossible prompt injection0 files · 0 text-pattern matches · 0 engine instruction-name signalsEngine fallback warnings0 files · 0 ",
+          "scan": "finished",
+          "history": [
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-analysis",
+              "type": "batch-done",
+              "notes": [
+                [
+                  0,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null
+                ],
+                [
+                  1,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null
+                ]
+              ]
+            }
+          ],
+          "intact": true
+        },
+        {
+          "n": 2219,
+          "stage": "choose A",
+          "reason": "Error: choose A / coverage A",
+          "status": "No eligible files were inspected successfully. Review the failure or skip reasons in the file inventory.",
+          "summary": "0/2 files fully parsedReview first: 2 files ↓ · Failed0 files checked (0%) across all check types · 2/2 files are analysis candidates (100%) · 0 not eligible · 0 folders0 complete · 0 incomplete · 2 failed · 0 awaiting checksFiles with indicators0Engine signals0 in 0 filesFlagged line locations0 across 2 inspected linesPossible prompt injection0 files · 0 text-pattern matches · 0 engine instruction-name signalsEngine fallback warnings0 files · 0 ",
+          "scan": "finished",
+          "history": [
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-analysis",
+              "type": "batch-done",
+              "notes": [
+                [
+                  0,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null
+                ],
+                [
+                  1,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null
+                ]
+              ]
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-analysis",
+              "type": "batch-done",
+              "notes": [
+                [
+                  0,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null
+                ],
+                [
+                  1,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null
+                ]
+              ]
+            }
+          ],
+          "intact": true
+        },
+        {
+          "n": 2220,
+          "stage": "choose A",
+          "reason": "Error: choose A / coverage A",
+          "status": "No eligible files were inspected successfully. Review the failure or skip reasons in the file inventory.",
+          "summary": "0/101 files fully parsedReview first: 100 files ↓ · Failed0 files checked (0%) across all check types · 101/101 files are analysis candidates (100%) · 0 not eligible · 0 folders0 complete · 0 incomplete · 100 failed · 1 awaiting checks (1 deferred by batch limits)Files with indicators0Engine signals0 in 0 filesFlagged line locations0 across 100 inspected linesPossible prompt injection0 files · 0 text-pattern matches · 0 engine instruction-name si",
+          "scan": "partial",
+          "history": [
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-analysis",
+              "type": "batch-done",
+              "notes": [
+                [
+                  0,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null
+                ],
+                [
+                  1,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null
+                ],
+                [
+                  2,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null
+                ]
+              ]
+            }
+          ],
+          "intact": true
+        },
+        {
+          "n": 2249,
+          "stage": "replace A with B during pending read",
+          "reason": "Error: replace A with B during pending read / coverage B",
+          "status": "No eligible files were inspected successfully. Review the failure or skip reasons in the file inventory.",
+          "summary": "0/2 files fully parsedReview first: 2 files ↓ · Failed0 files checked (0%) across all check types · 2/2 files are analysis candidates (100%) · 0 not eligible · 0 folders0 complete · 0 incomplete · 2 failed · 0 awaiting checksFiles with indicators0Engine signals0 in 0 filesFlagged line locations0 across 2 inspected linesPossible prompt injection0 files · 0 text-pattern matches · 0 engine instruction-name signalsEngine fallback warnings0 files · 0 ",
+          "scan": "finished",
+          "history": [
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-analysis",
+              "type": "batch-done",
+              "notes": [
+                [
+                  0,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null
+                ],
+                [
+                  1,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null
+                ]
+              ]
+            }
+          ],
+          "intact": true
+        },
+        {
+          "n": 2250,
+          "stage": "choose A",
+          "reason": "Error: choose A / coverage A",
+          "status": "No eligible files were inspected successfully. Review the failure or skip reasons in the file inventory.",
+          "summary": "0/2 files fully parsedReview first: 2 files ↓ · Failed0 files checked (0%) across all check types · 2/2 files are analysis candidates (100%) · 0 not eligible · 0 folders0 complete · 0 incomplete · 2 failed · 0 awaiting checksFiles with indicators0Engine signals0 in 0 filesFlagged line locations0 across 2 inspected linesPossible prompt injection0 files · 0 text-pattern matches · 0 engine instruction-name signalsEngine fallback warnings0 files · 0 ",
+          "scan": "finished",
+          "history": [
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-analysis",
+              "type": "batch-done",
+              "notes": [
+                [
+                  0,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null
+                ],
+                [
+                  1,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null
+                ]
+              ]
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-analysis",
+              "type": "batch-done",
+              "notes": [
+                [
+                  0,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null
+                ],
+                [
+                  1,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null
+                ]
+              ]
+            }
+          ],
+          "intact": true
+        },
+        {
+          "n": 2251,
+          "stage": "choose A",
+          "reason": "Error: choose A / coverage A",
+          "status": "No eligible files were inspected successfully. Review the failure or skip reasons in the file inventory.",
+          "summary": "0/2 files fully parsedReview first: 2 files ↓ · Failed0 files checked (0%) across all check types · 2/2 files are analysis candidates (100%) · 0 not eligible · 0 folders0 complete · 0 incomplete · 2 failed · 0 awaiting checksFiles with indicators0Engine signals0 in 0 filesFlagged line locations0 across 2 inspected linesPossible prompt injection0 files · 0 text-pattern matches · 0 engine instruction-name signalsEngine fallback warnings0 files · 0 ",
+          "scan": "finished",
+          "history": [
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-source",
+              "type": "source"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-analysis",
+              "type": "batch-done",
+              "notes": [
+                [
+                  0,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null
+                ],
+                [
+                  1,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null
+                ]
+              ]
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-analysis",
+              "type": "batch-done",
+              "notes": [
+                [
+                  0,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null
+                ],
+                [
+                  1,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null
+                ]
+              ]
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-analysis",
+              "type": "batch-done",
+              "notes": [
+                [
+                  0,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null
+                ],
+                [
+                  1,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null
+                ]
+              ]
+            }
+          ],
+          "intact": true
+        },
+        {
+          "n": 2252,
+          "stage": "choose A",
+          "reason": "Error: choose A / coverage A",
+          "status": "No eligible files were inspected successfully. Review the failure or skip reasons in the file inventory.",
+          "summary": "0/101 files fully parsedReview first: 100 files ↓ · Failed0 files checked (0%) across all check types · 101/101 files are analysis candidates (100%) · 0 not eligible · 0 folders0 complete · 0 incomplete · 100 failed · 1 awaiting checks (1 deferred by batch limits)Files with indicators0Engine signals0 in 0 filesFlagged line locations0 across 100 inspected linesPossible prompt injection0 files · 0 text-pattern matches · 0 engine instruction-name si",
+          "scan": "partial",
+          "history": [
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive",
+              "type": "inventory"
+            },
+            {
+              "n": 1629,
+              "job": "sentinel-ir-archive-analysis",
+              "type": "batch-done",
+              "notes": [
+                [
+                  0,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null
+                ],
+                [
+                  1,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null
+                ],
+                [
+                  2,
+                  "Failed",
+                  "Engine analysis failed; text indicators kept",
+                  null
+                ]
+              ]
+            }
+          ],
+          "intact": true
+        }
+      ],
+      "errors": []
+    }
+  ]
+}
