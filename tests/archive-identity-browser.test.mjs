@@ -191,3 +191,76 @@ test("offline ZIP continuation preserves list position and lazily renders the in
   t.after(()=>context.close());
   await checkZipNavigation(await context.newPage(), url, true);
 });
+
+test("offline ZIP bursts keep replies separate, preserve edits and release the idle parser",async()=>{
+  const context=await offlineContext();
+  try {
+    const page=await context.newPage();
+    await ready(page,context);
+    await page.evaluate(()=>{
+      const stats=window.zipStats={created:0,terminated:0,batches:0,late:0,reads:0};
+      window.Worker=class extends window.Worker {
+        constructor(url,options){
+          super(url,options);
+          this.batch=options?.name==="sentinel-ir-archive-analysis";
+          if(this.batch) stats.created++;
+          if(options?.name==="sentinel-ir-archive-source") stats.reads++;
+        }
+        postMessage(message,...args){
+          if(this.batch){
+            stats.batches++;
+            const batchId=this.previous;
+            this.previous=message.batchId;
+            if(batchId!==undefined) queueMicrotask(()=>{
+              stats.late++;
+              this.onmessage?.({data:{type:"batch-error",batchId,message:"Previous ZIP"}});
+            });
+          }
+          return super.postMessage(message,...args);
+        }
+        terminate(){ if(this.batch) stats.terminated++; super.terminate(); }
+      };
+    });
+    const files=tag=>[{name:"same.js",content:'export const version = "'+tag+'";'}];
+    const view=async()=>{
+      await page.locator("#archive-detail-title").click();
+      await page.locator("#archive-list .archive-view-ir").first().click();
+    };
+    await loadZip(page,files("A"));
+    await view();
+    await page.evaluate(()=>{
+      document.querySelector("#archive-open-source").click();
+      const editor=document.querySelector("#source");
+      editor.value="// rozpracováno";
+      editor.dispatchEvent(new Event("input",{bubbles:true}));
+    });
+    await page.waitForFunction(()=>document.querySelector("#archive-source-status").textContent.startsWith("Editor unchanged"));
+    await page.evaluate(bytes=>{
+      const transfer=new DataTransfer();
+      transfer.items.add(new File([new Uint8Array(bytes)],"PRIVATE_ZIP.zip",{type:"application/zip"}));
+      const input=document.querySelector("#archive-input");
+      document.querySelector("#archive-open-source").click();
+      input.files=transfer.files;
+      input.dispatchEvent(new Event("change",{bubbles:true}));
+    },Array.from(makeZip(files("B"))));
+    await page.waitForSelector('#archive-panel[data-scan="finished"]');
+    assert.equal(await page.inputValue("#source"),"// rozpracováno");
+    assert.equal(await page.evaluate(()=>window.zipStats.reads),1);
+    await view();
+    await page.locator("#archive-open-source").click();
+    await page.waitForFunction(()=>document.querySelector("#source").value==='export const version = "B";');
+    // Cross the former experimental rotation boundary without retaining old replies.
+    for(let i=2;i<66;i++){
+      await loadZip(page,files(i%2?"B":"A"));
+      assert.match(await page.textContent("#archive-summary"),/1 complete/);
+    }
+    assert.deepEqual(await page.evaluate(()=>window.zipStats),{created:1,terminated:0,batches:66,late:65,reads:2});
+    await page.locator("#archive-clear").click();
+    await page.waitForFunction(()=>window.zipStats.terminated===1,null,{timeout:10000});
+    assert.equal(await page.textContent("#archive-ir-output"),"");
+    await loadZip(page,files("A"));
+    assert.equal(await page.evaluate(()=>window.zipStats.created),2);
+    await page.evaluate(()=>window.dispatchEvent(new Event("pagehide")));
+    assert.equal(await page.evaluate(()=>window.zipStats.terminated),2);
+  } finally {await context.close();}
+});

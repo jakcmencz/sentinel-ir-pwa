@@ -182,7 +182,7 @@ export async function runArchiveBatch(file, analyze, send, limits = DEFAULT_LIMI
     terminal = {type:"batch-error", message:error instanceof ArchiveLimitError ? error.message
       : "ZIP analysis could not finish safely."};
   } finally { await zip?.close().catch(() => undefined); }
-  // The receiving page terminates this worker on the terminal message.
+  // Close the reader before the page can reuse or terminate this worker.
   send(terminal);
 }
 

@@ -2007,8 +2007,8 @@ test("ZIP batch cancellation and timeout preserve accumulated results and allow 
         postMessage(message, ...args) {
           if (!this.stall) return super.postMessage(message, ...args);
           queueMicrotask(() => {
-            this.onmessage?.({data:{type:"batch-start",total:120,candidates:30}});
-            this.onmessage?.({data:{type:"batch-entry",index:0,status:"Complete",detail:"",risk:"low",compact:'{"analysisStatus":"complete"}'}});
+            this.onmessage?.({data:{batchId:message.batchId,type:"batch-start",total:120,candidates:30}});
+            this.onmessage?.({data:{batchId:message.batchId,type:"batch-entry",index:0,status:"Complete",detail:"",risk:"low",compact:'{"analysisStatus":"complete"}'}});
           });
         }
       };

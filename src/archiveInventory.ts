@@ -96,6 +96,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
   let selectedView: HTMLButtonElement | null = null;
   let selectedEntry: Entry | null = null;
   let readWorker: Worker | null = null;
+  let scheduledRead: number | undefined;
   let readTimer: number | undefined;
   let readToken = 0;
   let previewSource: string | null = null;
@@ -120,30 +121,69 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
   function stopRead(): void {
     readToken++;
     window.clearTimeout(readTimer);
+    window.clearTimeout(scheduledRead);
+    scheduledRead = undefined;
     readWorker?.terminate();
     readWorker = null;
     panel.dataset.preview = "idle";
     openSource.disabled = isReloadRequired();
   }
-  document.addEventListener("sentinel-archive-operation", () => { if (readWorker) stopRead(); });
+  document.addEventListener("sentinel-archive-operation", () => { if (readWorker || scheduledRead !== undefined) stopRead(); });
   function sourceMessage(text: string): void {
     sourceStatus.textContent = text;
     sourceStatus.hidden = false;
   }
 
-  function stop(): void {
+  // Reuse only the initialized parser during a burst of successful scans.
+  // Never pool inventory/source workers or keep a request handler while idle.
+  let idleBatch: Worker | null = null;
+  let idleTimer: number | undefined;
+  let idleUntil = 0;
+  let pageActive = true;
+  function dropIdle(): void {
+    window.clearTimeout(idleTimer);
+    idleBatch?.terminate();
+    idleBatch = null;
+  }
+  function expireAfter(ms: number): void {
+    window.clearTimeout(idleTimer);
+    idleUntil = performance.now() + ms;
+    idleTimer = window.setTimeout(dropIdle, ms);
+  }
+  window.addEventListener("pagehide", () => { pageActive = false; dropIdle(); });
+  window.addEventListener("pageshow", () => { pageActive = true; });
+  document.addEventListener(RELOAD_REQUIRED_EVENT, dropIdle);
+  function takeBatch(): Worker {
+    // Background tabs can defer timer callbacks past the deadline.
+    if (idleBatch && performance.now() >= idleUntil) dropIdle();
+    if (idleBatch) {
+      window.clearTimeout(idleTimer);
+      const current = idleBatch;
+      idleBatch = null;
+      current.onerror = current.onmessageerror = null;
+      return current;
+    }
+    return new Worker(new URL(baseUrl + "archive-analysis-worker.js", window.location.origin), { name: "sentinel-ir-archive-analysis" });
+  }
+  function stop(completeBatch = false): void {
     if (progressFrame !== undefined) cancelAnimationFrame(progressFrame);
     progressFrame = undefined;
     window.clearTimeout(summaryTimer);
     summaryTimer = undefined;
     window.clearTimeout(timer);
     if (worker) {
-      worker.onmessage = worker.onerror = worker.onmessageerror = null;
-      worker.terminate();
+      const current = worker;
       worker = null;
+      current.onmessage = current.onerror = current.onmessageerror = null;
+      if (completeBatch && pageActive && !isReloadRequired()) {
+        idleBatch = current;
+        current.onerror = current.onmessageerror = () => {
+          if (idleBatch === current) dropIdle();
+        };
+        expireAfter(15_000);
+      } else current.terminate();
     }
   }
-
   function hideIR(): void {
     stopRead();
     selectedEntry = null;
@@ -643,8 +683,8 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
 
   function finishScan(message: string, interrupted = false): void {
     revision++;
-    stop();
     const c = counts();
+    stop(!interrupted && !c.failed && c.processed === c.candidates);
     panel.dataset.scan = interrupted || c.processed !== c.candidates || c.skipped > 0 ? "partial" : "finished";
     $("archive-detail-title").textContent = "View file results (" + entries.length + ")";
     state.textContent = !interrupted && c.inspected === 0
@@ -715,13 +755,14 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     renderSummary();
     renderPage();
     try {
-      const instance = worker = new Worker(new URL(baseUrl + "archive-analysis-worker.js", window.location.origin), { name: "sentinel-ir-archive-analysis" });
+      const instance = worker = takeBatch();
       timer = window.setTimeout(() => {
         if (token === revision) scanFailure("Analysis timed out. Completed results are kept; remaining files were not analyzed.");
       }, BATCH_TIMEOUT_MS);
-      instance.onmessage = (event: MessageEvent<BatchReply>) => {
+      instance.onmessage = (event: MessageEvent<BatchReply & { batchId: number }>) => {
         if (token !== revision || panel.dataset.scan !== "running") return;
         const message = event.data;
+        if (message.batchId !== token) return;
         if (message.type === "batch-start") {
           if (message.total !== entries.length || message.candidates !== counts().candidates)
             scanFailure("ZIP inventory did not match the scan. Reopen the archive.");
@@ -771,7 +812,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
       instance.onmessageerror = () => {
         if (token === revision) scanFailure("Could not read an analysis response. Completed results are kept.");
       };
-      instance.postMessage({ type: "analyze-archive", file: selectedFile, completedIndices, remainingDetailBytes: Math.max(0, 2 * 1024 * 1024 - retainedBytes) });
+      instance.postMessage({ type: "analyze-archive", batchId: token, file: selectedFile, completedIndices, remainingDetailBytes: Math.max(0, 2 * 1024 * 1024 - retainedBytes) });
     } catch { scanFailure("Could not start ZIP analysis. Verify offline cache and retry."); }
   }
 
@@ -798,6 +839,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     if (!confirmDiscard()) return;
     reportChanged(false);
     reset();
+    if (idleBatch && idleUntil - performance.now() > 3_000) expireAfter(3_000);
     state.textContent = "Choose a ZIP to inspect it locally.";
   });
   function showTextPreview(source: string): void {
@@ -814,7 +856,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     if (isReloadRequired()) { sourceMessage(RELOAD_REQUIRED_MESSAGE); return; }
     const entry = selectedEntry;
     const file = selectedFile;
-    if (!entry || !file || !entry.result || readWorker || openSource.hidden) return;
+    if (!entry || !file || !entry.result || readWorker || scheduledRead !== undefined || openSource.hidden) return;
     if (integrity.isRunning() || panel.dataset.scan === "running") { sourceMessage("Wait for the current archive operation to finish before opening source."); return; }
     const isText = entry.result.status === "Failed" || (entry.kind || entry.result.kind || "source") !== "source";
     if (isText && previewSource !== null) { showTextPreview(previewSource); return; }
@@ -832,24 +874,30 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
       sourceMessage("Could not read this source file safely. Your editor and ZIP report are unchanged.");
       verifyReadyAfterFailure();
     };
-    try {
-      const instance = readWorker = new Worker(new URL(baseUrl + "archive-analysis-worker.js",window.location.origin),{name:"sentinel-ir-archive-source"});
-      readTimer = window.setTimeout(fail, INVENTORY_TIMEOUT_MS);
-      instance.onmessage = event => {
-        if (token !== readToken || selectedEntry !== entry) return;
-        const message = event.data;
-        if (message?.type !== "source" || message.name !== entry.name || typeof message.source !== "string"
-          || new TextEncoder().encode(message.source).length > 2 * 1024 * 1024) { fail(); return; }
-        stopRead();
-        if (isText) { previewSource = message.source; showTextPreview(message.source); sourceMessage("Local text preview opened. No source was sent or executed."); }
-        else if (openEditor(entry.name,message.source,expectedEditorRevision))
-          sourceMessage("Opened in source editor. The ZIP report is unchanged.");
-        else sourceMessage("Editor unchanged. Open the source again if you want to replace the current code.");
-      };
-      instance.onerror = event => { event.preventDefault(); fail(); };
-      instance.onmessageerror = fail;
-      instance.postMessage({type:"read-source",file,index,name:entry.name});
-    } catch { fail(); }
+    // A replacement may already be queued. Give it a chance to cancel
+    // this selection before starting a worker or sending the previous ZIP.
+    readTimer = window.setTimeout(fail, INVENTORY_TIMEOUT_MS);
+    scheduledRead = window.setTimeout(() => {
+      scheduledRead = undefined;
+      if (token !== readToken || selectedEntry !== entry || selectedFile !== file) return;
+      try {
+        const instance = readWorker = new Worker(new URL(baseUrl + "archive-analysis-worker.js",window.location.origin),{name:"sentinel-ir-archive-source"});
+        instance.onmessage = event => {
+          if (token !== readToken || selectedEntry !== entry) return;
+          const message = event.data;
+          if (message?.type !== "source" || message.name !== entry.name || typeof message.source !== "string"
+            || new TextEncoder().encode(message.source).length > 2 * 1024 * 1024) { fail(); return; }
+          stopRead();
+          if (isText) { previewSource = message.source; showTextPreview(message.source); sourceMessage("Local text preview opened. No source was sent or executed."); }
+          else if (openEditor(entry.name,message.source,expectedEditorRevision))
+            sourceMessage("Opened in source editor. The ZIP report is unchanged.");
+          else sourceMessage("Editor unchanged. Open the source again if you want to replace the current code.");
+        };
+        instance.onerror = event => { event.preventDefault(); fail(); };
+        instance.onmessageerror = fail;
+        instance.postMessage({type:"read-source",file,index,name:entry.name});
+      } catch { fail(); }
+    }, 0);
   });
   $("archive-back-to-list").addEventListener("click", () => {
     hideIR();

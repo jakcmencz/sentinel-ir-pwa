@@ -31,10 +31,11 @@ self.onmessage = async ({ data }) => {
     finally { running = false; }
     return;
   }
-  await runArchiveBatch(data.file, async (source, options) => {
-    const full = await ir.analyzeAsync(source, options);
-    return { compact: ir.compress(full), signals: full.facts?.riskSignals || [] };
-  },
-    message => self.postMessage(message), undefined, {completedIndices:data.completedIndices,remainingDetailBytes:data.remainingDetailBytes});
-  running = false;
+  const { file, batchId, completedIndices, remainingDetailBytes } = data;
+  try {
+    await runArchiveBatch(file, async (source, options) => {
+      const full = await ir.analyzeAsync(source, options);
+      return { compact: ir.compress(full), signals: full.facts?.riskSignals || [] };
+    }, message => self.postMessage({ ...message, batchId }), undefined, { completedIndices, remainingDetailBytes });
+  } finally { running = false; }
 };
