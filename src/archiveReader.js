@@ -1,4 +1,4 @@
-import { BlobReader, ZipReader } from "@zip.js/zip.js/lib/zip-core-custom.js";
+import { BlobReader, Uint8ArrayReader, ZipReader } from "@zip.js/zip.js/lib/zip-core-custom.js";
 import { configure } from "@zip.js/zip.js/lib/zip-core-native.js";
 import { expandGzip, parseUstar } from "./nestedTar.js";
 import { windowsReservedName } from "./windowsPath.js";
@@ -206,7 +206,12 @@ async function expandNested(all) {
 
 export async function readDirectory(file, options = {}) {
   if (file.size > MAX_ARCHIVE_BYTES) throw new ArchiveLimitError("ZIP exceeds the 16 MiB inventory limit.");
-  const zip = new ZipReader(new BlobReader(file), { useWebWorkers: false, checkAmbiguity: true });
+  // A batch can read hundreds of small ranges. Avoid creating a Blob stream
+  // per entry for small archives. Larger inputs keep the streaming reader.
+  const reader = options.bufferSmallArchive && file.size <= MAX_SOURCE_BYTES
+    ? new Uint8ArrayReader(new Uint8Array(await file.arrayBuffer()))
+    : new BlobReader(file);
+  const zip = new ZipReader(reader, { useWebWorkers: false, checkAmbiguity: true });
   try {
     const all = [];
     for await (const entry of zip.getEntriesGenerator()) {

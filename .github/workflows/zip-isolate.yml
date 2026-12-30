@@ -1,0 +1,55 @@
+name: Compare reads of small ZIPs on Intel
+on:
+  push:
+    branches: [audit/zip-122-small-reader]
+permissions:
+  contents: read
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 65
+    env:
+      BASE: 58fef6a7ec71af61401b66079c2824dbe6a37963
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install webkit
+        timeout-minutes: 6
+      - name: Build both revisions on this machine
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$BASE"
+          base="$RUNNER_TEMP/base"
+          mkdir "$base"
+          git archive "$BASE" | tar -x -C "$base"
+          (cd "$base"; npm ci --no-audit --no-fund; VITE_APP_BUILD_SHA="$BASE" npm run build)
+          VITE_APP_BUILD_SHA="$GITHUB_SHA" npm run build
+      - name: Compare one tab with identical ZIPs
+        run: |
+          set -euo pipefail
+          base() { EXPECT_BUILD="$BASE" node scripts/measure.mjs "$RUNNER_TEMP/base/dist" base same 120; }
+          candidate() { EXPECT_BUILD="$GITHUB_SHA" node scripts/measure.mjs dist candidate same 120; }
+          candidate
+          base
+      - name: Compare workers without the results view
+        run: |
+          set -euo pipefail
+          export EXPECT_BUILD="$GITHUB_SHA"
+          node scripts/measure.mjs dist candidate workers 120
+          EXPECT_BUILD="$BASE" node scripts/measure.mjs "$RUNNER_TEMP/base/dist" base workers 120
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: comparison-${{ matrix.os }}
+          path: test-results/zip-performance/
+          retention-days: 10
