@@ -1,3 +1,4 @@
+import { ZipReader } from "@zip.js/zip.js/lib/zip-core-custom.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { makeZip, encryptedArchive } from "./archive-fixtures.mjs";
@@ -185,4 +186,22 @@ test("old Mac, Windows and Unix line endings produce identical locations; whites
   }
   assert.equal(byIndex.get(2).status,"Complete");
   assert.equal(byIndex.get(3).status,"Text checked");
+});
+
+test("the batch terminal message follows reader cleanup on success and failure", async t=>{
+  const original = ZipReader.prototype.close;
+  const order = [];
+  t.mock.method(ZipReader.prototype,"close",async function(){
+    await original.call(this);
+    order.push("closed");
+  });
+  for (const fail of [false,true]) {
+    order.length=0;
+    const file = new Blob([makeZip([{name:"one.js",content:"const ok = true;"}])]);
+    await runArchiveBatch(file,analyze,event=>{
+      if(fail && event.type==="batch-start") throw new Error("interrupted test");
+      if(["batch-done","batch-error"].includes(event.type)) order.push(event.type);
+    });
+    assert.deepEqual(order,["closed",fail?"batch-error":"batch-done"]);
+  }
 });

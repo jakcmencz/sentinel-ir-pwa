@@ -1,3 +1,4 @@
+import { checkZipNavigation } from "./zip-navigation.mjs";
 import { grant } from "./permissions.mjs";
 import assert from "node:assert/strict";
 import {createServer} from "node:http";
@@ -183,4 +184,10 @@ test("mobile ZIP continuation counts deferred files and keeps the editor result 
     assert.equal(await page.innerText("#result-title"),"Editor result");
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1));
   } finally {await context.close();}
+});
+
+test("offline ZIP continuation preserves list position and lazily renders the inventory", {timeout:180_000}, async t=>{
+  const context = await offlineContext();
+  t.after(()=>context.close());
+  await checkZipNavigation(await context.newPage(), url, true);
 });

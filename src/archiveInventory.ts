@@ -20,6 +20,7 @@ export function isZipFile(file: File): boolean {
 
 const ARCHIVE_MAX_BYTES = 16 * 1024 * 1024;
 const PAGE_SIZE = 25;
+const SUMMARY_INTERVAL_MS = 200;
 const INVENTORY_TIMEOUT_MS = 20_000;
 const BATCH_TIMEOUT_MS = 120_000;
 
@@ -133,8 +134,11 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     if (progressFrame !== undefined) cancelAnimationFrame(progressFrame);
     progressFrame = undefined;
     window.clearTimeout(timer);
-    worker?.terminate();
-    worker = null;
+    if (worker) {
+      worker.onmessage = worker.onerror = worker.onmessageerror = null;
+      worker.terminate();
+      worker = null;
+    }
   }
 
   function hideIR(): void {
@@ -224,6 +228,12 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
       status: "Skipped" as const, detail: "Not analyzed: " + entry.status + ". No contents were opened."
     } : undefined);
     if (!r) return;
+    // A priority link can be opened before the inventory was ever expanded.
+    // Prepare the list for Back before switching to the detail view.
+    if (!detail.open) {
+      detail.open = true;
+      renderPage();
+    }
     stopRead();
     selectedEntry = entry;
     previewSource = null;
@@ -234,7 +244,6 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     sourceStatus.textContent = "";
     openSource.hidden = !["Complete","Incomplete","Text checked"].includes(r.status) && !(r.status === "Failed" && (r.linesInspected || 0) > 0);
     openSource.textContent = r.status !== "Failed" && (entry.kind || r.kind || "source") === "source" ? "Open source in editor" : "View text locally";
-    detail.open = true;
     $("archive-ir-title").textContent = entry.name;
     const signalText = r.signalCount === undefined ? "" : " · " + r.signalCount + " engine signals";
     const promptText = r.promptCount === undefined ? "" : " · " + r.promptCount + (r.promptCapped ? "+" : "") + " instruction-like matches"
@@ -535,6 +544,8 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     hideIR();
     selectedView = null;
     list.replaceChildren();
+    // The toggle handler materializes the current page on demand.
+    if (!detail.open) return;
     const shown = filteredEntries();
     const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
     page = Math.max(0, Math.min(page, pages - 1));
@@ -675,9 +686,14 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
         if (entry.result.compact) retainedBytes += new TextEncoder().encode(entry.result.compact).length;
       } else delete entry.result;
     });
-    filter.value = "all";
-    search.value = "";
-    page = 0;
+    // A continuation updates the same inventory. renderPage clamps the page
+    // if fewer entries match after a batch, e.g. the Not checked filter.
+    if (!continuing) {
+      filter.value = "all";
+      search.value = "";
+      page = 0;
+    }
+    let nextSummary = performance.now() + SUMMARY_INTERVAL_MS;
     panel.dataset.scan = "running";
     $("archive-installation").hidden = true;
     analyze.textContent = "Analyzing…";
@@ -721,7 +737,13 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
               if (token !== revision || panel.dataset.scan !== "running") return;
               const c = counts();
               state.textContent = "Analyzing ZIP locally… " + (c.processed - c.skipped) + "/" + c.candidates + " candidates processed";
-              renderSummary();
+              progress.value = c.processed - c.skipped;
+              // Only throttle the detailed breakdown. finishScan always renders
+              // synchronously on completion, cancellation or failure.
+              if (performance.now() >= nextSummary) {
+                renderSummary();
+                nextSummary = performance.now() + SUMMARY_INTERVAL_MS;
+              }
             });
           }
         } else if (message.type === "batch-done") {
@@ -840,7 +862,9 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     } finally { clipboardBusy = false; updateExportControls(); }
     status.hidden = false;
   });
-  detail.addEventListener("toggle", () => { if (!detail.open) hideIR(); else if ($("archive-ir-detail").hidden) renderPage(); });
+  detail.addEventListener("toggle", () => {
+    if (!detail.open || $("archive-ir-detail").hidden) renderPage();
+  });
   for (const control of [filter,search]) {
     control.addEventListener(control === filter ? "change" : "input", () => { page = 0; renderPage(); });
   }

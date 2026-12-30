@@ -1,3 +1,4 @@
+import { checkZipNavigation } from "./zip-navigation.mjs";
 import { checkQuestions, checkCoverage } from "./guide-decisions.mjs";
 import { grant } from "./permissions.mjs";
 import { checkReviewLock } from "./review-lock.mjs";
@@ -302,4 +303,10 @@ test("bilingual guide and ZIP coverage with AI disabled", {skip:!browserSelected
     await checkCoverage(page);
     assert.deepEqual(issues,[]);
   } finally {await page.close();}
+});
+
+test("offline ZIP continuation preserves list position and lazily renders the inventory", {skip:!browserSelected,timeout:180_000}, async t=>{
+  const context = await browser.newContext({viewport:{width:1280,height:800}});
+  t.after(()=>context.close());
+  await checkZipNavigation(await context.newPage(), appUrl, false);
 });
