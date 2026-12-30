@@ -1,0 +1,46 @@
+name: PR 122 small ZIP offline endurance on arm64
+on:
+  push:
+    branches: [audit/zip-122-eab12861-arm64]
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: ${{ matrix.profile }} / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 354
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: macos
+            os: macos-latest
+            engine: webkit
+    env:
+      APP_REVISION: eab12861fec0968ee06d4c121008a226dadfb4e2
+      VITE_APP_BUILD_SHA: eab12861fec0968ee06d4c121008a226dadfb4e2
+      PROFILE: ${{ matrix.profile }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: npm ci --no-audit --no-fund
+        timeout-minutes: 5
+      - run: npm run build
+        timeout-minutes: 4
+      - run: npx playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} ${{ matrix.engine }}
+        timeout-minutes: 8
+      - name: Verify editor, offline guide and interrupted ZIP review
+        run: node scripts/postmerge.mjs ${{ matrix.profile }} endurance session
+      - name: Save per-platform report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: report-${{ matrix.profile }}
+          path: test-results/interruptions/${{ matrix.profile }}/summary.json
+          retention-days: 14
+          if-no-files-found: warn
