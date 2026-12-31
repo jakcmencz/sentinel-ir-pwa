@@ -2007,8 +2007,8 @@ test("ZIP batch cancellation and timeout preserve accumulated results and allow 
         postMessage(message, ...args) {
           if (!this.stall) return super.postMessage(message, ...args);
           queueMicrotask(() => {
-            this.onmessage?.({data:{type:"batch-start",total:120,candidates:30}});
-            this.onmessage?.({data:{type:"batch-entry",index:0,status:"Complete",detail:"",risk:"low",compact:'{"analysisStatus":"complete"}'}});
+            this.onmessage?.({data:{batchId:message.batchId,type:"batch-start",total:120,candidates:30}});
+            this.onmessage?.({data:{batchId:message.batchId,type:"batch-entry",index:0,status:"Complete",detail:"",risk:"low",compact:'{"analysisStatus":"complete"}'}});
           });
         }
       };
@@ -2483,6 +2483,23 @@ test("completed analyses reuse the initialized parser worker", async () => {
   const stats = await page.evaluate(() => window.workerStats);
   assert.deepEqual(stats, { created: 1, terminated: 0, messages: 2 },
     "sequential completed analyses should reuse one initialized parser worker");
+
+  await page.fill("#source","const draft = 123;");
+  await page.evaluate(async () => {
+    const button = document.querySelector("#analyze-button");
+    for (let i = 2; i < 129; i++) {
+      button.click();
+      // The stub completes via microtask. Let the async UI handler finish.
+      await Promise.resolve();
+      await Promise.resolve();
+      if (document.querySelector("#result-panel").dataset.state !== "done") throw Error("missing result at "+i);
+    }
+  });
+  assert.deepEqual(await page.evaluate(()=>window.workerStats),{created:2,terminated:1,messages:129});
+  await page.evaluate(()=>window.dispatchEvent(new Event("pagehide")));
+  assert.equal(await page.evaluate(()=>window.workerStats.terminated),2);
+  assert.equal(await page.inputValue("#source"),"const draft = 123;");
+  assert.equal(await page.getAttribute("#result-panel","data-state"),"done");
 
   await context.close();
 });

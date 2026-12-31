@@ -82,8 +82,9 @@ async function extract(entry, budget, limits) {
 // smaller limits directly, but no user message can raise the production caps.
 export async function runArchiveBatch(file, analyze, send, limits = DEFAULT_LIMITS, resume = {}) {
   let zip;
+  let terminal = {type: "batch-done"};
   try {
-    const directory = await readDirectory(file);
+    const directory = await readDirectory(file, {bufferSmallArchive:true});
     zip = directory.zip;
     const files = directory.files;
     const states = files.map(classify);
@@ -177,11 +178,12 @@ export async function runArchiveBatch(file, analyze, send, limits = DEFAULT_LIMI
         result("Failed", error instanceof OutputLimitError ? "Output limit exceeded" : textMeta ? "Engine analysis failed; text indicators kept" : "Unreadable, damaged or unsupported source", textMeta);
       }
     }
-    send({ type: "batch-done" });
   } catch (error) {
-    send({type:"batch-error", message:error instanceof ArchiveLimitError ? error.message
-      : "ZIP analysis could not finish safely."});
+    terminal = {type:"batch-error", message:error instanceof ArchiveLimitError ? error.message
+      : "ZIP analysis could not finish safely."};
   } finally { await zip?.close().catch(() => undefined); }
+  // Close the reader before the page can reuse or terminate this worker.
+  send(terminal);
 }
 
 // Inspect exactly one explicitly selected source entry, without extracting to

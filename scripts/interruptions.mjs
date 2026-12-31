@@ -1,7 +1,7 @@
 // Run from the repository root after npm run build. Only synthetic files are used.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { extname, resolve, relative } from "node:path";
 import { performance } from "node:perf_hooks";
 import { chromium, webkit, devices } from "playwright";
@@ -93,7 +93,8 @@ async function record(status) {
   const summary = {profile,mode,status,step,completed,targetMs,
     elapsedMs:started===undefined?0:Math.floor(performance.now()-started),
     longestMs,outside,errors,downloads,...(status==="running"?{}:timings()),revision:process.env.GITHUB_SHA ?? "local"};
-  await writeFile(output+"/summary.json",JSON.stringify(summary,null,2)+"\n");
+  await writeFile(output+"/summary.tmp",JSON.stringify(summary,null,2)+"\n");
+  await rename(output+"/summary.tmp",output+"/summary.json");
   if (status!=="running" || completed%50===0) console.log(JSON.stringify(summary));
 }
 
@@ -161,6 +162,31 @@ try {
     if (stale) assert.ok(await page.isHidden("#archive-ir-detail"));
     else assert.equal(await page.textContent("#archive-ir-title"),"synthetic_B/item-0.js");
   }
+  async function checkSecondTab(draft) {
+    step="open second offline tab";
+    const other=await context.newPage();
+    other.on("pageerror",()=>errors++);
+    other.on("download",()=>downloads++);
+    try {
+      await other.goto(server.url);
+      await other.locator('#offline-status[data-cache="ready"]').waitFor({timeout:60_000});
+      await other.locator('#result-panel[data-state="done"]').waitFor();
+      assert.equal(await other.evaluate(()=>navigator.onLine),false);
+      assert.notEqual(await other.inputValue("#source"),draft);
+      await other.fill("#source","export const secondary = 1;");
+      step="analyze in second offline tab";
+      await other.locator("#analyze-button").click({timeout:30_000});
+      await other.locator('#result-panel[data-state="done"]').waitFor();
+      assert.equal(await other.textContent("#archive-report-identity"),"");
+    } finally {
+      await other.close();
+      await page.bringToFront();
+    }
+    step="verify original offline draft";
+    assert.equal(await page.inputValue("#source"),draft);
+    assert.equal(await page.getAttribute("#result-panel","data-state"),"stale");
+    healthy();
+  }
   async function round(index) {
     const replace = index%2===1, fail = index%4>=2;
     step="offline reload";
@@ -176,6 +202,8 @@ try {
     step="edit and scan first batch";
     const draft="const unsaved_draft = "+index+";";
     await page.fill("#source",draft);
+    if (index%16===0) await checkSecondTab(draft);
+    step="scan first batch";
     await page.setInputFiles("#archive-input",first);
     await scan("partial");
     const a=await holdCopy("report");

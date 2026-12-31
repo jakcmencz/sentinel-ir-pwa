@@ -1,3 +1,4 @@
+import { ZipReader } from "@zip.js/zip.js/lib/zip-core-custom.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { makeZip, encryptedArchive } from "./archive-fixtures.mjs";
@@ -185,4 +186,49 @@ test("old Mac, Windows and Unix line endings produce identical locations; whites
   }
   assert.equal(byIndex.get(2).status,"Complete");
   assert.equal(byIndex.get(3).status,"Text checked");
+});
+
+test("the batch terminal message follows reader cleanup on success and failure", async t=>{
+  const original = ZipReader.prototype.close;
+  const order = [];
+  t.mock.method(ZipReader.prototype,"close",async function(){
+    await original.call(this);
+    order.push("closed");
+  });
+  for (const fail of [false,true]) {
+    order.length=0;
+    const file = new Blob([makeZip([{name:"one.js",content:"const ok = true;"}])]);
+    await runArchiveBatch(file,analyze,event=>{
+      if(fail && event.type==="batch-start") throw new Error("interrupted test");
+      if(["batch-done","batch-error"].includes(event.type)) order.push(event.type);
+    });
+    assert.deepEqual(order,["closed",fail?"batch-error":"batch-done"]);
+  }
+});
+
+test("batch buffers at most 2 MiB and retains identical results across the reader boundary", async () => {
+  const zip = padding => makeZip([
+    {name:"a.js",content:"export const a = 1;",deflate:true},
+    {name:"b.js",content:"export const b = 2;"},
+    {name:"padding.dat",content:Buffer.alloc(padding)}
+  ]);
+  const boundary = 2 * 1024 * 1024;
+  const overhead = zip(0).length;
+  async function run(size) {
+    const file = new Blob([zip(size-overhead)]);
+    assert.equal(file.size,size);
+    let wholeReads = 0;
+    file.arrayBuffer = async function() {
+      wholeReads++;
+      return Blob.prototype.arrayBuffer.call(this);
+    };
+    const events=[];
+    await runArchiveBatch(file,analyze,event=>events.push(event),limits);
+    assert.equal(wholeReads,size <= boundary ? 1 : 0);
+    // The padding file is ineligible and has no batch event.
+    assert.deepEqual(entries(events).map(e=>e.status),["Complete","Complete"]);
+    assert.equal(events.at(-1).type,"batch-done");
+    return events;
+  }
+  assert.deepEqual(await run(boundary),await run(boundary+1));
 });
