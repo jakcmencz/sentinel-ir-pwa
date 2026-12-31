@@ -1,7 +1,7 @@
-name: PR 122 offline WebKit parser comparison
+name: PR 122 offline Apple Silicon parser comparison
 on:
   push:
-    branches: ['audit/122-bounded-parser-20261231']
+    branches: ['audit/122-bounded-arm-20261231']
 permissions:
   contents: read
 jobs:
@@ -10,9 +10,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-26-intel, macos-15]
+        runner: [macos-latest]
     runs-on: ${{ matrix.runner }}
     steps:
+      - run: test "$(uname -m)" = arm64
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
