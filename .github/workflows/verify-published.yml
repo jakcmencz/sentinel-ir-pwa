@@ -1,0 +1,30 @@
+name: Verify published PWA 480d2c60 offline
+on:
+  push:
+    branches: ['audit/122-live-480d2c60']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { profile: desktop, engine: chromium }
+          - { profile: android, engine: chromium }
+          - { profile: iphone, engine: webkit }
+          - { profile: firefox, engine: firefox }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+        timeout-minutes: 6
+      - name: Check published version, ZIP navigation, draft isolation and offline reload
+        run: node scripts/verify-published.mjs ${{ matrix.profile }}
