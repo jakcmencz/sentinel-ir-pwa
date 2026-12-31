@@ -255,12 +255,21 @@ test("offline ZIP bursts keep replies separate, preserve edits and release the i
       assert.match(await page.textContent("#archive-summary"),/1 complete/);
     }
     assert.deepEqual(await page.evaluate(()=>window.zipStats),{created:1,terminated:0,batches:66,late:65,reads:2});
+    // Finish the 128th request before retiring. The next two requests
+    // must use a fresh parser, with stale replies still ignored.
+    for(let i=66;i<130;i++){
+      await loadZip(page,files(i%2?"B":"A"));
+      assert.match(await page.textContent("#archive-summary"),/1 complete/);
+      if(i===127) assert.equal(await page.evaluate(()=>window.zipStats.terminated),1);
+    }
+    assert.deepEqual(await page.evaluate(()=>window.zipStats),{created:2,terminated:1,batches:130,late:128,reads:2});
+    assert.equal(await page.inputValue("#source"),'export const version = "B";');
     await page.locator("#archive-clear").click();
-    await page.waitForFunction(()=>window.zipStats.terminated===1,null,{timeout:10000});
+    await page.waitForFunction(()=>window.zipStats.terminated===2,null,{timeout:10000});
     assert.equal(await page.textContent("#archive-ir-output"),"");
     await loadZip(page,files("A"));
-    assert.equal(await page.evaluate(()=>window.zipStats.created),2);
+    assert.equal(await page.evaluate(()=>window.zipStats.created),3);
     await page.evaluate(()=>window.dispatchEvent(new Event("pagehide")));
-    assert.equal(await page.evaluate(()=>window.zipStats.terminated),2);
+    assert.equal(await page.evaluate(()=>window.zipStats.terminated),3);
   } finally {await context.close();}
 });

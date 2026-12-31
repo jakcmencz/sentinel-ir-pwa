@@ -1,3 +1,4 @@
+import { MAX_PARSER_REQUESTS } from "./parserLifetime";
 import { workerReply } from "./modelCache";
 import { LOCAL_MODEL_PROFILES, modelProfile } from "./localModelProfiles";
 import { signalLabels } from "./signalLabels";
@@ -108,7 +109,23 @@ function rejectPending(message: string): void {
   pending.clear();
 }
 
+// Retire only a quiescent worker. A background transition must never
+// cancel an analysis or change the editor, its result or the draft flag.
+function releaseIdleEditor(): void {
+  if (!worker || pending.size) return;
+  const previous = worker;
+  worker = null;
+  previous.onmessage = previous.onerror = previous.onmessageerror = null;
+  previous.terminate();
+  document.documentElement.dataset.engine = "idle";
+}
+window.addEventListener("pagehide", releaseIdleEditor);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) releaseIdleEditor();
+});
+
 function createWorker(): Worker {
+  let replies = 0;
   const url = new URL(BASE_URL + "worker.js", window.location.origin);
   const instance = new Worker(url, { name: "sentinel-ir-analysis" });
   document.documentElement.dataset.engine = "loading";
@@ -138,6 +155,7 @@ function createWorker(): Worker {
     if (!request) return;
     pending.delete(message.id);
     window.clearTimeout(request.timeout);
+    if (++replies >= MAX_PARSER_REQUESTS || document.hidden) releaseIdleEditor();
     if (message.type === "analysis-error") {
       request.reject(new Error(message.error || "Analysis failed."));
     } else if (message.full && message.compact) {

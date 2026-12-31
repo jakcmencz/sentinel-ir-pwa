@@ -1,3 +1,4 @@
+import { MAX_PARSER_REQUESTS } from "./parserLifetime";
 import { permitted } from "./permission";
 import { focusArchivePage } from "./archivePage";
 import { isReloadRequired, RELOAD_REQUIRED_EVENT, RELOAD_REQUIRED_MESSAGE } from "./buildBoundary";
@@ -136,13 +137,17 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
 
   // Reuse only the initialized parser during a burst of successful scans.
   // Never pool inventory/source workers or keep a request handler while idle.
+  let batchUses = 0;
   let idleBatch: Worker | null = null;
   let idleTimer: number | undefined;
   let idleUntil = 0;
   let pageActive = true;
   function dropIdle(): void {
     window.clearTimeout(idleTimer);
-    idleBatch?.terminate();
+    if (idleBatch) {
+      idleBatch.onerror = idleBatch.onmessageerror = null;
+      idleBatch.terminate();
+    }
     idleBatch = null;
   }
   function expireAfter(ms: number): void {
@@ -152,6 +157,9 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
   }
   window.addEventListener("pagehide", () => { pageActive = false; dropIdle(); });
   window.addEventListener("pageshow", () => { pageActive = true; });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) dropIdle();
+  });
   document.addEventListener(RELOAD_REQUIRED_EVENT, dropIdle);
   function takeBatch(): Worker {
     // Background tabs can defer timer callbacks past the deadline.
@@ -161,8 +169,10 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
       const current = idleBatch;
       idleBatch = null;
       current.onerror = current.onmessageerror = null;
+      batchUses++;
       return current;
     }
+    batchUses = 1;
     return new Worker(new URL(baseUrl + "archive-analysis-worker.js", window.location.origin), { name: "sentinel-ir-archive-analysis" });
   }
   function stop(completeBatch = false): void {
@@ -175,7 +185,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
       const current = worker;
       worker = null;
       current.onmessage = current.onerror = current.onmessageerror = null;
-      if (completeBatch && pageActive && !isReloadRequired()) {
+      if (completeBatch && batchUses < MAX_PARSER_REQUESTS && pageActive && !document.hidden && !isReloadRequired()) {
         idleBatch = current;
         current.onerror = current.onmessageerror = () => {
           if (idleBatch === current) dropIdle();
