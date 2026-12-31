@@ -1,0 +1,63 @@
+name: PR 122 offline WebKit parser comparison
+on:
+  push:
+    branches: ['audit/122-bounded-parser-20261231']
+permissions:
+  contents: read
+jobs:
+  compare:
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26-intel, macos-15]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install webkit
+      - run: npm run build
+        env:
+          VITE_APP_BUILD_SHA: 'dd5f7246ee79ccb30ed2588ea90b47089f3c34ab'
+      - name: Bounded lifetime and offline reload
+        timeout-minutes: 8
+        env:
+          VARIANT: bounded
+          APP_REVISION: 'dd5f7246ee79ccb30ed2588ea90b47089f3c34ab'
+        run: node scripts/switch.mjs macos smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bounded-${{ matrix.runner }}
+          path: test-results/bounded/
+          retention-days: 10
+      - uses: actions/checkout@v7
+        if: ${{ !cancelled() }}
+        with:
+          ref: '9f1ffe8a915813bd01e3c2fcca70069bc8821b2b'
+          path: original
+          persist-credentials: false
+      - name: Build original
+        if: ${{ !cancelled() }}
+        working-directory: original
+        env:
+          VITE_APP_BUILD_SHA: '9f1ffe8a915813bd01e3c2fcca70069bc8821b2b'
+        run: npm ci --no-audit --no-fund && npm run build
+      - name: Original lifetime and offline reload
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8
+        env:
+          VARIANT: old
+          APP_REVISION: '9f1ffe8a915813bd01e3c2fcca70069bc8821b2b'
+        run: node scripts/switch.mjs macos smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: original-${{ matrix.runner }}
+          path: test-results/old/
+          retention-days: 10
