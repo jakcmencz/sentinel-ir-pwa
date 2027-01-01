@@ -4,9 +4,34 @@
 
 🛜&nbsp;**No&nbsp;Wi-Fi**&ensp; 📶&nbsp;**No&nbsp;mobile&nbsp;data**&ensp; ✈️&nbsp;**Airplane&nbsp;mode**
 
-![A laptop and phone running Sentinel-IR locally without Wi-Fi or mobile data, including in airplane mode.](docs/offline.jpg)
-
 [🚀 **Launch the live app**](https://jakcmencz.github.io/sentinel-ir-pwa/) while connected and wait for **Offline ready**. You can then use it online or offline. Your code stays in your browser either way.
+
+<a href="https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/53087154495">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/offline-stress.jpg">
+    <img src="docs/offline-stress.svg" alt="Four-hour offline stress test. Two simulated phones completed 14,304 cycles. Android median cycle time rose 36%. Phone battery use and temperature were not measured.">
+  </picture>
+</a>
+
+[**View audit logs**](https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/53087154495) · [**Test methodology**](https://github.com/jakcmencz/sentinel-ir-pwa/blob/770e8e372c92492305a0c18a7a8fdf5b3497f382/docs/pwa-4h.md)
+
+<details>
+<summary>What the 14,304 cycles measured</summary>
+
+Each simulated phone ran for four hours offline. The two profiles ran in parallel. The workload included page reloads, ZIP replacement and clipboard handling. Both profiles passed the final offline reload.
+
+| Profile | Measured result |
+| --- | --- |
+| ✅ [Android · Pixel 7 · Chromium](https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/53087154495/job/164468540820) | 7,488 cycles |
+| ✅ [iPhone 13 · WebKit](https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/53087154495/job/164468543488) | 6,816 cycles |
+| ✅ [Qwen3 · Linux CPU](https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/53087154495/job/164468541921) | 1,972 evaluations, 124 model loads and 124 unloads |
+| ✅ Network activity | The three profiles recorded zero external requests during measurement. |
+| ⚠️ Android performance | Median cycle time rose from 1.63 s in the first 10 minutes to 2.22 s in the last 10 minutes (+36%). |
+| ⚠️ Battery and heat | These tests did not measure power consumption or temperature on a physical phone. |
+
+The mobile total counts repeated cycles across the two browser profiles. Qwen3 ran separately on a Linux CPU using synthetic editor and ZIP reports. Its evaluations are excluded from that total. The [first desktop attempt](https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/53087154495/job/164390079259) stopped during an offline reload. The [desktop retry](https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/53087154495/job/164468509024) passed separately.
+
+</details>
 
 [Install on a device](#install-on-your-device) · [Offline MCP setup](#prepare-an-offline-mcp-server) · [Browse the source code](https://github.com/jakcmencz/sentinel-ir-pwa)
 
