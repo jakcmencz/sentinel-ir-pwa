@@ -3,6 +3,9 @@ name: Build, test and deploy Sentinel-IR PWA
 on:
   push:
     branches: [main]
+    # Keep PR checks and manual deployments. A README-only edit needs no new app build.
+    paths-ignore:
+      - README.md
   pull_request:
     branches: [main]
   workflow_dispatch:
