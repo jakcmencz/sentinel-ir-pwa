@@ -9,6 +9,21 @@ testCase("PWA package is clearly versioned as 0.2.0", () => {
   assert.equal(manifest.version, "0.2.0");
 });
 
+testCase("only pushes limited to the root README skip the Pages workflow", () => {
+  const triggers = workflow.match(/^on:\s*\n([\s\S]*?)^\S/m);
+  assert.ok(triggers, "Expected workflow triggers");
+  const lines = triggers[1].split("\n").filter(line => line.trim() && !line.trimStart().startsWith("#"));
+  assert.deepEqual(lines, [
+    "  push:",
+    "    branches: [main]",
+    "    paths-ignore:",
+    "      - README.md",
+    "  pull_request:",
+    "    branches: [main]",
+    "  workflow_dispatch:",
+  ]);
+});
+
 testCase("Pages deployment checks the publishing configuration before deploying", () => {
   assert.ok(workflow.includes("Check that GitHub Pages is enabled for Actions"));
   assert.ok(workflow.includes("$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pages"));
