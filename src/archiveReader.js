@@ -117,10 +117,14 @@ export function pathReview(entries) {
 // offsets, reject contradictory entry counts for a known single volume.
 // Leave backward-offset, extensible-record and prepended-data handling to
 // zip.js; only inspect counts in the declared record if its signature matches.
-async function validateEndRecord(file, zip) {
+async function validateEndRecord(file, zip, buffer) {
+  // Reuse the batch's existing snapshot. Other paths still read only ranges.
+  const view = async (offset, length) => buffer
+    ? new DataView(buffer, offset, length)
+    : new DataView(await file.slice(offset, offset + length).arrayBuffer());
   const end = file.size - (zip.comment?.length || 0) - 22;
   if (end < 0) return;
-  const record = new DataView(await file.slice(end, end + 22).arrayBuffer());
+  const record = await view(end, 22);
   if (record.getUint32(0,true) !== 0x06054b50) return;
   // A Blob is a single-volume archive. In APPNOTE sections 4.4.21/22
   // the per-disk and overall entry counts must therefore agree whenever
@@ -135,7 +139,7 @@ async function validateEndRecord(file, zip) {
   if (!requiresZip64) return;
   if (end < 20) { if (entriesHere === 0xffff && entriesTotal !== 0xffff) mismatch(); return; }
   const locator = end - 20;
-  const bytes = new DataView(await file.slice(locator, end).arrayBuffer());
+  const bytes = await view(locator, 20);
   if (bytes.getUint32(0,true) !== 0x07064b50) {
     if (entriesHere === 0xffff && entriesTotal !== 0xffff) mismatch();
     return;
@@ -146,7 +150,7 @@ async function validateEndRecord(file, zip) {
   // Validate the declared ZIP64 record when the locator identifies it.
   // Leave the dependency's existing prepended/variable-record handling
   // alone if this is not the actual signature.
-  const wide = new DataView(await file.slice(Number(offset), Number(offset)+56).arrayBuffer());
+  const wide = await view(Number(offset), 56);
   if (wide.getUint32(0,true) === 0x06064b50 &&
       wide.getUint32(16,true) === 0 && wide.getUint32(20,true) === 0) {
     const wideHere = wide.getBigUint64(24,true), wideTotal = wide.getBigUint64(32,true);
@@ -209,9 +213,9 @@ export async function readDirectory(file, options = {}) {
   if (file.size > MAX_ARCHIVE_BYTES) throw new ArchiveLimitError("ZIP exceeds the 16 MiB inventory limit.");
   // A batch can read hundreds of small ranges. Avoid creating a Blob stream
   // per entry for small archives. Larger inputs keep the streaming reader.
-  const reader = options.bufferSmallArchive && file.size <= MAX_BUFFERED_ZIP_BYTES
-    ? new Uint8ArrayReader(new Uint8Array(await file.arrayBuffer()))
-    : new BlobReader(file);
+  const buffer = options.bufferSmallArchive && file.size <= MAX_BUFFERED_ZIP_BYTES
+    ? await file.arrayBuffer() : undefined;
+  const reader = buffer ? new Uint8ArrayReader(new Uint8Array(buffer)) : new BlobReader(file);
   const zip = new ZipReader(reader, { useWebWorkers: false, checkAmbiguity: true });
   try {
     const all = [];
@@ -222,7 +226,7 @@ export async function readDirectory(file, options = {}) {
       if (entry.diskNumberStart !== 0) throw new ArchiveLimitError("ZIP entry references another disk; ZIP was not analyzed.");
       all.push(entry);
     }
-    await validateEndRecord(file, zip);
+    await validateEndRecord(file, zip, buffer);
     const expanded=options.expandNestedArchives===false ? {files:all,expandedArchives:0,checksumScopes:[{name:"",entries:all}]} : await expandNested(all);
     const warnings=pathReview(expanded.files),files=[];
     let directories=0;

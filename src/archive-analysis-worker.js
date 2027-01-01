@@ -1,4 +1,4 @@
-import { runArchiveBatch, readArchiveSource } from "./archiveBatch.js";
+import { runArchiveBatch } from "./archiveBatch.js";
 
 // Only the existing same-origin WASM runtime and grammar assets may be fetched.
 // Archive contents are never executed or sent as requests.
@@ -21,16 +21,8 @@ self.importScripts = () => { throw new Error("importScripts is disabled"); };
 const ir = require("sentinel-ir");
 let running = false;
 self.onmessage = async ({ data }) => {
-  if (running || !["analyze-archive","read-source"].includes(data?.type) || !(data.file instanceof Blob)) return;
+  if (running || data?.type !== "analyze-archive" || !(data.file instanceof Blob)) return;
   running = true;
-  if (data.type === "read-source") {
-    try {
-      const result = await readArchiveSource(data.file,data.index,data.name);
-      self.postMessage({type:"source",...result});
-    } catch { self.postMessage({type:"source-error"}); }
-    finally { running = false; }
-    return;
-  }
   const { file, batchId, completedIndices, remainingDetailBytes } = data;
   try {
     await runArchiveBatch(file, async (source, options) => {
