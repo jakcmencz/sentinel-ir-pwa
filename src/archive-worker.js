@@ -13,6 +13,7 @@ for (const name of ["XMLHttpRequest", "WebSocket", "EventSource", "WebTransport"
 self.importScripts = () => { throw new Error("importScripts is disabled"); };
 
 self.onmessage = async ({ data }) => {
+  if(data.file instanceof ArrayBuffer)data.file=new Blob([data.file]);
   if (!["inventory","verify-integrity","read-source"].includes(data?.type) || !(data.file instanceof Blob)) return;
   // A fresh worker for each preview. No parser or grammar assets required.
   if (data.type === "read-source") {

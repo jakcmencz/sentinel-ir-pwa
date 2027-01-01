@@ -1,0 +1,29 @@
+name: Offline ZIP transport and lifetimes on WebKit
+on:
+  push:
+    branches: ['audit/zip-transport-49cf9e6b']
+permissions:
+  contents: read
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26-intel, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install webkit
+      - run: |
+          set -eu
+          export APP_REVISION="$GITHUB_SHA"
+          VITE_APP_BUILD_SHA="$APP_REVISION" npm run build
+          node scripts/isolate.mjs
