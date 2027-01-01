@@ -1,0 +1,29 @@
+name: Offline navigation control and ZIP interruption diagnostics
+on:
+  push:
+    branches: ['audit/zip-reload-stages-124']
+permissions:
+  contents: read
+jobs:
+  control:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [android, desktop]
+    env:
+      APP_REVISION: 6e1a42c4ea4a7a4640de65ed9da6cead857a27eb
+      VITE_APP_BUILD_SHA: 6e1a42c4ea4a7a4640de65ed9da6cead857a27eb
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: CASE=reload node scripts/measure-reload.mjs ${{ matrix.profile }} smoke
+      - run: CASE=full node scripts/measure-reload.mjs ${{ matrix.profile }} smoke
