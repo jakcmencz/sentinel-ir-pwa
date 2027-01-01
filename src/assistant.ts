@@ -70,9 +70,11 @@ export function setupAssistant(zip?: () => ZipSnapshot) {
     window.clearTimeout(pending);
     if(frame!==undefined) cancelAnimationFrame(frame);
     frame=undefined;
+    pending=undefined;
     if(document.hidden) return;
     // Coalesce viewport and body notifications outside observer delivery.
     pending=window.setTimeout(()=>{
+      pending=undefined;
       frame=requestAnimationFrame(()=>{frame=undefined;placeLauncher();});
     },100);
   }
@@ -82,7 +84,18 @@ export function setupAssistant(zip?: () => ZipSnapshot) {
   window.visualViewport?.addEventListener("scroll",schedulePlacement,{passive:true});
   document.addEventListener("focusout",schedulePlacement);
   document.addEventListener("visibilitychange",schedulePlacement);
-  new ResizeObserver(schedulePlacement).observe(document.body);
+  // Opening the ZIP <details> can change body height twice in one WebKit
+  // rendering pass as its lazy rows arrive. Watch the changes that move
+  // controls instead of participating in a body ResizeObserver delivery.
+  // Exclude style so our own visibility write cannot schedule more work.
+  const layout = new MutationObserver(() => {
+    if (!dialog.open && pending === undefined && frame === undefined) schedulePlacement();
+  });
+  layout.observe(document.body, {
+    childList:true, subtree:true, attributes:true, attributeFilter:["hidden","open","class"]
+  });
+  document.fonts?.addEventListener("loadingdone",schedulePlacement);
+  window.addEventListener("pageshow",schedulePlacement);
 
   const bar = el("div","","sa-bar");
   const title = el("strong","Sentinel Assistant");

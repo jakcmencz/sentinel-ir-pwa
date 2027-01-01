@@ -204,3 +204,25 @@ test("10 accessibility: modal labeling, keyboard focus containment and touch tar
   const sizes=await d.locator("button").evaluateAll(els=>els.map(e=>({label:e.textContent,h:e.getBoundingClientRect().height})));assert.ok(sizes.every(x=>x.h>=44),JSON.stringify(sizes));
   assert.equal(await page.locator("#assistant-question").getAttribute("autocomplete"),"off");assert.equal(await page.locator("#assistant-question").getAttribute("spellcheck"),"false");
 });
+
+test("floating Help reacts to new controls at the anchor without a window resize",async t=>{
+  const {page}=await open(t,{width:390,height:844});
+  const launch=page.locator("#assistant-open");
+  const shown=()=>page.evaluate(()=>getComputedStyle(document.getElementById("assistant-open")).visibility==="visible");
+  for(let i=0;i<15;i++){
+    await page.evaluate(i=>scrollTo(0,i*100),i);
+    await pause(page);
+    if(await shown())break;
+  }
+  assert.ok(await shown());
+  await launch.evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    const obstacle=document.createElement("button");
+    obstacle.id="overlap-test";
+    obstacle.style.cssText="position:fixed;left:"+rect.left+"px;top:"+rect.top+"px;width:40px;height:40px";
+    document.body.append(obstacle);
+  });
+  await launch.waitFor({state:"hidden",timeout:2500});
+  await page.locator("#overlap-test").evaluate(el=>el.hidden=true);
+  await launch.waitFor({state:"visible",timeout:2500});
+});
