@@ -56,7 +56,7 @@ function decode(bytes) {
 
 async function extract(entry, budget, limits) {
   let size = 0;
-  const chunks = [];
+  let data;
   // Bound actual output, not merely the attacker-controlled ZIP header.
   // Never write to disk. Failed output still counts against the batch budget.
   const sink = new WritableStream({
@@ -64,17 +64,19 @@ async function extract(entry, budget, limits) {
       size += chunk.byteLength;
       budget.bytes += chunk.byteLength;
       if (size > limits.maxEntryBytes || budget.bytes > limits.maxTotalBytes) throw new OutputLimitError("Actual decompressed byte limit");
-      chunks.push(chunk.slice());
+      // Only classified candidates reach extraction. Verify every write before
+      // allocating the bounded destination or copying into it.
+      if (size > entry.uncompressedSize || entry.uncompressedSize > MAX_SOURCE_BYTES)
+        throw new OutputLimitError("Declared output length exceeded");
+      data ??= new Uint8Array(entry.uncompressedSize);
+      data.set(chunk, size - chunk.byteLength);
     }
   });
   await entry.getData(sink, {
     useWebWorkers: false, useCompressionStream: true, checkCrc32: true,
     checkAmbiguity: true, checkLocalDirectory: true, checkOverlappingEntry: true
   });
-  if (size !== entry.uncompressedSize) throw new Error("Incorrect output length");
-  const data = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) { data.set(chunk, offset); offset += chunk.byteLength; }
+  if (!data || size !== entry.uncompressedSize) throw new Error("Incorrect output length");
   return decode(data);
 }
 

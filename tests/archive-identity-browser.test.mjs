@@ -204,7 +204,10 @@ test("offline ZIP bursts keep replies separate, preserve edits and release the i
           super(url,options);
           this.batch=options?.name==="sentinel-ir-archive-analysis";
           if(this.batch) stats.created++;
-          if(options?.name==="sentinel-ir-archive-source") stats.reads++;
+          if(options?.name==="sentinel-ir-archive-source"){
+            stats.reads++;
+            window.previewWorkerPath=new URL(url,location.href).pathname;
+          }
         }
         postMessage(message,...args){
           if(this.batch){
@@ -246,6 +249,7 @@ test("offline ZIP bursts keep replies separate, preserve edits and release the i
     await page.waitForSelector('#archive-panel[data-scan="finished"]');
     assert.equal(await page.inputValue("#source"),"// rozpracováno");
     assert.equal(await page.evaluate(()=>window.zipStats.reads),1);
+    assert.equal(await page.evaluate(()=>window.previewWorkerPath),prefix+"archive-worker.js");
     await view();
     await page.locator("#archive-open-source").click();
     await page.waitForFunction(()=>document.querySelector("#source").value==='export const version = "B";');

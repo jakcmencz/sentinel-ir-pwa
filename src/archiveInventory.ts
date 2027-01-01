@@ -891,7 +891,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
       scheduledRead = undefined;
       if (token !== readToken || selectedEntry !== entry || selectedFile !== file) return;
       try {
-        const instance = readWorker = new Worker(new URL(baseUrl + "archive-analysis-worker.js",window.location.origin),{name:"sentinel-ir-archive-source"});
+        const instance = readWorker = new Worker(new URL(baseUrl + "archive-worker.js",window.location.origin),{name:"sentinel-ir-archive-source"});
         instance.onmessage = event => {
           if (token !== readToken || selectedEntry !== entry) return;
           const message = event.data;

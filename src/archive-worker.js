@@ -1,3 +1,4 @@
+import { readArchiveSource } from "./archiveBatch.js";
 import { ArchiveLimitError, describe, readDirectory } from "./archiveReader.js";
 import { verifyArchiveIntegrity } from "./archiveIntegrity.js";
 
@@ -9,8 +10,18 @@ for (const name of ["XMLHttpRequest", "WebSocket", "EventSource", "WebTransport"
   catch { /* Older browsers may not expose every API. */ }
 }
 
+self.importScripts = () => { throw new Error("importScripts is disabled"); };
+
 self.onmessage = async ({ data }) => {
-  if (!["inventory","verify-integrity"].includes(data?.type) || !(data.file instanceof Blob)) return;
+  if (!["inventory","verify-integrity","read-source"].includes(data?.type) || !(data.file instanceof Blob)) return;
+  // A fresh worker for each preview. No parser or grammar assets required.
+  if (data.type === "read-source") {
+    try {
+      const result = await readArchiveSource(data.file, data.index, data.name);
+      self.postMessage({ type: "source", ...result });
+    } catch { self.postMessage({ type: "source-error" }); }
+    return;
+  }
   if(data.type==="verify-integrity") {
     try {self.postMessage({type:"integrity",result:await verifyArchiveIntegrity(data.file)});}
     catch {self.postMessage({type:"integrity-error"});}

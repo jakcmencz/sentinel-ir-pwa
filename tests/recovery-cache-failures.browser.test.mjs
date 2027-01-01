@@ -97,8 +97,8 @@ for(const device of ["desktop","mobile"]) {
         await context.setOffline(true);
         await page.waitForFunction(()=>!navigator.onLine);
         await sleep(1750);await ready(page);
-        const asset=scenario==="preview"?"archive-analysis-worker.js":"archive-worker.js";
-        assert.ok(await evict(page,asset)>0);
+        // All three actions now run in fresh instances of the lighter archive worker.
+        assert.ok(await evict(page,"archive-worker.js")>0);
         const before=await page.locator("#archive-summary").textContent();
         await action(page,scenario);
         let invalidated=false;

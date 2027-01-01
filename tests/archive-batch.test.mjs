@@ -232,3 +232,20 @@ test("batch buffers at most 2 MiB and retains identical results across the reade
   }
   assert.deepEqual(await run(boundary),await run(boundary+1));
 });
+
+test("buffered batch validates its snapshot and preserves multi-chunk UTF-8 source", async () => {
+  const source = "// " + "žluťoučký 🐎".repeat(36_000) + "\nexport const x = 1;";
+  const file = new Blob([makeZip([{name:"large.js",content:source,deflate:true}])]);
+  let slices = 0, calls = 0;
+  file.slice = function(...args) { slices++; return Blob.prototype.slice.apply(this,args); };
+  const events = [];
+  await runArchiveBatch(file,async (text,options) => {
+    calls++;
+    assert.equal(text, source);
+    return analyze(text,options);
+  },event=>events.push(event));
+  assert.equal(calls,1);
+  assert.equal(slices,0);
+  assert.equal(entries(events)[0].status,"Complete");
+  assert.equal(events.at(-1).type,"batch-done");
+});
