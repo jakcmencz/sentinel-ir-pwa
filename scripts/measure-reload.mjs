@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 // Run from the repository root after npm run build. Only synthetic files are used.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -358,11 +359,13 @@ try {
   await context.setOffline(true);
   startUTC=new Date().toISOString();
   console.log("OFFLINE_START",profile,process.env.APP_REVISION,mode,targetMs);
-  const cdp=await context.newCDPSession(page);
   async function sample(n){
-    const dom=await cdp.send('Memory.getDOMCounters');
-    const heap=await cdp.send('Runtime.getHeapUsage');
-    console.log("STAGE",JSON.stringify({profile,n,kind:process.env.CASE,dom,heapMB:Math.round(heap.usedSize/1048576),nodeMB:Math.round(process.memoryUsage().rss/1048576)}));
+    assert.equal(await page.evaluate(()=>navigator.onLine),false);
+    const rows=execFileSync("ps",["-eo","pid=,rss=,comm="],{encoding:"utf8"})
+      .trim().split("\n").filter(x=>/chrome-headless|headless_shell/.test(x)).map(x=>x.trim().split(/\s+/));
+    const top=rows.sort((a,b)=>Number(b[1])-Number(a[1]))[0];
+    console.log("STAGE",JSON.stringify({profile,n,kind:process.env.CASE,pid:top?.[0],
+      largestMiB:top?Math.round(Number(top[1])/1024):null,nodeMiB:Math.round(process.memoryUsage().rss/1048576)}));
   }
   await sample(0);
   started=performance.now();
@@ -371,7 +374,7 @@ try {
   do {
     const t=performance.now();
     if(process.env.CASE==="reload"){
-      await reloadOffline();await locked();await counts(0);healthy();
+      await reloadOffline();assert.equal(await page.evaluate(()=>navigator.onLine),false);await locked();await counts(0);healthy();
     }else await round(completed);
     completed++;
     if(completed%12===0)await sample(completed);
