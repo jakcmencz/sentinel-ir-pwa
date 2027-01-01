@@ -6,6 +6,8 @@
 
 [🚀 **Launch the live app**](https://jakcmencz.github.io/sentinel-ir-pwa/) while connected and wait for **Offline ready**. You can then use it online or offline. Your code stays in your browser either way.
 
+[ZIP](#zip-project-analysis-experimental) · [Local AI](#optional-offline-model-files-experimental) · [MCP](#use-with-ai-agents-mcp) · [Install on a device](#install-on-your-device)
+
 <a href="https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/53087154495">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/offline-stress.jpg">
@@ -13,10 +15,12 @@
   </picture>
 </a>
 
-[**View audit logs**](https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/53087154495) · [**Test methodology**](https://github.com/jakcmencz/sentinel-ir-pwa/blob/770e8e372c92492305a0c18a7a8fdf5b3497f382/docs/pwa-4h.md)
+**Audit date** 1 January 2027 · **Tested build** 0.2.0 (development) · [`bbd15b7c`](https://github.com/jakcmencz/sentinel-ir-pwa/commit/bbd15b7c751dfe6909e1674fad6a83ec10d12b47)
+
+[**View audit logs**](https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/53087154495) · [**Test methodology**](https://github.com/jakcmencz/sentinel-ir-pwa/blob/770e8e372c92492305a0c18a7a8fdf5b3497f382/docs/pwa-4h.md) · [Browse the source code](https://github.com/jakcmencz/sentinel-ir-pwa)
 
 <details>
-<summary>What the 14,304 cycles measured</summary>
+<summary>Mobile simulations (14,304 cycles) and Qwen3</summary>
 
 Each simulated phone ran for four hours offline. The two profiles ran in parallel. The workload included page reloads, ZIP replacement and clipboard handling. Both profiles passed the final offline reload.
 
@@ -29,15 +33,33 @@ Each simulated phone ran for four hours offline. The two profiles ran in paralle
 | ⚠️ Android performance | Median cycle time rose from 1.63 s in the first 10 minutes to 2.22 s in the last 10 minutes (+36%). |
 | ⚠️ Battery and heat | These tests did not measure power consumption or temperature on a physical phone. |
 
-The mobile total counts repeated cycles across the two browser profiles. Qwen3 ran separately on a Linux CPU using synthetic editor and ZIP reports. Its evaluations are excluded from that total. The [first desktop attempt](https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/53087154495/job/164390079259) stopped during an offline reload. The [desktop retry](https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/53087154495/job/164468509024) passed separately.
+The mobile total counts repeated cycles across the two browser profiles. Qwen3 ran separately on a Linux CPU using synthetic editor and ZIP reports. Its evaluations are excluded from that total.
 
 </details>
 
-[Install on a device](#install-on-your-device) · [Offline MCP setup](#prepare-an-offline-mcp-server) · [Browse the source code](https://github.com/jakcmencz/sentinel-ir-pwa)
+<details>
+<summary>Desktop tests · Windows, Linux and macOS</summary>
+
+Each profile ran for four hours offline and passed the final reload. Tests switched between ZIPs with identical names, checked that edits survived delayed reads, exercised the 2 MiB boundary and resumed a 101-file scan.
+
+| ZIP session | Cycles | Median cycle time |
+| --- | ---: | ---: |
+| ✅ [Windows · Chromium](https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/53087154495/job/164468510526) | 36,193 | 358 ms |
+| ✅ [Linux · Firefox](https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/53087154495/job/164468510327) | 29,768 | 395 ms |
+| ✅ [macOS Intel · WebKit](https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/53087154495/job/164468510006) | 12,913 | 1,037 ms |
+| ✅ [macOS Apple Silicon · WebKit](https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/53087154495/job/164468509668) | 19,644 | 677 ms |
+
+⚠️ **WebKit slowed down.** From the first to the last 10 minutes, median cycle time rose from 875 to 1,299 ms on Intel and from 499 to 974 ms on Apple Silicon.
+
+⚠️ **WebKit memory grew.** The largest WebContent process kept the same process ID on each Mac. Its resident memory rose from 315 to 1,354 MiB on Intel and from 353 to 1,414 MiB on Apple Silicon. These samples alone cannot establish a memory leak.
+
+**Offline reloads in Chromium on Linux.** The [first attempt](https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/53087154495/job/164390079259) stopped after 7,540 cycles when an offline reload returned `net::ERR_ABORTED`. The [fresh four-hour run](https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/53087154495/job/164468509024) completed 8,356 cycles and passed the final reload. Neither desktop attempt contributes to the mobile total.
+
+</details>
 
 **No installation, account, or API key is required.** Sentinel-IR uses WebAssembly to analyze code locally without executing it or sending it to a server.
 
-**Offline MCP** is optional. To use the [Sentinel-IR MCP server](https://github.com/jakcmencz/sentinel-ir-mcp) with an AI agent, [prepare it separately](#prepare-an-offline-mcp-server). Node.js and dependencies must already be installed. A fully offline agent also needs a local model.
+**Offline MCP** is optional. See [Offline MCP setup](#prepare-an-offline-mcp-server). To use the [Sentinel-IR MCP server](https://github.com/jakcmencz/sentinel-ir-mcp) with an AI agent, [prepare it separately](#prepare-an-offline-mcp-server). Node.js and dependencies must already be installed. A fully offline agent also needs a local model.
 
 ## Start here
 
@@ -229,7 +251,7 @@ The test suite checks every example offline, including the intentionally incompl
 
 ## Deployment
 
-The workflow builds and tests on pull requests. A push to `main` builds the same artifacts and deploys them to GitHub Pages.
+Pull requests run the build and tests, including README checks. A push to `main` that changes only the root `README.md` skips the Pages workflow, so it leaves the installed app version unchanged. Any other push to `main`, including one that changes both the README and app files, still builds, tests and deploys. Manual deployment remains available.
 
 For the first deployment, open [repository Pages settings](https://github.com/jakcmencz/sentinel-ir-pwa/settings/pages) and set **Build and deployment → Source** to **GitHub Actions**. Save the setting. The workflow cannot create the Pages site with the default `GITHUB_TOKEN`; GitHub requires this one-time repository-level activation by an administrator.
 
