@@ -194,7 +194,10 @@ export async function readArchiveSource(file, index, name) {
   let zip;
   try {
     if (!Number.isSafeInteger(index) || index < 0 || typeof name !== "string") throw new Error("Invalid entry");
-    const directory = await readDirectory(file);
+    // Use the same bounded snapshot as analysis for small archives. This
+    // avoids a new Blob stream for every directory and source range. Larger
+    // archives retain range reads. The snapshot dies with this request.
+    const directory = await readDirectory(file, {bufferSmallArchive:true});
     zip = directory.zip;
     const entry = directory.files[index];
     if (!entry || entry.filename !== name || classify(entry) !== "Candidate") throw new Error("Entry is not eligible");

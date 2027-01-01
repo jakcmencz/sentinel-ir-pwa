@@ -199,17 +199,31 @@ test("offline ZIP bursts keep replies separate, preserve edits and release the i
     await ready(page,context);
     await page.evaluate(()=>{
       const stats=window.zipStats={created:0,terminated:0,batches:0,late:0,reads:0};
+      const light=window.lightStats={preview:0,inventory:0,stale:0,terminated:0};
       window.Worker=class extends window.Worker {
         constructor(url,options){
           super(url,options);
           this.batch=options?.name==="sentinel-ir-archive-analysis";
           if(this.batch) stats.created++;
+          this.light=["sentinel-ir-archive","sentinel-ir-archive-source"].includes(options?.name);
+          if(options?.name==="sentinel-ir-archive") light.inventory++;
           if(options?.name==="sentinel-ir-archive-source"){
-            stats.reads++;
+            light.preview++;
             window.previewWorkerPath=new URL(url,location.href).pathname;
           }
         }
         postMessage(message,...args){
+          if(this.light){
+            if(message.type==="read-source") stats.reads++;
+            const requestId=this.previous;
+            this.previous=message.requestId;
+            if(requestId!==undefined) queueMicrotask(()=>{
+              light.stale++;
+              const data=message.type==="inventory" ? {type:"error",message:"Previous ZIP"}
+                : {type:"source",name:message.name,source:"STALE"};
+              this.onmessage?.({data:{...data,requestId}});
+            });
+          }
           if(this.batch){
             stats.batches++;
             const batchId=this.previous;
@@ -221,7 +235,7 @@ test("offline ZIP bursts keep replies separate, preserve edits and release the i
           }
           return super.postMessage(message,...args);
         }
-        terminate(){ if(this.batch) stats.terminated++; super.terminate(); }
+        terminate(){ if(this.light) light.terminated++; if(this.batch) stats.terminated++; super.terminate(); }
       };
     });
     const files=tag=>[{name:"same.js",content:'export const version = "'+tag+'";'}];
@@ -253,6 +267,7 @@ test("offline ZIP bursts keep replies separate, preserve edits and release the i
     await view();
     await page.locator("#archive-open-source").click();
     await page.waitForFunction(()=>document.querySelector("#source").value==='export const version = "B";');
+    assert.deepEqual(await page.evaluate(()=>window.lightStats),{preview:1,inventory:1,stale:2,terminated:0});
     // Cross the former experimental rotation boundary without retaining old replies.
     for(let i=2;i<66;i++){
       await loadZip(page,files(i%2?"B":"A"));
@@ -275,5 +290,8 @@ test("offline ZIP bursts keep replies separate, preserve edits and release the i
     assert.equal(await page.evaluate(()=>window.zipStats.created),3);
     await page.evaluate(()=>window.dispatchEvent(new Event("pagehide")));
     assert.equal(await page.evaluate(()=>window.zipStats.terminated),3);
+    const light=await page.evaluate(()=>window.lightStats);
+    assert.equal(light.inventory,3);
+    assert.equal(light.terminated,light.inventory+light.preview);
   } finally {await context.close();}
 });

@@ -119,12 +119,12 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
   }
 
 
-  function stopRead(): void {
+  function stopRead(success = false): void {
     readToken++;
     window.clearTimeout(readTimer);
     window.clearTimeout(scheduledRead);
     scheduledRead = undefined;
-    readWorker?.terminate();
+    if (readWorker) previews.release(readWorker, success);
     readWorker = null;
     panel.dataset.preview = "idle";
     openSource.disabled = isReloadRequired();
@@ -135,63 +135,77 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     sourceStatus.hidden = false;
   }
 
-  // Reuse only the initialized parser during a burst of successful scans.
-  // Never pool inventory/source workers or keep a request handler while idle.
-  let batchUses = 0;
-  let idleBatch: Worker | null = null;
-  let idleTimer: number | undefined;
-  let idleUntil = 0;
+  // Three isolated roles. Retain at most one idle worker per role after a
+  // validated terminal reply. Never retain the File or a request handler.
   let pageActive = true;
-  function dropIdle(): void {
-    window.clearTimeout(idleTimer);
-    if (idleBatch) {
-      idleBatch.onerror = idleBatch.onmessageerror = null;
-      idleBatch.terminate();
+  function role(script: string, name: string) {
+    let uses = 0, deadline = 0;
+    let idle: Worker | undefined, alarm: number | undefined;
+    function drop() {
+      window.clearTimeout(alarm);
+      if (!idle) return;
+      idle.onerror = idle.onmessageerror = null;
+      idle.terminate();
+      idle = undefined;
     }
-    idleBatch = null;
+    function expireAfter(ms: number) {
+      window.clearTimeout(alarm);
+      deadline = performance.now() + ms;
+      alarm = window.setTimeout(drop, ms);
+    }
+    function take() {
+      if (idle && performance.now() >= deadline) drop();
+      if (!idle) {
+        uses = 1;
+        return new Worker(new URL(baseUrl + script, window.location.origin), { name });
+      }
+      window.clearTimeout(alarm);
+      const current = idle;
+      idle = undefined;
+      current.onerror = current.onmessageerror = null;
+      uses++;
+      return current;
+    }
+    function release(current: Worker, success: boolean) {
+      current.onmessage = current.onerror = current.onmessageerror = null;
+      if (!success || uses >= MAX_PARSER_REQUESTS || !pageActive || document.hidden || isReloadRequired()) {
+        current.terminate();
+        return;
+      }
+      idle = current;
+      current.onerror = current.onmessageerror = () => {
+        if (idle === current) drop();
+      };
+      expireAfter(15_000);
+    }
+    function shorten() {
+      if (idle && deadline - performance.now() > 3_000) expireAfter(3_000);
+    }
+    return { take, release, drop, shorten };
   }
-  function expireAfter(ms: number): void {
-    window.clearTimeout(idleTimer);
-    idleUntil = performance.now() + ms;
-    idleTimer = window.setTimeout(dropIdle, ms);
-  }
+  const batches = role("archive-analysis-worker.js", "sentinel-ir-archive-analysis");
+  const inventories = role("archive-worker.js", "sentinel-ir-archive");
+  const previews = role("archive-worker.js", "sentinel-ir-archive-source");
+  const roles = [batches, inventories, previews];
+  function dropIdle() { for (const pool of roles) pool.drop(); }
   window.addEventListener("pagehide", () => { pageActive = false; dropIdle(); });
   window.addEventListener("pageshow", () => { pageActive = true; });
+  window.addEventListener("offline", dropIdle);
+  window.addEventListener("online", dropIdle);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) dropIdle();
   });
   document.addEventListener(RELOAD_REQUIRED_EVENT, dropIdle);
-  function takeBatch(): Worker {
-    // Background tabs can defer timer callbacks past the deadline.
-    if (idleBatch && performance.now() >= idleUntil) dropIdle();
-    if (idleBatch) {
-      window.clearTimeout(idleTimer);
-      const current = idleBatch;
-      idleBatch = null;
-      current.onerror = current.onmessageerror = null;
-      batchUses++;
-      return current;
-    }
-    batchUses = 1;
-    return new Worker(new URL(baseUrl + "archive-analysis-worker.js", window.location.origin), { name: "sentinel-ir-archive-analysis" });
-  }
-  function stop(completeBatch = false): void {
+  function stop(completed?: typeof batches): void {
     if (progressFrame !== undefined) cancelAnimationFrame(progressFrame);
     progressFrame = undefined;
     window.clearTimeout(summaryTimer);
     summaryTimer = undefined;
     window.clearTimeout(timer);
     if (worker) {
-      const current = worker;
+      if (completed) completed.release(worker, true);
+      else worker.terminate();
       worker = null;
-      current.onmessage = current.onerror = current.onmessageerror = null;
-      if (completeBatch && batchUses < MAX_PARSER_REQUESTS && pageActive && !document.hidden && !isReloadRequired()) {
-        idleBatch = current;
-        current.onerror = current.onmessageerror = () => {
-          if (idleBatch === current) dropIdle();
-        };
-        expireAfter(15_000);
-      } else current.terminate();
     }
   }
   function hideIR(): void {
@@ -669,13 +683,13 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     panel.dataset.state = "running";
     auto.disabled = true;
     try {
-      const instance = worker = new Worker(new URL(baseUrl + "archive-worker.js", window.location.origin), { name: "sentinel-ir-archive" });
+      const instance = worker = inventories.take();
       timer = window.setTimeout(() => {
         if (token === revision) inventoryFailure("ZIP inventory timed out. Try a smaller archive.");
       }, INVENTORY_TIMEOUT_MS);
-      instance.onmessage = (event: MessageEvent<InventoryReply>) => {
-        if (token !== revision) return;
-        stop();
+      instance.onmessage = (event: MessageEvent<InventoryReply & { requestId: number }>) => {
+        if (token !== revision || instance !== worker || event.data?.requestId !== token) return;
+        stop(event.data.type === "inventory" ? inventories : undefined);
         if (event.data.type === "inventory") showInventory(event.data.files, event.data.directories, event.data.expandedArchives);
         else error(event.data.message);
       };
@@ -687,14 +701,14 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
       instance.onmessageerror = () => {
         if (token === revision) inventoryFailure("Could not read the inventory response. Try again.");
       };
-      instance.postMessage({ type: "inventory", file });
+      instance.postMessage({ type: "inventory", requestId: token, file });
     } catch { inventoryFailure("Could not start the ZIP inventory. Verify the offline cache and try again."); }
   }
 
   function finishScan(message: string, interrupted = false): void {
     revision++;
     const c = counts();
-    stop(!interrupted && !c.failed && c.processed === c.candidates);
+    stop(!interrupted && !c.failed && c.processed === c.candidates ? batches : undefined);
     panel.dataset.scan = interrupted || c.processed !== c.candidates || c.skipped > 0 ? "partial" : "finished";
     $("archive-detail-title").textContent = "View file results (" + entries.length + ")";
     state.textContent = !interrupted && c.inspected === 0
@@ -765,7 +779,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     renderSummary();
     renderPage();
     try {
-      const instance = worker = takeBatch();
+      const instance = worker = batches.take();
       timer = window.setTimeout(() => {
         if (token === revision) scanFailure("Analysis timed out. Completed results are kept; remaining files were not analyzed.");
       }, BATCH_TIMEOUT_MS);
@@ -849,7 +863,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     if (!confirmDiscard()) return;
     reportChanged(false);
     reset();
-    if (idleBatch && idleUntil - performance.now() > 3_000) expireAfter(3_000);
+    for (const pool of roles) pool.shorten();
     state.textContent = "Choose a ZIP to inspect it locally.";
   });
   function showTextPreview(source: string): void {
@@ -891,13 +905,13 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
       scheduledRead = undefined;
       if (token !== readToken || selectedEntry !== entry || selectedFile !== file) return;
       try {
-        const instance = readWorker = new Worker(new URL(baseUrl + "archive-worker.js",window.location.origin),{name:"sentinel-ir-archive-source"});
+        const instance = readWorker = previews.take();
         instance.onmessage = event => {
-          if (token !== readToken || selectedEntry !== entry) return;
+          if (token !== readToken || selectedEntry !== entry || instance !== readWorker || event.data?.requestId !== token) return;
           const message = event.data;
           if (message?.type !== "source" || message.name !== entry.name || typeof message.source !== "string"
             || new TextEncoder().encode(message.source).length > 2 * 1024 * 1024) { fail(); return; }
-          stopRead();
+          stopRead(true);
           if (isText) { previewSource = message.source; showTextPreview(message.source); sourceMessage("Local text preview opened. No source was sent or executed."); }
           else if (openEditor(entry.name,message.source,expectedEditorRevision))
             sourceMessage("Opened in source editor. The ZIP report is unchanged.");
@@ -905,7 +919,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
         };
         instance.onerror = event => { event.preventDefault(); fail(); };
         instance.onmessageerror = fail;
-        instance.postMessage({type:"read-source",file,index,name:entry.name});
+        instance.postMessage({type:"read-source",requestId:token,file,index,name:entry.name});
       } catch { fail(); }
     }, 0);
   });

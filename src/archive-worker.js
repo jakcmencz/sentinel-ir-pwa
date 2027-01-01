@@ -14,12 +14,13 @@ self.importScripts = () => { throw new Error("importScripts is disabled"); };
 
 self.onmessage = async ({ data }) => {
   if (!["inventory","verify-integrity","read-source"].includes(data?.type) || !(data.file instanceof Blob)) return;
-  // A fresh worker for each preview. No parser or grammar assets required.
+  // Request identity is independent of the ZIP name and entry path.
+  const requestId = data.requestId;
   if (data.type === "read-source") {
     try {
       const result = await readArchiveSource(data.file, data.index, data.name);
-      self.postMessage({ type: "source", ...result });
-    } catch { self.postMessage({ type: "source-error" }); }
+      self.postMessage({ requestId, type: "source", ...result });
+    } catch { self.postMessage({ requestId, type: "source-error" }); }
     return;
   }
   if(data.type==="verify-integrity") {
@@ -34,9 +35,9 @@ self.onmessage = async ({ data }) => {
     const files = directory.files.map(entry=>describe(entry,directory.warnings.get(entry)));
     await zip.close();
     zip = null;
-    self.postMessage({ type: "inventory", files, directories: directory.directories, expandedArchives:directory.expandedArchives });
+    self.postMessage({ requestId, type: "inventory", files, directories: directory.directories, expandedArchives:directory.expandedArchives });
   } catch (error) {
-    self.postMessage({ type: "error", message: error instanceof ArchiveLimitError ? error.message
+    self.postMessage({ requestId, type: "error", message: error instanceof ArchiveLimitError ? error.message
       : "Could not read this ZIP safely. It may be damaged, ambiguous, or unsupported." });
   } finally { await zip?.close().catch(() => undefined); }
 };

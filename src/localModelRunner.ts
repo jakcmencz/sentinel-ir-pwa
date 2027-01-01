@@ -1,3 +1,4 @@
+import { modelIdle } from "./modelIdle";
 import { setupAssistant } from "./assistant";
 import { workerReply } from "./modelCache";
 import { Wllama, WllamaRuntimeError } from "@wllama/wllama";
@@ -22,6 +23,13 @@ let model:Wllama|undefined,profile:LocalModelProfile|undefined,releaseLock:(()=>
 let loadController:AbortController|undefined,reviewController:AbortController|undefined,closing=false;
 let cancelReviewOperation:((reason:string)=>void)|undefined;
 let clearReviewTimers:(()=>void)|undefined;
+const idle = modelIdle(() => {
+  if (model && profile && !loadController && !reviewController && !closing) {
+    void closeModel("Model unloaded after inactivity. Your report and result are still here. Load manually to review again.");
+  }
+});
+document.addEventListener("visibilitychange", () => idle.check(document.hidden));
+window.addEventListener("pageshow", () => idle.check(document.hidden));
 const REVIEW_ABORT_GRACE_MS=5000;
 let report:SafeLocalReport|null=null,reportRevision=0;
 let leaveGuardActive=false;
@@ -68,7 +76,7 @@ for(const p of LOCAL_MODEL_PROFILES){const option=document.createElement("option
 async function verifyFile(file:File,p:LocalModelProfile,signal:AbortSignal){if(file.size!==p.size)throw Error("The file size does not match the selected release.");const magic=new TextDecoder().decode(await file.slice(0,4).arrayBuffer());if(magic!=="GGUF")throw Error("This is not a GGUF file.");const hash=sha256.create();const reader=file.stream().getReader();let bytes=0,last=0;try{for(;;){if(signal.aborted)throw new DOMException("Canceled","AbortError");const {done,value}=await reader.read();if(done)break;hash.update(value);bytes+=value.length;const pct=Math.floor(bytes/file.size*100);if(pct>=last+5){last=pct;status("loading",`Verifying model file ${pct}%…`);}}if(signal.aborted)throw new DOMException("Canceled","AbortError");if(bytes!==p.size||bytesToHex(hash.digest())!==p.sha256)throw Error("The model checksum does not match the pinned release.");}finally{await reader.cancel().catch(()=>{});reader.releaseLock();}}
 async function destroyModel(){const current=model;model=undefined;profile=undefined;try{await current?.exit();}catch{} }
 async function closeModel(message="No model loaded."){
-  if(closing)return;closing=true;loadController?.abort();
+  if(closing)return;idle.stop();closing=true;loadController?.abort();
   // Detach the review before aborting or destroying its runtime. Even if
   // an old promise never settles, its controller/timers cannot retain UI
   // busy state or cancel a future session. Its finally checks identity.
@@ -83,11 +91,11 @@ load.onclick=async()=>{const p=modelProfile(select.value),file=fileInput.files?.
       // hundreds of MB or start the inference worker using only an earlier badge.
       if(!await checkRuntime()){if(!ctrl.signal.aborted)status("error","Optional engine cache could not be verified. Prepare it while connected.");return;}
       if(ctrl.signal.aborted)return;
-      await verifyFile(file,p,ctrl.signal);if(ctrl.signal.aborted)return;status("loading","Loading verified model locally…");runtimeStarted=true;const m=new Wllama({default:"./wllama.wasm"},{allowOffline:true,suppressNativeLog:true,logger:{debug(){},log(){},warn(){},error(){}}});model=m;timer=window.setTimeout(()=>{ctrl.abort();status("error","Model loading timed out. Unloading; close this tab if its worker cannot finish.");void m.exit().catch(()=>{});},120000);await m.loadModel([file],{n_ctx:1024,n_threads:1,n_gpu_layers:0,reasoning_budget_tokens:p.reasoningBudget});if(timer!==undefined){clearTimeout(timer);timer=undefined;}if(ctrl.signal.aborted||model!==m){await m.exit().catch(()=>{});return;}profile=p;loadController=undefined;status("loaded",`${p.title} loaded locally. Unload before switching models or using MCP.`);refreshControls();await held;}catch(err){if(!ctrl.signal.aborted){status("error",err instanceof Error?err.message:"Local model could not load.");
+      await verifyFile(file,p,ctrl.signal);if(ctrl.signal.aborted)return;status("loading","Loading verified model locally…");runtimeStarted=true;const m=new Wllama({default:"./wllama.wasm"},{allowOffline:true,suppressNativeLog:true,logger:{debug(){},log(){},warn(){},error(){}}});model=m;timer=window.setTimeout(()=>{ctrl.abort();status("error","Model loading timed out. Unloading; close this tab if its worker cannot finish.");void m.exit().catch(()=>{});},120000);await m.loadModel([file],{n_ctx:1024,n_threads:1,n_gpu_layers:0,reasoning_budget_tokens:p.reasoningBudget});if(timer!==undefined){clearTimeout(timer);timer=undefined;}if(ctrl.signal.aborted||model!==m){await m.exit().catch(()=>{});return;}profile=p;loadController=undefined;status("loaded",`${p.title} loaded locally. Auto-unload after 5 minutes idle or 1 minute idle in the background. Unload before switching models or using MCP.`);refreshControls();idle.start(document.hidden);await held;}catch(err){if(!ctrl.signal.aborted){status("error",err instanceof Error?err.message:"Local model could not load.");
       // Integrity is still checked by the service worker at fetch time. If
       // storage changed after preflight, refresh the readiness indication.
       if(runtimeStarted)await checkRuntime();
-    }}finally{if(timer!==undefined)clearTimeout(timer);await destroyModel();release();if(releaseLock===release)releaseLock=undefined;}});}catch{if(!ctrl.signal.aborted)status("error","This browser could not coordinate a local model session.");}finally{if(loadController===ctrl)loadController=undefined;refreshControls();}};
+    }}finally{if(timer!==undefined)clearTimeout(timer);idle.stop();await destroyModel();release();if(releaseLock===release)releaseLock=undefined;}});}catch{if(!ctrl.signal.aborted)status("error","This browser could not coordinate a local model session.");}finally{if(loadController===ctrl)loadController=undefined;refreshControls();}};
 unload.onclick=()=>{if(reviewController)reviewStatus.textContent="Review canceled. Load a model to review this report again.";void closeModel("Model unloaded. The review lock is released.");};
 function newReport(){reportRevision++;cancelReviewOperation?.("Report changed");report=parseLocalReport(input.value);output.hidden=true;output.textContent="";reviewStatus.textContent=report?"Report normalized locally. Only fixed findings and counters can reach the model.":input.value.trim()?"This is not a supported current Sentinel report. Paste the offline prompt or path-free agent JSON; raw code is not accepted.":"Paste a Sentinel report.";refreshControls();}
 input.addEventListener("input",newReport);clear.onclick=()=>{input.value="";newReport();};
@@ -114,10 +122,12 @@ paste.onclick = async () => {
   }
 };
 review.onclick=async()=>{
-  if(!model||!profile||!report||reviewController||!ready||loadController)return;
+  idle.check(document.hidden);
+  if(!model||!profile||!report||reviewController||!ready||loadController||closing)return;
   const currentModel=model,p=profile,r=report,revision=++reportRevision;
   const ids=reportIds(r);
   if(!ids.length){output.textContent=renderLocalReport(r);output.hidden=false;reviewStatus.textContent="No eligible findings for the model to rank. Showing Sentinel’s own review.";return;}
+  idle.stop();
   const ctrl=new AbortController();reviewController=ctrl;output.hidden=true;refreshControls();reviewStatus.textContent="Reviewing fixed metadata locally…";
   const current=()=>reportRevision===revision&&model===currentModel&&reviewController===ctrl;
   let graceTimer:number|undefined;
@@ -162,12 +172,18 @@ review.onclick=async()=>{
     clearOwnTimers();
     if(clearReviewTimers===clearOwnTimers)clearReviewTimers=undefined;
     if(cancelReviewOperation===requestStop)cancelReviewOperation=undefined;
-    if(reviewController===ctrl)reviewController=undefined;
+    if(reviewController===ctrl){
+      reviewController=undefined;
+      if(model===currentModel&&!closing)idle.start(document.hidden);
+    }
     refreshControls();
   }
 };
 cancel.onclick=()=>{if(cancelReviewOperation){reviewStatus.textContent="Cancel requested…";cancelReviewOperation("Review canceled");}};
-window.addEventListener("pagehide",()=>{loadController?.abort();reviewController?.abort();void (async()=>{await destroyModel();releaseLock?.();releaseLock=undefined;})();});
+window.addEventListener("pagehide",()=>{
+  if (reviewController) reviewStatus.textContent="Review canceled when leaving this page.";
+  if (model||loadController||reviewController||releaseLock) void closeModel();
+});
 newReport();
 void checkRuntime();
 $("model-controls").hidden = false;

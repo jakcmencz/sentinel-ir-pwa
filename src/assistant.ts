@@ -51,7 +51,7 @@ export function setupAssistant(zip?: () => ZipSnapshot) {
   // it hard to follow on a phone. Suppress it if that fixed spot covers an
   // action; the in-flow header Help remains available at every page size.
   function placeLauncher(){
-    if(dialog.open || !launch.offsetWidth) return;
+    if(document.hidden || dialog.open || !launch.offsetWidth) return;
     const rect=launch.getBoundingClientRect();
     const viewport=window.visualViewport;
     const offscreen=viewport && (viewport.scale!==1 || viewport.height<window.innerHeight-1 || Math.abs(viewport.offsetTop)>1);
@@ -62,19 +62,40 @@ export function setupAssistant(zip?: () => ZipSnapshot) {
       return b.height && b.width && getComputedStyle(node).visibility==="visible" &&
         b.right>rect.left-5 && b.left<rect.right+5 && b.bottom>rect.top-5 && b.top<rect.bottom+5;
     });
-    launch.style.visibility=blocked ? "hidden" : "";
+    const visibility=blocked ? "hidden" : "";
+    if(launch.style.visibility!==visibility) launch.style.visibility=visibility;
   }
-  let pending:number|undefined;
+  let pending:number|undefined, frame:number|undefined;
   function schedulePlacement(){
     window.clearTimeout(pending);
-    pending=window.setTimeout(placeLauncher,100);
+    if(frame!==undefined) cancelAnimationFrame(frame);
+    frame=undefined;
+    pending=undefined;
+    if(document.hidden) return;
+    // Coalesce viewport and body notifications outside observer delivery.
+    pending=window.setTimeout(()=>{
+      pending=undefined;
+      frame=requestAnimationFrame(()=>{frame=undefined;placeLauncher();});
+    },100);
   }
   window.addEventListener("scroll",schedulePlacement,{passive:true});
   window.addEventListener("resize",schedulePlacement);
   window.visualViewport?.addEventListener("resize",schedulePlacement,{passive:true});
   window.visualViewport?.addEventListener("scroll",schedulePlacement,{passive:true});
   document.addEventListener("focusout",schedulePlacement);
-  new ResizeObserver(schedulePlacement).observe(document.body);
+  document.addEventListener("visibilitychange",schedulePlacement);
+  // Opening the ZIP <details> can change body height twice in one WebKit
+  // rendering pass as its lazy rows arrive. Watch the changes that move
+  // controls instead of participating in a body ResizeObserver delivery.
+  // Exclude style so our own visibility write cannot schedule more work.
+  const layout = new MutationObserver(() => {
+    if (!dialog.open && pending === undefined && frame === undefined) schedulePlacement();
+  });
+  layout.observe(document.body, {
+    childList:true, subtree:true, attributes:true, attributeFilter:["hidden","open","class"]
+  });
+  document.fonts?.addEventListener("loadingdone",schedulePlacement);
+  window.addEventListener("pageshow",schedulePlacement);
 
   const bar = el("div","","sa-bar");
   const title = el("strong","Sentinel Assistant");
