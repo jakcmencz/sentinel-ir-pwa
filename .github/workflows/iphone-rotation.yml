@@ -1,0 +1,30 @@
+name: Offline iPhone WebKit rotation, ZIP and Help geometry
+on:
+  push:
+    branches: ['audit/iphone-rotation-f42b75ea']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: npm ci --no-fund --no-audit
+      - run: npx playwright install --with-deps webkit
+      - run: |
+          set -eu
+          failures=0
+          for revision in 49cf9e6be8ff1700bfd063ec913de3cfba207640 f42b75eaeab981413b634580a02d758b9cbc7ddd; do
+            export APP_REVISION="$revision"
+            git restore --source="$revision" -- src
+            VITE_APP_BUILD_SHA="$revision" npm run build
+            node scripts/iphone-rotation.mjs iphone local || failures=$((failures+1))
+          done
+          test "$failures" = 0
