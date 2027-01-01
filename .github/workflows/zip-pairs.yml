@@ -1,0 +1,48 @@
+name: ZIP preview and offline restart comparison
+on:
+  push:
+    branches: ['audit/zip-pairs-43f3f332']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { profile: macos, engine: webkit, os: macos-26-intel, script: zip-pair, order: "base candidate" }
+          - { profile: apple, engine: webkit, os: macos-latest, script: zip-pair, order: "candidate base" }
+          - { profile: desktop, engine: chromium, os: ubuntu-latest, script: reload-pair, order: "base candidate" }
+          - { profile: android, engine: chromium, os: ubuntu-latest, script: reload-pair, order: "candidate base" }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Alternate order and use a clean browser for each build
+        shell: bash
+        run: |
+          set -eu
+          uname -m
+          for variant in ${{ matrix.order }}; do
+            if [ "$variant" = base ]; then export APP_REVISION=480d2c600c8e68e5e711146dcf6a26d01955ea27; else export APP_REVISION=43f3f332ef25312ae2524067e358972e13bb5635; fi
+            git restore --source="$APP_REVISION" -- src
+            VITE_APP_BUILD_SHA="$APP_REVISION" npm run build
+            export BUILD_DIR=dist
+            wc -c dist/archive-worker.js dist/archive-analysis-worker.js
+            node scripts/${{ matrix.script }}.mjs ${{ matrix.profile }} smoke
+            mv test-results "$variant-results"
+          done
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pair-${{ matrix.profile }}
+          path: '*-results/'
+          retention-days: 7
