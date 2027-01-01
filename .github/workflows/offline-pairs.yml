@@ -1,0 +1,72 @@
+name: Final offline comparisons and sustained WebKit previews
+on:
+  push:
+    branches: ['audit/verify-b700e200']
+permissions:
+  contents: read
+jobs:
+  compare:
+    timeout-minutes: 27
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { profile: macos, os: macos-26-intel, engine: webkit, order: 'base candidate' }
+          - { profile: apple, os: macos-latest, engine: webkit, order: 'candidate base' }
+          - { profile: iphone, os: ubuntu-latest, engine: webkit, order: 'base candidate' }
+          - { profile: android, os: ubuntu-latest, engine: chromium, order: 'candidate base' }
+          - { profile: resize, os: ubuntu-latest, engine: webkit, order: 'candidate' }
+          - { profile: sustained-intel, os: macos-26-intel, engine: webkit, order: 'candidate' }
+          - { profile: sustained-arm, os: macos-latest, engine: webkit, order: 'candidate' }
+          - { profile: qwen, os: ubuntu-latest, engine: chromium, order: 'candidate' }
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.profile }}
+    env:
+      PROFILE: ${{ matrix.profile }}
+      ORDER: ${{ matrix.order }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 4
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: npm ci --no-fund --no-audit
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - if: matrix.profile == 'qwen'
+        run: |
+          curl --proto '=https' --proto-redir '=https' --fail --location --silent --show-error --retry 2 --max-time 145 'https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/8e42d41f70cb6c571f58c3f31bd9287b372d97cc/Qwen3-0.6B-Q4_K_M.gguf' --output "$RUNNER_TEMP/model.gguf"
+          echo "b0638f08417a2d3c8652760462eb5407c6e30173cf9608ad0820757a281eea0e  $RUNNER_TEMP/model.gguf" | sha256sum --check
+      - name: Compare offline builds
+        run: |
+          set -eu
+          failures=0
+          for variant in $ORDER; do
+            export VARIANT="$variant"
+            if [ "$variant" = base ]; then export APP_REVISION=49cf9e6be8ff1700bfd063ec913de3cfba207640; else export APP_REVISION=b700e20089bde435e21827d7966c4892f221aa8f; fi
+            git restore --source="$APP_REVISION" -- src
+            git diff --exit-code "$APP_REVISION" -- src
+            VITE_APP_BUILD_SHA="$APP_REVISION" npm run build
+            case "$PROFILE" in
+              macos|apple) node scripts/session-pair.mjs "$PROFILE" smoke || failures=$((failures+1));;
+              iphone|android) node scripts/mobile-pair.mjs "$PROFILE" smoke || failures=$((failures+1));;
+              resize)
+                node scripts/iphone-rotation.mjs iphone local || failures=$((failures+1))
+                for i in {1..10}; do
+                  node scripts/iphone-check.mjs iphone local || failures=$((failures+1))
+                done;;
+              sustained-*) node scripts/sustained.mjs;;
+              qwen) node scripts/qwen-idle.mjs "$RUNNER_TEMP/model.gguf";;
+            esac
+            if [ -d test-results ]; then mv test-results "observations-$variant"; fi
+          done
+          test "$failures" = 0
+      - if: always() && matrix.profile != 'resize' && !startsWith(matrix.profile, 'sustained')
+        uses: actions/upload-artifact@v6
+        with:
+          name: observations-${{ matrix.profile }}
+          path: |
+            observations-*
+            test-results
+          retention-days: 14
