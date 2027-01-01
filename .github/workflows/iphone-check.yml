@@ -1,0 +1,42 @@
+name: Check WebKit events during short offline navigation
+on:
+  push:
+    branches: ['audit/iphone-check-21794d50']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps webkit
+      - name: Compare live build and both local revisions in fresh iPhone profiles
+        run: |
+          set -eu
+          git grep -n ResizeObserver -- src index.html || true
+          failures=0
+          for variant in live base merged; do
+            export APP_REVISION=21794d506420ea203a8efccac0718f40ae85ba8e
+            if [ "$variant" = base ]; then export APP_REVISION=480d2c600c8e68e5e711146dcf6a26d01955ea27; fi
+            mode=live
+            if [ "$variant" != live ]; then
+              mode=local
+              git restore --source="$APP_REVISION" -- src
+              VITE_APP_BUILD_SHA="$APP_REVISION" npm run build
+              grep -rl ResizeObserver dist --include='*.js' | head -10 || true
+            fi
+            for n in 1 2 3; do
+              echo "TRIAL $variant $n $APP_REVISION"
+              node scripts/iphone-check.mjs iphone "$mode" || failures=$((failures+1))
+            done
+          done
+          echo "FAILED TRIALS $failures"
+          test "$failures" = 0
