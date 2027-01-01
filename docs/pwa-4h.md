@@ -1,0 +1,16 @@
+# Four-hour PWA reliability comparison
+
+This audit uses a local production build of the exact parent commit. Never target the public site. No deployment, no upload of editor text, model output or weights. Use the same scripts, model, browsers and workloads for the post-fix run. Record any runner or instrumentation changes.
+
+## How to read the jobs
+
+- Each profile first runs a short independent check. Only the next process counts. The measured clock starts after local preparation and network disconnection. To count a clean result require a successful job, a measured summary with status passed, targetMs 14400000, workMs at least 14400000, zero incidents and a final offline reload. A failed reload remains a failure after four hours. Do not combine retries into a continuous session.
+- The Windows Chromium, Linux Firefox, Intel macOS WebKit and Apple Silicon macOS WebKit profiles reuse one primary document. They switch between same-name ZIPs, preserve edits across delayed reads, check the 2 MiB boundary, continue a 101-file scan and open an independent tab every 16 cycles. Log late replies and time the final reload. WebContent is sampled by largest process and PID on macOS. Report PID changes.
+- Desktop Chromium, Android (Pixel 7 Chromium) and iPhone (iPhone 13 WebKit) exercise repeated offline reloads, ZIP replacement, permission refusal, simulated clipboard outcomes and secondary tabs. These are Playwright browser profiles, not physical phones. Each four-round group includes both success and denial of a simulated write. Expected denials are not app errors.
+- The Qwen3 job runs the pinned 0.6B model in the PWA on a Linux CPU with mobile viewport. Preparation downloads and verifies the weights. The test reuses two synthetic editor and ZIP reports, runs one pair of inferences per cycle and unloads/reloads after every eight pairs. Report rejected rankings separately from accepted rankings. A fallback is not a successful model ranking. No MCP server is connected. Never estimate phone heat or battery drain from runner data.
+- The sampler records UTC and the test process tree every 30 seconds. RSS may double-count shared pages. CPU percent is the sum of deltas for processes surviving both samples, 100% per core. Short-lived children may be missed. Exclude preparation and final navigation when comparing steady-state windows. Resource logs include setup. Use startUTC and workMs to select the measured interval.
+- Compare median, p95, first/last 10 minutes, throughput, memory slope and final reload separately by profile. For a failed job inspect the failing step, last checkpoint, last completed cycle and error. The console retains progress in addition to the final artifact. Hard runner loss can still prevent artifact upload. A simulated profile cannot certify native Safari, Brave, battery temperature or physical power consumption.
+
+## Intervention
+
+Inspect all profiles before deciding on a fix. Reproduce the smallest supported issue, add a focused regression check, and validate on a separate branch. Keep test-only changes separate from product changes. Do not relax deadlines or assertions to manufacture a pass. If no product defect is supported, document the evidence instead of making a speculative product change. A second run requires deliberate invocation on the reviewed candidate with its own parent SHA.

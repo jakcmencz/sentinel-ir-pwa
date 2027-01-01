@@ -1,0 +1,72 @@
+name: PWA 4h baseline for three interruption profiles
+on:
+  push:
+    branches: ['audit/pwa-4h-before-480d2c60-interrupt']
+permissions:
+  contents: read
+env:
+  APP_REVISION: '480d2c600c8e68e5e711146dcf6a26d01955ea27'
+jobs:
+  audit:
+    name: 4h / ${{ matrix.profile }} / ${{ matrix.kind }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 285
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { profile: android, kind: interrupt, os: ubuntu-latest, engine: chromium }
+          - { profile: iphone, kind: interrupt, os: ubuntu-latest, engine: webkit }
+          - { profile: desktop, kind: interrupt, os: ubuntu-latest, engine: chromium }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Confirm parent revision and audit-only diff
+        shell: bash
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD^)" = "$APP_REVISION"
+          git diff --exit-code "$APP_REVISION" HEAD -- . ':!.github/workflows/pwa-4h.yml' ':!scripts/session-4h.mjs' ':!scripts/qwen-4h.mjs' ':!scripts/interrupt-4h.mjs' ':!scripts/sample-4h.py' ':!docs/pwa-4h.md'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        timeout-minutes: 7
+        run: |
+          python -m pip install --only-binary=:all: psutil==7.2.2
+          npm ci --no-audit --no-fund
+      - name: Prepare browser with one install retry
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          npx playwright install --with-deps ${{ matrix.engine }} || npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Build locally
+        env:
+          VITE_APP_BUILD_SHA: ${{ env.APP_REVISION }}
+        run: npm run build
+      - name: Prepare pinned Qwen3 before offline phase
+        if: matrix.kind == 'qwen'
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          curl --proto '=https' --proto-redir '=https' --fail --location --silent --show-error --retry 2 --max-time 145 'https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/8e42d41f70cb6c571f58c3f31bd9287b372d97cc/Qwen3-0.6B-Q4_K_M.gguf' --output "$RUNNER_TEMP/model.gguf"
+          echo "b0638f08417a2d3c8652760462eb5407c6e30173cf9608ad0820757a281eea0e  $RUNNER_TEMP/model.gguf" | sha256sum --check
+      - name: Independent preflight without measurement credit
+        timeout-minutes: 9
+        run: python scripts/sample-4h.py ${{ matrix.profile }} ${{ matrix.kind }} smoke
+      - name: Measure four hours offline and verify final reload
+        timeout-minutes: 253
+        run: python scripts/sample-4h.py ${{ matrix.profile }} ${{ matrix.kind }} measure
+      - name: Preserve checkpoints including failed runs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: baseline-${{ matrix.profile }}-${{ github.run_attempt }}
+          path: test-results/
+          retention-days: 14
+          if-no-files-found: warn
