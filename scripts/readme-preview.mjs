@@ -3,6 +3,10 @@ import {chromium,webkit,firefox} from 'playwright';
 import assert from 'node:assert/strict';
 const src = await readFile('docs/offline-stress.svg','utf8');
 const img = src.match(/data:image\/jpeg;base64,[a-zA-Z0-9+\/=]+/)[0];
+const doc=await readFile('README.md','utf8');
+const picture=doc.match(/<picture>[\s\S]*?<\/picture>/)[0];
+const still=await readFile('docs/offline-stress.jpg');
+assert.equal(still.toString('base64'),img.split(',')[1]);
 const engine = process.argv[2];
 const browser = await ({chromium,webkit,firefox}[engine]).launch();
 try {
@@ -10,8 +14,9 @@ const page=await browser.newPage({viewport:{width:1280,height:840},reducedMotion
 let outside=[];
 await page.route('**/*',route=>{
  let url=route.request().url();
- if(url==='https://test.invalid/') return route.fulfill({contentType:'text/html',body:'<!doctype html><style>body{background:#0d1117;margin:0}img{position:absolute;top:0;width:840px}#narrow{left:850px;width:360px}#ref{left:850px;top:370px;width:360px}</style><img id="wide" src="/demo.svg"><img id="narrow" src="/demo.svg"><img id="ref" src="'+img+'">'});
- if(url==='https://test.invalid/demo.svg')return route.fulfill({contentType:'image/svg+xml',body:src});
+ if(url==='https://test.invalid/') return route.fulfill({contentType:'text/html',body:'<!doctype html><style>body{background:#0d1117;margin:0}img{position:absolute;top:0;width:840px}#narrow{left:850px;width:360px}#ref{left:850px;top:370px;width:360px}</style>'+picture.replace('<img ','<img id="wide" ')+picture.replace('<img ','<img id="narrow" ')+'<img id="ref" src="'+img+'">'});
+ if(url==='https://test.invalid/docs/offline-stress.jpg')return route.fulfill({contentType:'image/jpeg',body:still});
+ if(url==='https://test.invalid/docs/offline-stress.svg')return route.fulfill({contentType:'image/svg+xml',body:src});
  outside.push(url);return route.abort();
 });
 const evaluator=await browser.newPage();
@@ -35,12 +40,15 @@ async function frame(name){
  console.log('FRAME',JSON.stringify(stats));return stats;
 }
 await page.goto('https://test.invalid/');
+assert.ok((await page.locator('#wide').evaluate(el=>el.currentSrc)).endsWith('.svg'));
 const start=Date.now(),stats={};
 for(const [name,ms] of Object.entries({early:600,count:2470,first:4510,middle:6500,warning:8280,done:9930,held:11700})){
  await page.waitForTimeout(Math.max(1,start+ms-Date.now()));
  stats[name]=await frame(name);
 }
 await page.emulateMedia({reducedMotion:'reduce'});await page.reload();await page.waitForTimeout(330);stats.reduced=await frame('reduced');
+console.log("Reduced asset", await page.locator('#wide').evaluate(el=>el.currentSrc));
+assert.ok((await page.locator('#wide').evaluate(el=>el.currentSrc)).endsWith('.jpg'));
 const uri=await evaluator.evaluate(()=>window.sheet.toDataURL('image/jpeg',.80));
 if(engine==='chromium'||stats.done.error>4){for(const line of uri.split(',')[1].match(/.{1,4096}/g))console.log('CONTACT '+line)}
 console.log('NETWORK',JSON.stringify(outside));

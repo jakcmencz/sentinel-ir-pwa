@@ -6,7 +6,12 @@
 
 [🚀 **Launch the live app**](https://jakcmencz.github.io/sentinel-ir-pwa/) while connected and wait for **Offline ready**. You can then use it online or offline. Your code stays in your browser either way.
 
-[![Four-hour offline stress test. Two simulated phones completed 14,304 cycles. Android median cycle time rose 36%. Phone battery use and temperature were not measured.](docs/offline-stress.svg)](https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/53087154495)
+<a href="https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/53087154495">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/offline-stress.jpg">
+    <img src="docs/offline-stress.svg" alt="Four-hour offline stress test. Two simulated phones completed 14,304 cycles. Android median cycle time rose 36%. Phone battery use and temperature were not measured.">
+  </picture>
+</a>
 
 [**View audit logs**](https://github.com/jakcmencz/sentinel-ir-pwa/actions/runs/53087154495) · [**Test methodology**](https://github.com/jakcmencz/sentinel-ir-pwa/blob/770e8e372c92492305a0c18a7a8fdf5b3497f382/docs/pwa-4h.md)
 
