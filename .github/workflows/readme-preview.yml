@@ -1,0 +1,25 @@
+name: Check README motion and reduced motion
+on:
+  push:
+    branches: ['audit/readme-motion-6f9a0a5b']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit, firefox]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: node --test tests/deployment.test.mjs
+      - run: npm ci --no-fund --no-audit
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: node scripts/readme-preview.mjs ${{ matrix.browser }}
