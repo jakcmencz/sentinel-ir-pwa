@@ -1,0 +1,28 @@
+name: Offline ZIP isolated stages on Intel WebKit
+on:
+  push:
+    branches: ['audit/zip-isolate-43f3f332']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: macos-26-intel
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install webkit
+      - run: |
+          set -eu
+          for variant in base candidate; do
+            if [ "$variant" = base ]; then export APP_REVISION=480d2c600c8e68e5e711146dcf6a26d01955ea27; else export APP_REVISION=43f3f332ef25312ae2524067e358972e13bb5635; fi
+            git restore --source="$APP_REVISION" -- src
+            VITE_APP_BUILD_SHA="$APP_REVISION" npm run build
+            VARIANT="$variant" node scripts/isolate.mjs macos smoke
+          done
