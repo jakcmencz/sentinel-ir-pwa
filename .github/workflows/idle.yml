@@ -1,0 +1,31 @@
+name: Measure fallback callbacks in two idle offline tabs
+on:
+  push:
+    branches: ['audit/idle-37405887']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 4
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: npm ci --no-fund --no-audit
+      - run: npx playwright install --with-deps chromium
+      - name: Same runner, separate offline contexts
+        run: |
+          set -eu
+          for variant in base candidate; do
+            export VARIANT="$variant"
+            if [ "$variant" = base ]; then export APP_REVISION=8fe5a2b16daf532c1ae7a3daaa0ceb64d3ac8d8f; else export APP_REVISION=37405887d1a264c81185f334228eedd09abc35a6; fi
+            git restore --source="$APP_REVISION" -- src local-models
+            git diff --exit-code "$APP_REVISION" -- src local-models
+            VITE_APP_BUILD_SHA="$APP_REVISION" npm run build
+            node scripts/idle.mjs
+          done
