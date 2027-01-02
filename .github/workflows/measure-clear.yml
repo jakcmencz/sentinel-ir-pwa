@@ -1,0 +1,31 @@
+name: Offline WebKit ZIP memory before and after clear
+on:
+  push:
+    branches: ['audit/webkit-clear-8fe5a2b1']
+permissions:
+  contents: read
+jobs:
+  isolate:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-26-intel]
+    timeout-minutes: 22
+    env:
+      APP_REVISION: '8fe5a2b16daf532c1ae7a3daaa0ceb64d3ac8d8f'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: |
+          uname -m
+          git diff --exit-code "$APP_REVISION" HEAD -- src
+          npm ci --no-fund --no-audit
+          npx playwright install webkit
+          VITE_APP_BUILD_SHA="$APP_REVISION" npm run build
+      - run: node scripts/measure-clear.mjs
