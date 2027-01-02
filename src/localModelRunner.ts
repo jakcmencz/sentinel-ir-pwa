@@ -1,3 +1,4 @@
+import { reviewEnergy } from "./reviewEnergy";
 import { modelIdle } from "./modelIdle";
 import { setupAssistant } from "./assistant";
 import { workerReply } from "./modelCache";
@@ -16,6 +17,10 @@ const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(
 const runtimeStatus=$("runtime-status"),runtimeMessage=$("runtime-message"),prepare=$<HTMLButtonElement>("prepare");
 const select=$<HTMLSelectElement>("model-select"),fileInput=$<HTMLInputElement>("model-file"),description=$("model-description"),download=$<HTMLAnchorElement>("model-download"),size=$("model-size"),load=$<HTMLButtonElement>("model-load"),unload=$<HTMLButtonElement>("model-unload"),modelStatus=$("model-status");
 const paste=$<HTMLButtonElement>("paste-report"),clear=$<HTMLButtonElement>("clear-report"),input=$<HTMLTextAreaElement>("report"),review=$<HTMLButtonElement>("review"),cancel=$<HTMLButtonElement>("cancel-review"),reviewStatus=$("review-status"),output=$("output");
+const saver = $<HTMLInputElement>("battery-saver"), powerStatus = $("battery-status");
+const showResult = $<HTMLButtonElement>("show-result");
+const energy = reviewEnergy();
+let cooldown: number | undefined, connectivity: number | undefined;
 const LOCK="sentinel-ir-pwa:browser-review";
 const scope=new URL("./",location.href).href,workerUrl=new URL("./sw.js",location.href).href;
 let ready=false,checking=false,prepareInFlight=false,cacheRevision=0;
@@ -48,14 +53,43 @@ function syncLeaveGuard(){
 }
 const sleep=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms));
 function status(state:string,text:string){modelStatus.dataset.state=state;modelStatus.textContent=text;}
-function refreshControls(){const busy=Boolean(loadController||model||releaseLock||closing);prepare.disabled=prepareInFlight||checking||busy;select.disabled=fileInput.disabled=busy;load.disabled=!ready||busy||!fileInput.files?.[0]||!navigator.locks?.request;unload.disabled=!busy||closing;review.disabled=!ready||!model||!profile||!report||Boolean(loadController||reviewController||closing);cancel.disabled=!reviewController;syncLeaveGuard();}
+function refreshControls(){
+  const busy = Boolean(loadController || model || releaseLock || closing);
+  prepare.disabled = prepareInFlight || checking || busy;
+  select.disabled = fileInput.disabled = busy;
+  load.disabled = !ready || busy || !fileInput.files?.[0] || !navigator.locks?.request;
+  unload.disabled = !busy || closing;
+  const blocked = !energy.canStart(saver.checked, document.hidden);
+  review.disabled = !ready || !model || !profile || !report || Boolean(loadController || reviewController || closing) || blocked;
+  cancel.disabled = !reviewController;
+  review.textContent = showResult.hidden ? "Review locally" : "Run again";
+  powerStatus.hidden = !blocked || Boolean(reviewController);
+  powerStatus.textContent = powerStatus.hidden ? "" : document.hidden
+    ? "Return to this tab to start a review."
+    : "Battery saver is on. Review will be available one minute after the last start.";
+  window.clearTimeout(cooldown);
+  if (blocked && !document.hidden && !reviewController)
+    cooldown = window.setTimeout(refreshControls, energy.remaining());
+  syncLeaveGuard();
+  scheduleConnectivityCheck();
+}
+function forgetResult(){
+  energy.forget();
+  showResult.hidden = true;
+  output.hidden = true;
+  output.textContent = "";
+}
+showResult.onclick = () => {
+  if (!showResult.hidden && !output.hidden) output.focus();
+};
+saver.onchange = refreshControls;
 function showRuntime(ok:boolean,message:string,state=ok?"ready":"unavailable"){ready=ok;runtimeStatus.dataset.state=state;runtimeStatus.textContent=ok?"Offline model engine ready":"Optional model engine not ready";runtimeMessage.textContent=message;refreshControls();}
 async function checkRuntime(repair=false){const id=++cacheRevision;checking=true;refreshControls();const active=navigator.serviceWorker?.controller;try{if(!active||active.scriptURL!==workerUrl){if(id===cacheRevision)showRuntime(false,"Prepare once while connected. The standard Sentinel PWA does not depend on this optional engine.");return false;}const r=await workerReply(active,repair);if(id!==cacheRevision)return false;if(r.version!==__LOCAL_RUNTIME_BUILD__||navigator.serviceWorker.controller!==active){showRuntime(false,"A different runner version is active. Reload to continue without mixing assets.");return false;}if(r.total>0&&r.missing===0){showRuntime(true,"Verified all optional engine assets for this build. You can now turn off the network.");return true;}showRuntime(false,"Engine cache is incomplete. Prepare it again while connected.");return false;}catch{if(id===cacheRevision)showRuntime(false,"Could not verify the optional engine cache.");return false;}finally{if(id===cacheRevision){checking=false;refreshControls();}}}
 prepare.onclick=async()=>{if(prepareInFlight||model||loadController||releaseLock)return;if(!navigator.onLine){await checkRuntime();return;}if(!navigator.serviceWorker||!navigator.locks?.request){showRuntime(false,"This browser lacks safe offline cache or review coordination support.");return;}prepareInFlight=true;refreshControls();runtimeMessage.textContent="Preparing optional engine…";try{await navigator.locks.request(LOCK,{ifAvailable:true},async lock=>{if(!lock){runtimeMessage.textContent="Finish the active browser review or resume after MCP first.";return;}const r=await navigator.serviceWorker.register(workerUrl,{scope});await r.update().catch(()=>{});for(let i=0;i<100;i++){if(r.waiting){r.waiting.postMessage({type:"MODEL_SKIP_WAITING"});}const active=navigator.serviceWorker.controller;if(active?.scriptURL===workerUrl){if(await checkRuntime(true))return;if(r.installing||r.waiting){await sleep(600);continue;}break;}if(!r.installing&&!r.waiting&&!r.active)break;await sleep(600);}if(!ready)showRuntime(false,"Preparation did not finish. Check connectivity and available browser storage, reload this page, and retry.");});}catch{showRuntime(false,"Optional engine preparation failed. Check connectivity and available browser storage before retrying.");}finally{prepareInFlight=false;refreshControls();}};
 // Browser-driven activation can happen outside the normal Prepare action.
 // Invalidate the version and cancel the old session before any late output
 // can replace this warning or keep the shared model/MCP review lock held.
-navigator.serviceWorker?.addEventListener("controllerchange",()=>{if(model||loadController||reviewController||releaseLock){showRuntime(false,"The optional engine changed. Reload this page before using models again.");output.hidden=true;output.textContent="";reviewStatus.textContent="The optional engine changed. Review canceled; reload before another review.";void closeModel("Old model session closed. Reload before loading another model.");}else if(!prepareInFlight)void checkRuntime();});
+navigator.serviceWorker?.addEventListener("controllerchange",()=>{if(model||loadController||reviewController||releaseLock){showRuntime(false,"The optional engine changed. Reload this page before using models again.");forgetResult();reviewStatus.textContent="The optional engine changed. Review canceled; reload before another review.";void closeModel("Old model session closed. Reload before loading another model.");}else if(!prepareInFlight)void checkRuntime();});
 // A browser may evict the cache or change connectivity without reloading
 // the optional runner. Revalidate only when idle; never fetch or prepare
 // automatically. An active model is already in memory and keeps its lock.
@@ -64,11 +98,27 @@ function checkIdleRuntime(){lastOnline=navigator.onLine;if(!prepareInFlight&&!mo
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")checkIdleRuntime();});
 window.addEventListener("online",checkIdleRuntime);
 window.addEventListener("offline",checkIdleRuntime);
-window.setInterval(()=>{if(document.visibilityState==="visible"&&navigator.onLine!==lastOnline)checkIdleRuntime();},1500);
+// A fallback for missed connectivity events. Never wake a hidden tab or a
+// loaded inference session. A load always verifies the full cache separately.
+function scheduleConnectivityCheck(){
+  window.clearTimeout(connectivity);
+  if(document.hidden || !ready || checking || prepareInFlight || model || loadController || releaseLock || closing) return;
+  connectivity = window.setTimeout(()=>{
+    if(document.hidden) return;
+    if(navigator.onLine !== lastOnline) checkIdleRuntime();
+    else scheduleConnectivityCheck();
+  }, 30_000);
+}
+document.addEventListener("visibilitychange",refreshControls);
+window.addEventListener("pageshow",refreshControls);
 function updateProfile(){const p=modelProfile(select.value);if(!p)return;description.textContent=p.description;size.textContent=`Pinned file: ${(p.size/1000000).toFixed(0)} MB · SHA-256 verified before loading.`;download.href=p.download;
   const [repo, release] = p.download.split("/resolve/");
   $<HTMLAnchorElement>("model-card").href = repo + "/tree/" + release.split("/")[0];fileInput.value="";status("idle","No model loaded.");refreshControls();}
-for(const p of LOCAL_MODEL_PROFILES){const option=document.createElement("option");option.value=p.id;option.textContent=p.title;select.append(option);}const requestedProfile=new URL(location.href).searchParams.get("profile");if(requestedProfile&&modelProfile(requestedProfile))select.value=requestedProfile;select.addEventListener("change",updateProfile);fileInput.addEventListener("change",()=>{
+for(const p of LOCAL_MODEL_PROFILES){const option=document.createElement("option");option.value=p.id;option.textContent=p.title;select.append(option);}const requestedProfile=new URL(location.href).searchParams.get("profile");if(requestedProfile&&modelProfile(requestedProfile))select.value=requestedProfile;select.addEventListener("change",()=>{
+  forgetResult();
+  reviewStatus.textContent = report ? "Model changed. Review the current report again." : "Paste a Sentinel report.";
+  updateProfile();
+});fileInput.addEventListener("change",()=>{
   if(model||loadController||releaseLock||closing)return;
   status("idle",fileInput.files?.[0]?"Model file selected. Verify and load before review.":"No model loaded.");
   refreshControls();
@@ -97,7 +147,20 @@ load.onclick=async()=>{const p=modelProfile(select.value),file=fileInput.files?.
       if(runtimeStarted)await checkRuntime();
     }}finally{if(timer!==undefined)clearTimeout(timer);idle.stop();await destroyModel();release();if(releaseLock===release)releaseLock=undefined;}});}catch{if(!ctrl.signal.aborted)status("error","This browser could not coordinate a local model session.");}finally{if(loadController===ctrl)loadController=undefined;refreshControls();}};
 unload.onclick=()=>{if(reviewController)reviewStatus.textContent="Review canceled. Load a model to review this report again.";void closeModel("Model unloaded. The review lock is released.");};
-function newReport(){reportRevision++;cancelReviewOperation?.("Report changed");report=parseLocalReport(input.value);output.hidden=true;output.textContent="";reviewStatus.textContent=report?"Report normalized locally. Only fixed findings and counters can reach the model.":input.value.trim()?"This is not a supported current Sentinel report. Paste the offline prompt or path-free agent JSON; raw code is not accepted.":"Paste a Sentinel report.";refreshControls();}
+function newReport(){
+  reportRevision++;
+  cancelReviewOperation?.("Report changed");
+  report = parseLocalReport(input.value);
+  const selected = modelProfile(select.value);
+  if (report && selected && !output.hidden && energy.matches(selected.sha256, input.value)) {
+    reviewStatus.textContent = "Same report and model. Showing the previous result without running AI again.";
+  } else {
+    forgetResult();
+    reviewStatus.textContent = report ? "Report normalized locally. Only fixed findings and counters can reach the model."
+      : input.value.trim() ? "This is not a supported current Sentinel report. Paste the offline prompt or path-free agent JSON; raw code is not accepted." : "Paste a Sentinel report.";
+  }
+  refreshControls();
+}
 input.addEventListener("input",newReport);clear.onclick=()=>{input.value="";newReport();};
 function acceptReportPaste(value: string): boolean {
   if (parseLocalReport(value)) return true;
@@ -124,10 +187,13 @@ paste.onclick = async () => {
 review.onclick=async()=>{
   idle.check(document.hidden);
   if(!model||!profile||!report||reviewController||!ready||loadController||closing)return;
+  if(!energy.canStart(saver.checked,document.hidden)){refreshControls();return;}
   const currentModel=model,p=profile,r=report,revision=++reportRevision;
   const ids=reportIds(r);
   if(!ids.length){output.textContent=renderLocalReport(r);output.hidden=false;reviewStatus.textContent="No eligible findings for the model to rank. Showing Sentinel’s own review.";return;}
   idle.stop();
+  energy.started();
+  showResult.hidden = true;
   const ctrl=new AbortController();reviewController=ctrl;output.hidden=true;refreshControls();reviewStatus.textContent="Reviewing fixed metadata locally…";
   const current=()=>reportRevision===revision&&model===currentModel&&reviewController===ctrl;
   let graceTimer:number|undefined;
@@ -155,6 +221,10 @@ review.onclick=async()=>{
     if(!current())return;
     if(ctrl.signal.aborted){output.textContent=renderLocalReport(r);output.hidden=false;reviewStatus.textContent="Review canceled or timed out. Showing Sentinel’s own review.";return;}
     const focus=localReportSelection(result.choices[0]?.message?.content,r);
+    if (focus) {
+      energy.remember(p.sha256,input.value);
+      showResult.hidden = false;
+    }
     output.textContent=renderLocalReport(r,focus);output.hidden=false;reviewStatus.textContent=focus?"Local model prioritized existing findings. Sentinel renders the review.":"Model output rejected. Showing Sentinel’s own review.";
   }catch(err){
     // Wllama reports a failed WASM runtime/worker through RuntimeError.
@@ -181,6 +251,8 @@ review.onclick=async()=>{
 };
 cancel.onclick=()=>{if(cancelReviewOperation){reviewStatus.textContent="Cancel requested…";cancelReviewOperation("Review canceled");}};
 window.addEventListener("pagehide",()=>{
+  window.clearTimeout(connectivity);
+  window.clearTimeout(cooldown);
   if (reviewController) reviewStatus.textContent="Review canceled when leaving this page.";
   if (model||loadController||reviewController||releaseLock) void closeModel();
 });
