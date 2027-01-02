@@ -1,0 +1,89 @@
+name: ZIP time series - Windows pairs and one-hour WebKit controls
+on:
+  push:
+    branches: ['audit/zip-series-761d9f4c']
+permissions:
+  contents: read
+env:
+  CURRENT: '761d9f4cc2459d35606d4676c31eec01be461b31'
+  PRIOR: '8fe5a2b16daf532c1ae7a3daaa0ceb64d3ac8d8f'
+jobs:
+  zip:
+    if: github.run_attempt == 1
+    timeout-minutes: 90
+    runs-on: ${{ matrix.os }}
+    name: ZIP / ${{ matrix.profile }} / ${{ matrix.kind }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-latest, profile: windows, kind: ABBA, engine: chromium}
+          - {os: windows-latest, profile: windows, kind: BAAB, engine: chromium}
+          - {os: macos-26-intel, profile: macos, kind: full, engine: webkit}
+          - {os: macos-26-intel, profile: macos, kind: solo, engine: webkit}
+          - {os: macos-26-intel, profile: macos, kind: reuse, engine: webkit}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Confirm unchanged app and build
+        shell: bash
+        env:
+          VITE_APP_BUILD_SHA: ${{ env.CURRENT }}
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD^)" = "$CURRENT"
+          git diff --exit-code "$CURRENT" HEAD -- . ':!.github/workflows/zip-series.yml' ':!scripts/zip-series.mjs' ':!scripts/zip-pairs.mjs'
+          node -e "const o=require('node:os');console.log(o.arch(),o.cpus()[0].model,o.cpus().length,o.totalmem())"
+          npm ci --no-audit --no-fund --fetch-retries=3
+          npm run build
+      - name: Browser setup
+        shell: bash
+        run: npx playwright install ${{ matrix.engine }} || npx playwright install ${{ matrix.engine }}
+      - uses: actions/checkout@v7
+        if: runner.os == 'Windows'
+        with:
+          ref: ${{ env.PRIOR }}
+          path: comparison
+          persist-credentials: false
+      - name: Build prior version
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          VITE_APP_BUILD_SHA: ${{ env.PRIOR }}
+        run: |
+          cd comparison
+          test "$(git rev-parse HEAD)" = "$PRIOR"
+          npm ci --no-audit --no-fund --fetch-retries=3
+          npm run build
+      - name: Measure fixed blocks offline and verify reload
+        shell: bash
+        env:
+          KIND: ${{ matrix.kind }}
+          PROFILE: ${{ matrix.profile }}
+        run: |
+          set -eu
+          if [ "$PROFILE" = windows ]; then
+            for index in 0 1 2 3; do
+              build="${KIND:index:1}"
+              if [ "$build" = A ]; then export APP_REVISION="$PRIOR" BUILD_DIR=comparison/dist
+              else export APP_REVISION="$CURRENT" BUILD_DIR=dist; fi
+              TAG="$index-$build" ROUNDS=32 LANE=full node scripts/zip-series.mjs "$PROFILE" endurance
+            done
+            node scripts/zip-pairs.mjs
+          else
+            export LANE="$KIND" DISPATCH=repeat
+            if [ "$KIND" = reuse ]; then export LANE=full DISPATCH=reuse; fi
+            APP_REVISION="$CURRENT" ROUNDS=32 TAG="$KIND" node scripts/zip-series.mjs "$PROFILE" endurance
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zip-${{ matrix.profile }}-${{ matrix.kind }}
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: warn
