@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.wasm':'application/wasm','.png':'image/png','.svg':'image/svg+xml','.txt':'text/plain','.webmanifest':'application/manifest+json'};
 
-test('visible optional runtime rechecks exact cached assets before a model load', {timeout:180000}, async()=>{
+test('visible optional runtime rechecks exact cached assets before a model load', {timeout:180000}, async t=>{
   const root=resolve('dist'),prefix='/sentinel-ir-pwa/';
   const server=createServer(async(req,res)=>{
     try{
@@ -21,6 +21,37 @@ test('visible optional runtime rechecks exact cached assets before a model load'
   const origin='http://127.0.0.1:'+server.address().port,runnerUrl=origin+prefix+'local-models/?profile=qwen3';
   const browser=await chromium.launch({headless:true,...(process.env.PW_EXECUTABLE_PATH?{executablePath:process.env.PW_EXECUTABLE_PATH,args:['--no-sandbox','--disable-gpu']}: {})});
   try {
+    await t.test("the main tab suspends its fallback timer and checks connectivity immediately on return",async()=>{
+      const main=await browser.newPage({serviceWorkers:"allow"});
+      try {
+        await main.addInitScript(()=>{
+          const ids=window.connectivityTimers=new Set();
+          const schedule=window.setInterval.bind(window);
+          const clear=window.clearInterval.bind(window);
+          window.setInterval=(callback,delay,...args)=>{
+            const id=schedule(callback,delay,...args);
+            if(delay===1500)ids.add(id);
+            return id;
+          };
+          window.clearInterval=id=>{ids.delete(id);clear(id)};
+        });
+        await main.goto(origin+prefix);
+        await main.waitForSelector('#offline-status[data-cache="ready"]');
+        const counts=await main.evaluate(()=>{
+          const values=[window.connectivityTimers.size];
+          for(const hidden of [true,true,false,false]){
+            Object.defineProperty(document,"hidden",{value:hidden,configurable:true});
+            Object.defineProperty(document,"visibilityState",{value:hidden?"hidden":"visible",configurable:true});
+            if(hidden)Object.defineProperty(navigator,"onLine",{value:false,configurable:true});
+            document.dispatchEvent(new Event("visibilitychange"));
+            values.push(window.connectivityTimers.size);
+          }
+          return values;
+        });
+        assert.deepEqual(counts,[1,0,0,1,1]);
+        assert.equal(await main.getAttribute("#network-status","data-state"),"offline");
+      } finally {await main.close()}
+    });
     for(const viewport of [{width:1280,height:800},{width:360,height:800}]){
       const ctx=await browser.newContext({viewport,isMobile:viewport.width===360,hasTouch:viewport.width===360,serviceWorkers:'allow'});
       try {

@@ -1271,13 +1271,28 @@ function setupNetworkAndUpdates(): void {
   // Some browser/PWA contexts update navigator.onLine without delivering an
   // online/offline event. Detect only a changed boolean while visible, not by
   // polling a network endpoint or repeatedly hashing the offline cache.
-  window.setInterval(() => {
-    if (document.visibilityState === "visible" && navigator.onLine !== lastOnline) refreshConnection();
-  }, 1500);
+  let networkTimer: number | undefined;
+  function stopNetworkTimer() {
+    window.clearInterval(networkTimer);
+    networkTimer = undefined;
+  }
+  function syncNetworkTimer() {
+    if (document.hidden) {
+      stopNetworkTimer();
+    } else if (networkTimer === undefined) {
+      networkTimer = window.setInterval(() => {
+        if (!document.hidden && navigator.onLine !== lastOnline) refreshConnection();
+      }, 1500);
+    }
+  }
+  syncNetworkTimer();
+  window.addEventListener("pagehide", stopNetworkTimer);
+  window.addEventListener("pageshow", syncNetworkTimer);
 
   // Mobile operating systems can evict cache data while the app is in
   // the background, without a network transition.
   document.addEventListener("visibilitychange", () => {
+    syncNetworkTimer();
     if (document.visibilityState === "visible") refreshConnection();
   });
   refreshNetwork();
