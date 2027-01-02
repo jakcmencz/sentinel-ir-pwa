@@ -1,0 +1,29 @@
+name: Observe offline ZIP state transitions on current and proposed build
+on:
+  push:
+    branches: ['audit/zip-status-f897452b']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: npm ci --no-fund --no-audit
+      - run: npx playwright install --with-deps chromium
+      - name: Observe ZIP progress for the same synthetic entries
+        run: |
+          set -eu
+          for rev in f897452ba3214bdd9bd2ff319695103364852271 d6974622f3010dd0e7be216096aeb348122d4eec; do
+            git restore --source="$rev" -- src
+            VITE_APP_BUILD_SHA="$rev" npm run build
+            echo "Test $rev"
+            node --test --test-name-pattern='inspect summary progress' tests/inspect-summary.test.mjs
+          done
