@@ -1,0 +1,32 @@
+name: WebKit ZIP report serialization and summary rendering
+on:
+  push:
+    branches: ['audit/webkit-render-d6974622']
+permissions:
+  contents: read
+jobs:
+  isolate:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-26-intel]
+    timeout-minutes: 22
+    env:
+      APP_REVISION: 'd6974622f3010dd0e7be216096aeb348122d4eec'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: |
+          uname -m
+          git diff --exit-code "$APP_REVISION" HEAD -- src
+          npm ci --no-fund --no-audit
+          npx playwright install webkit
+          node scripts/zip-probe.mjs
+          VITE_APP_BUILD_SHA="$APP_REVISION" npm run build
+      - run: node scripts/zip-isolate.mjs
