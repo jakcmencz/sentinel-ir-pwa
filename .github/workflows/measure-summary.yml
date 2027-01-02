@@ -1,0 +1,42 @@
+name: Compare offline ZIP summary reuse on WebKit
+on:
+  push:
+    branches: ['audit/zip-summary-f897452b']
+permissions:
+  contents: read
+jobs:
+  isolate:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-26-intel]
+    timeout-minutes: 22
+    env:
+      APP_REVISION: 'f897452ba3214bdd9bd2ff319695103364852271'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: |
+          uname -m
+          npm ci --no-fund --no-audit
+          npx playwright install webkit
+      - name: Alternate original and optimized builds on the same machine
+        run: |
+          set -eu
+          for rev in d6974622f3010dd0e7be216096aeb348122d4eec f897452ba3214bdd9bd2ff319695103364852271; do
+            git restore --source="$rev" -- src
+            git diff --exit-code "$rev" -- src
+            VITE_APP_BUILD_SHA="$rev" npm run build
+            mv dist "$RUNNER_TEMP/$rev"
+          done
+          for rev in d6974622f3010dd0e7be216096aeb348122d4eec f897452ba3214bdd9bd2ff319695103364852271 f897452ba3214bdd9bd2ff319695103364852271 d6974622f3010dd0e7be216096aeb348122d4eec; do
+            mv "$RUNNER_TEMP/$rev" dist
+            APP_REVISION="$rev" node scripts/measure-summary.mjs
+            mv dist "$RUNNER_TEMP/$rev"
+          done
