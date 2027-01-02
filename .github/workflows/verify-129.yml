@@ -1,0 +1,28 @@
+name: Published PWA offline ZIP and Android observer checks
+on:
+  push:
+    branches: ['audit/verify-d6974622']
+permissions:
+  contents: read
+env:
+  APP_REVISION: 'd6974622f3010dd0e7be216096aeb348122d4eec'
+jobs:
+  published:
+    name: Published build offline smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: node --test scripts/phone-observer.test.mjs
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Check published Android build and offline restart
+        run: node scripts/verify-published.mjs android
+      - name: Check published iPhone build and offline restart
+        if: success() || failure()
+        run: node scripts/verify-published.mjs iphone
