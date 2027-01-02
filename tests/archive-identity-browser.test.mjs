@@ -302,9 +302,11 @@ test("ZIP summary reuses counters within a scan series and clears old warning ro
     const page=await context.newPage(), errors=[];
     page.on("pageerror",e=>errors.push(e.message));
     await ready(page,context);
-    await loadZip(page,[{name:"one.js",content:"export const a=1;"},{name:"../blocked.js",content:""}]);
+    // A Windows-reserved name produces a metadata warning on a readable ZIP.
+    // The test needs a completed scan, not an archive rejected at import.
+    await loadZip(page,[{name:"one.js",content:"export const a=1;"},{name:"CON.js",content:""}]);
     const summary=page.locator("#archive-summary");
-    assert.match(await summary.textContent(),/Blocked archive entries/);
+    assert.equal(await summary.locator(".archive-indicators strong",{hasText:"Path warnings"}).count(),1);
     const cell=await summary.locator(".archive-indicators span").first().elementHandle();
     const before=await summary.textContent();
     const identity=await page.textContent("#archive-report-identity");
