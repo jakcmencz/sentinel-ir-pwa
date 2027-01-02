@@ -1,0 +1,35 @@
+name: Compare local model idle checks and repeated reviews
+on:
+  push:
+    branches: ['audit/qwen-energy-28af6308']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: npm ci --no-fund --no-audit
+      - run: npx playwright install --with-deps chromium
+      - name: Fetch and verify pinned Qwen3
+        run: |
+          curl --proto '=https' --proto-redir '=https' --fail --location --silent --show-error --retry 2 --max-time 145 'https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/8e42d41f70cb6c571f58c3f31bd9287b372d97cc/Qwen3-0.6B-Q4_K_M.gguf' --output "$RUNNER_TEMP/model.gguf"
+          echo "b0638f08417a2d3c8652760462eb5407c6e30173cf9608ad0820757a281eea0e  $RUNNER_TEMP/model.gguf" | sha256sum --check
+      - name: Same runner, separate offline contexts
+        run: |
+          set -eu
+          for variant in base candidate; do
+            export VARIANT="$variant"
+            if [ "$variant" = base ]; then export APP_REVISION=8fe5a2b16daf532c1ae7a3daaa0ceb64d3ac8d8f; else export APP_REVISION=28af63089836a8739e5d0dcd92aaae49247cc76f; fi
+            git restore --source="$APP_REVISION" -- src local-models
+            git diff --exit-code "$APP_REVISION" -- src local-models
+            VITE_APP_BUILD_SHA="$APP_REVISION" npm run build
+            node scripts/energy.mjs "$RUNNER_TEMP/model.gguf"
+          done
