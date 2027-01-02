@@ -295,3 +295,32 @@ test("offline ZIP bursts keep replies separate, preserve edits and release the i
     assert.equal(light.terminated,light.inventory+light.preview);
   } finally {await context.close();}
 });
+
+test("ZIP summary reuses counters within a scan series and clears old warning rows",async()=>{
+  const context=await offlineContext();
+  try {
+    const page=await context.newPage(), errors=[];
+    page.on("pageerror",e=>errors.push(e.message));
+    await ready(page,context);
+    // A Windows-reserved name produces a metadata warning on a readable ZIP.
+    // The test needs a completed scan, not an archive rejected at import.
+    await loadZip(page,[{name:"one.js",content:"export const a=1;"},{name:"CON.js",content:""}]);
+    const summary=page.locator("#archive-summary");
+    assert.equal(await summary.locator(".archive-indicators strong",{hasText:"Path warnings"}).count(),1);
+    const cell=await summary.locator(".archive-indicators span").first().elementHandle();
+    const before=await summary.textContent();
+    const identity=await page.textContent("#archive-report-identity");
+    await page.click("#archive-analyze");
+    await page.waitForFunction(old=>document.querySelector("#archive-panel").dataset.scan==="finished" &&
+      document.querySelector("#archive-report-identity").textContent!==old,identity);
+    assert.equal(await cell.evaluate(el=>el===document.querySelector("#archive-summary .archive-indicators span")),true);
+    assert.equal(await summary.textContent(),before);
+    await page.click("#archive-clear");
+    assert.equal(await cell.evaluate(el=>el.isConnected),false);
+    assert.equal(await summary.textContent(),"");
+    await loadZip(page,[{name:"clean.js",content:"export const b=2;"}]);
+    assert.doesNotMatch(await summary.textContent(),/Blocked archive entries|Path warnings/);
+    assert.match(await summary.textContent(),/1 complete/);
+    assert.deepEqual(errors,[]);
+  } finally {await context.close();}
+});

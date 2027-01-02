@@ -256,6 +256,7 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     detail.hidden = true;
     summary.hidden = true;
     summary.replaceChildren();
+    summaryView = undefined;
     list.replaceChildren();
     pageLabel.textContent = "";
     clear.hidden = true;
@@ -461,11 +462,56 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     return c.candidates - c.processed + c.skipped;
   }
 
+  // Keep the summary shell for this inventory only. Repeated scans update
+  // counters in place, without keeping any File, entry or report snapshots.
+  function createSummaryView() {
+    const headline = document.createElement("strong");
+    const jump = document.createElement("button");
+    jump.type = "button";
+    jump.className = "button archive-review-jump";
+    jump.addEventListener("click", () => review.scrollIntoView({block:"start"}));
+    const hint = document.createElement("p");
+    const result = document.createElement("p");
+    const indicators = document.createElement("div");
+    indicators.className = "archive-indicators";
+    const note = document.createElement("p");
+    note.textContent = "Indicators are not confirmed attacks or a percentage of malicious code.";
+    indicators.append(note);
+    const inventoryNote = document.createElement("p");
+    const breakdown = document.createElement("details");
+    breakdown.className = "archive-breakdown";
+    const breakdownTitle = document.createElement("summary");
+    breakdown.append(breakdownTitle);
+    const excluded = document.createElement("p");
+    const risks = document.createElement("p");
+    const caution = document.createElement("p");
+    summary.replaceChildren(headline, jump, hint, result, indicators, inventoryNote, breakdown, excluded, risks, caution);
+
+    const cells = new Map<string, HTMLSpanElement>();
+    function indicator(label: string, value: string) {
+      let cell = cells.get(label);
+      if (!cell) {
+        const group = document.createElement("div");
+        const key = document.createElement("strong");
+        key.textContent = label;
+        cell = document.createElement("span");
+        group.append(key, cell);
+        indicators.insertBefore(group, note);
+        cells.set(label, cell);
+      }
+      if (cell.textContent !== value) cell.textContent = value;
+    }
+    return { headline, jump, hint, result, indicators, indicator, inventoryNote, breakdown,
+      breakdownTitle, excluded, risks, caution };
+  }
+  let summaryView: ReturnType<typeof createSummaryView> | undefined;
+
   function renderSummary(): void {
+    const { headline, jump, hint, result, indicators, indicator, inventoryNote,
+      breakdown, breakdownTitle, excluded, risks, caution } = summaryView ??= createSummaryView();
     const c = counts();
     const remaining = remainingChecks(c);
     const analyzed = c.inspected;
-    const headline = document.createElement("strong");
     const candidateText = c.candidates + "/" + entries.length + " files are analysis candidates"
       + (entries.length ? " (" + coverage(c.candidates, entries.length) + ")" : "");
     const checkedText = (analyzed ? analyzed + "/" + entries.length : "0") + " files checked"
@@ -474,30 +520,24 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
     // Coverage includes text checks and incomplete parses. Put the narrower
     // number first so even a text-only project cannot imply a full parse.
     headline.textContent = inventoryOnly ? candidateText : c.complete + "/" + entries.length + " files fully parsed";
-    const hint = document.createElement("p");
     hint.textContent = checkedText + (inventoryOnly ? "" : " across all check types · " + candidateText)
       + " · " + (entries.length - c.candidates) + " not eligible · " + directories + (directories === 1 ? " folder" : " folders")
       + (expandedArchives ? " · " + expandedArchives + " nested TGZ expanded (coverage counts contained files)" : "");
-    const result = document.createElement("p");
     result.textContent = c.complete + " complete · " + c.incomplete + " incomplete · " + c.failed + " failed · "
       + remaining + " awaiting checks"
       + (c.skipped ? " (" + c.skipped + " deferred by batch limits)" : "")
       + (c.textChecked ? " · " + c.textChecked + (c.textChecked === 1 ? " text-only check" : " text-only checks") : "");
-    const excluded = document.createElement("p");
     const reasons = new Map<string, number>();
     for (const entry of entries) {
       if (entry.status !== "Candidate") reasons.set(entry.status, (reasons.get(entry.status) || 0) + 1);
     }
     excluded.textContent = "Not eligible: " + Array.from(reasons, ([reason, count]) => count + " " + reason.toLowerCase()).join(" · ");
     excluded.hidden = reasons.size === 0;
-    const risks = document.createElement("p");
     const completeRisks = entries.filter(entry => entry.result?.status === "Complete");
     const levels = ["critical", "high", "medium", "low", "unknown"];
     risks.textContent = "Risk levels (complete parses only): " + levels.map(level =>
       level + " " + completeRisks.filter(entry => (entry.result?.risk || "unknown") === level).length).join(" · ");
     risks.hidden = !c.complete;
-    const indicators = document.createElement("div");
-    indicators.className = "archive-indicators";
     const facts = archiveFindingCounts(entries);
     indicators.hidden = panel.dataset.scan === "idle";
     const indicatorRows = [
@@ -507,39 +547,20 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
       ["Possible prompt injection", String(facts.promptFiles)+" files · "+facts.promptMatches+(facts.cappedTextFiles ? "+" : "")+" text-pattern matches · "+facts.engineInstructionMatches+" engine instruction-name signals"],
       ["Engine fallback warnings", String(facts.fallbackFiles)+(facts.fallbackFiles===1?" file":" files")+" · "+facts.fallbackCapabilities+(facts.fallbackCapabilities===1?" capability flag":" capability flags")]
     ];
-    for (const [label,value] of indicatorRows) {
-      const group = document.createElement("div");
-      const key = document.createElement("strong"); key.textContent=label;
-      const val = document.createElement("span"); val.textContent=value;
-      group.append(key,val); indicators.append(group);
-    }
+    for (const [label,value] of indicatorRows) indicator(label,value);
+    // These two counts are fixed by the inventory, independent of scan progress.
     const metadataWarnings = entries.filter(blockedEntry).length;
-    if (metadataWarnings) {
-      const row = document.createElement("div");
-      const key = document.createElement("strong"); key.textContent = "Blocked archive entries";
-      const val = document.createElement("span"); val.textContent = metadataWarnings + " · metadata only, not analyzed";
-      row.append(key,val); indicators.append(row);
-    }
+    if (metadataWarnings) indicator("Blocked archive entries", metadataWarnings + " · metadata only, not analyzed");
     const pathWarnings = entries.filter(entry=>entry.pathWarnings?.length).length;
-    if(pathWarnings){
-      const row=document.createElement("div"), key=document.createElement("strong"), val=document.createElement("span");
-      key.textContent="Path warnings";val.textContent=pathWarnings + " entries · metadata only";
-      row.append(key,val);indicators.append(row);
-    }
-    const indicatorNote = document.createElement("p");
-    indicatorNote.textContent = "Indicators are not confirmed attacks or a percentage of malicious code.";
-    indicators.append(indicatorNote);
-    const caution = document.createElement("p");
+    if (pathWarnings) indicator("Path warnings", pathWarnings + " entries · metadata only");
     caution.textContent = panel.dataset.scan === "idle"
       ? "Inventory only, not a security analysis. Nested TGZ bodies may be decompressed to read bounded TAR headers; source content has not been analyzed."
       : "Coverage is not a security verdict. Incomplete, skipped and failed files can contain risks. Results are not saved automatically.";
-    const breakdown = document.createElement("details");
-    breakdown.className = "archive-breakdown";
+    breakdown.open = false;
+    while (breakdown.lastChild && breakdown.lastChild !== breakdownTitle) breakdown.lastChild.remove();
     const categories = ["finished","partial"].includes(panel.dataset.scan || "") ? archiveBreakdown(entries) : [];
     breakdown.hidden = !categories.length || !["finished","partial"].includes(panel.dataset.scan || "");
-    const breakdownTitle = document.createElement("summary");
     breakdownTitle.textContent = "View indicator types ("+categories.length+")";
-    breakdown.append(breakdownTitle);
     for (const [kind,label] of [["engine","Engine signals"],["instruction-pattern","Instruction-like text"],["fallback-capability","Engine fallback capabilities"],["parsed-operation","Parsed capabilities"]]) {
       const group = categories.filter(item=>item.kind===kind);
       if (!group.length) continue;
@@ -554,17 +575,12 @@ export function setupArchiveInventory(baseUrl: string, reportChanged: (unsaved: 
       }
       breakdown.append(rows);
     }
-    const jump = document.createElement("button");
-    jump.type="button"; jump.className="button archive-review-jump";
     const priority = (["finished","partial"].includes(panel.dataset.scan || "") || (panel.dataset.scan === "idle" && (entries.some(inventoryWarning) || Boolean(integrity.result())))) ? entries.filter(needsReview).sort((a,b)=>reviewPriority(a)-reviewPriority(b)) : [];
     jump.hidden = !priority.length;
     jump.textContent = priority.length ? "Review first: "+priority.length+(priority.length===1?" file":" files")+" ↓ · "+reviewLabel(priority[0]) : "";
     jump.dataset.priority=priority.length ? String(reviewPriority(priority[0])) : "";
-    jump.addEventListener("click",()=>review.scrollIntoView({block:"start"}));
-    const inventoryNote=document.createElement("p");
     inventoryNote.hidden=!inventoryOnly || !(metadataWarnings || pathWarnings);
     inventoryNote.textContent="Archive metadata only: " + metadataWarnings + " blocked entries · " + pathWarnings + " path warnings (may overlap).";
-    summary.replaceChildren(headline, jump, hint, result, indicators, inventoryNote, breakdown, excluded, risks, caution);
     summary.hidden = false;
     progress.max = Math.max(1, c.candidates);
     progress.value = c.processed - c.skipped;
